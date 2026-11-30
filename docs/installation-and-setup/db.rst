@@ -46,6 +46,9 @@ Example commands to prepare MySQL for initial API execution:
     - ``tmp_table_size`` - Set to 256M (268435456).
     - ``max_heap_table_size`` - Set to 256M (268435456).
 
+.. note::
+   STIG Manager requires the MySQL default transaction isolation level, ``REPEATABLE-READ``. Do not set ``transaction_isolation`` to another level on the server or for the STIG Manager account. The API depends on REPEATABLE READ locking behavior to keep concurrent write operations consistent.
+
 
 Detailed MySQL Privilege Requirements
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
