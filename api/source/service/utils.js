@@ -671,8 +671,12 @@ module.exports.retryOnDeadlock2 = async function ({ transactionFn, statusObj = {
       if (e.code === 'ER_LOCK_DEADLOCK') {
         throw(e)
       }
-      await connection.rollback()
-      afterRollbackFn?.(connection)
+      // a failed rollback (e.g. lost connection) must not mask the original error
+      try {
+        await connection.rollback()
+        afterRollbackFn?.(connection)
+      }
+      catch {}
       bail(e)
     }
   }
@@ -789,7 +793,7 @@ module.exports.pruneCollectionRevMap = async function (connection, {collectionId
     predicates.push('crm.collectionId = ?')
     binds.push(collectionId)
   }
-  if (collectionIds) {
+  if (collectionIds?.length) {
     predicates.push('crm.collectionId IN ?')
     binds.push([collectionIds])
   }
@@ -809,7 +813,7 @@ module.exports.updateDefaultRev = async function (connection, {collectionId, col
     predicates.push(`collectionId = ?`)
     binds.push(collectionId)
   }
-  if (collectionIds) {
+  if (collectionIds?.length) {
     predicates.push(`collectionId IN ?`)
     binds.push([collectionIds])
   }
