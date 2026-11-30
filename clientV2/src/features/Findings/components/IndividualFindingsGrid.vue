@@ -22,13 +22,14 @@ import StatusFooter from '../../../components/common/StatusFooter.vue'
 import { useLinkTo } from '../../../router/links.js'
 import { useColumnVisibility } from '../../../shared/composables/useColumnVisibility.js'
 import { useGridDensity } from '../../../shared/composables/useGridDensity.js'
-import { useGridSearch } from '../../../shared/composables/useGridSearch.js'
+import { forgetGridSearch, useGridSearch } from '../../../shared/composables/useGridSearch.js'
 import { durationToNow } from '../../../shared/lib.js'
 import { getEngineDisplay } from '../../../shared/lib/checklistUtils.js'
 import { compactTablePt } from '../../../shared/lib/dataTablePt.js'
 import { capitalize, statusText } from '../../../shared/lib/exportCells.js'
 import { formatReviewDate } from '../../../shared/lib/reviewFormUtils.js'
 import { rowHeightPx } from '../../../shared/lib/rowHeights.js'
+import { assetReviewSearchKey } from '../../AssetReview/lib/assetReviewSearchKey.js'
 
 const props = defineProps({
   rows: { type: Array, default: () => [] },
@@ -109,7 +110,7 @@ const { term: searchTerm, hiddenSearch, filters: gridFilters, filteredRows, isFi
   { field: 'resultEngine', header: 'Engine', filterValues: r => capitalize(r._engineDisplay), optionComponent: REVIEW_FILTER_OPTIONS.engine },
   { field: 'status', header: 'Status', filterValues: r => statusText(r.status), optionComponent: REVIEW_FILTER_OPTIONS.status },
   { field: 'username', header: 'Reviewer', filterValues: r => r.username },
-], { visibleFields })
+], { visibleFields, stateKey: () => (props.collectionId ? `collection-findings:${props.collectionId}:reviews` : null) })
 
 // itemSize must cover the tallest cell: a <tr>'s height is a minimum, so an
 // over-tall cell grows the row past itemSize and drifts the virtual scroller's
@@ -153,12 +154,22 @@ function assetReviewTo(row) {
   })
 }
 
+// A finding opens Asset Review unfiltered, so the linked rule shows. navigate() cancels the click
+// only when it navigates here, so a Ctrl-click (new tab) keeps this tab's filter.
+function openReview(event, navigate, to) {
+  navigate(event)
+  if (event.defaultPrevented) {
+    forgetGridSearch(assetReviewSearchKey(to.params))
+  }
+}
+
 // Double-clicking a row opens the same Asset Review as its shield
 const router = useRouter()
 
 function onRowDblclick(event) {
   const to = assetReviewTo(event.data)
   if (to) {
+    forgetGridSearch(assetReviewSearchKey(to.params))
     router.push(to)
   }
 }
@@ -251,8 +262,8 @@ const centerBorderPt = { ...borderPt, columnHeaderContent: { style: 'justify-con
                   <div class="asset-cell__name" :title="data.assetName">
                     <HighlightText :text="data.assetName" :term="highlightTerm('assetName')" />
                   </div>
-                  <RouterLink v-if="assetReviewTo(data)" v-slot="{ href, navigate }" :to="assetReviewTo(data)" custom>
-                    <a :href="href" class="shield-action" title="Open Asset Review" @click.stop="navigate">
+                  <RouterLink v-if="assetReviewTo(data)" v-slot="{ href, navigate, route }" :to="assetReviewTo(data)" custom>
+                    <a :href="href" class="shield-action" title="Open Asset Review" @click.stop="openReview($event, navigate, route)">
                       <img :src="shieldGreenCheck" width="14" height="14" alt="Review">
                     </a>
                   </RouterLink>

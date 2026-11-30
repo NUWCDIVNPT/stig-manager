@@ -96,7 +96,7 @@ const {
   { field: 'assetName', header: 'Asset' },
   { field: 'labels', header: 'Labels', filterValues: r => r.labels, multiple: true },
   { field: 'benchmarkIds', header: 'STIG', filterValues: r => r.benchmarkIds, multiple: true, quickSearch: false, shownWith: 'stigCnt' },
-], { visibleFields, selection: selectedAssets, dataKey: 'assetId' })
+], { visibleFields, selection: selectedAssets, dataKey: 'assetId', stateKey: () => `collection-manage:${props.collectionId}:assets` })
 
 function clearSelection() {
   selectedAssets.value = []

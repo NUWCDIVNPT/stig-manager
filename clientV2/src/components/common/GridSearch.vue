@@ -30,6 +30,11 @@ const props = defineProps({
     type: Object,
     default: null,
   },
+  // useGridSearch's stateKey, bound with hiddenSearch
+  stateKey: {
+    type: String,
+    default: null,
+  },
 })
 
 const model = defineModel({ type: String, default: '' })
@@ -54,7 +59,19 @@ watch(draft, (value) => {
   }, props.debounce)
 })
 
-onBeforeUnmount(() => clearTimeout(timer))
+// Another key (STIG, collection) drops a term still being typed, so it isn't saved under the new key
+watch(() => props.stateKey, () => {
+  clearTimeout(timer)
+  draft.value = model.value
+})
+
+// Applies a term still being typed, so leaving the page keeps it
+function flush() {
+  clearTimeout(timer)
+  model.value = draft.value
+}
+
+onBeforeUnmount(flush)
 
 const hiddenCount = computed(() => (searchHidden.value && draft.value && props.hiddenMatches ? props.hiddenMatches.count : 0))
 
@@ -73,9 +90,8 @@ const toggleTooltip = computed(() => {
 })
 
 function clear() {
-  clearTimeout(timer)
   draft.value = ''
-  model.value = ''
+  flush()
 }
 </script>
 

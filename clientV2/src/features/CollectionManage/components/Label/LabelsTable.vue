@@ -27,6 +27,11 @@ const props = defineProps({
     type: Array,
     default: () => [],
   },
+  // Remembers the search and Filter rules for the session under this key (useGridSearch stateKey)
+  stateKey: {
+    type: String,
+    default: null,
+  },
 })
 
 const emit = defineEmits(['update:selected-labels', 'edit-label', 'tag-assets', 'footer-action'])
@@ -54,7 +59,7 @@ const {
 } = useGridSearch(() => props.labels ?? [], [
   { field: 'name', header: 'Name' },
   { field: 'description', header: 'Description' },
-], { visibleFields, selection, dataKey: 'labelId' })
+], { visibleFields, selection, dataKey: 'labelId', stateKey: () => props.stateKey })
 
 const borderPt = { headerCell: { style: 'border-right: 1px solid var(--color-border-default)' } }
 const tablePt = {

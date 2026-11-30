@@ -1,5 +1,6 @@
 import { cleanup } from '@testing-library/vue'
 import { afterEach } from 'vitest'
+import { forgetGridSearches } from '../shared/composables/useGridSearch.js'
 import '@testing-library/jest-dom'
 
 // Mock browser APIs that jsdom does not implement but PrimeVue requires
@@ -26,4 +27,6 @@ globalThis.ResizeObserver = class ResizeObserver {
 
 afterEach(() => {
   cleanup()
+  // Grids remember their search for the session; each test starts clean
+  forgetGridSearches()
 })

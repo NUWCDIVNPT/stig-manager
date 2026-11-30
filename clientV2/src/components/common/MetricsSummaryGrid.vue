@@ -87,6 +87,11 @@ const props = defineProps({
     type: Boolean,
     default: true,
   },
+  // Remembers the search and Filter rules for the session under this key (useGridSearch stateKey)
+  stateKey: {
+    type: String,
+    default: null,
+  },
 })
 
 const emit = defineEmits(['row-select', 'refresh'])
@@ -404,7 +409,7 @@ const {
   filterColumns,
   valueOptions,
   highlightTerm,
-} = useGridSearch(data, () => columns.value.filter(c => c.searchable).map(c => (c.filterHeader ? { ...c, header: c.filterHeader } : c)), { visibleFields })
+} = useGridSearch(data, () => columns.value.filter(c => c.searchable).map(c => (c.filterHeader ? { ...c, header: c.filterHeader } : c)), { visibleFields, stateKey: () => props.stateKey })
 
 // CSV export basename — same names the legacy client used: one per aggregation
 // entity, and Checklists for every unaggregated grid.

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { computed, nextTick, ref, shallowRef } from 'vue'
 import { searchFilter } from '../lib/gridSearch.js'
-import { useGridSearch } from './useGridSearch.js'
+import { forgetGridSearch, useGridSearch } from './useGridSearch.js'
 
 const columns = [
   { field: 'name', header: 'Name', searchText: r => r.name },
@@ -274,6 +274,87 @@ describe('useGridSearch', () => {
     cols.value = columns.slice(0, 1)
     await nextTick()
     expect(s.filters.value.map(f => f.key)).toEqual(['all'])
+  })
+
+  describe('stateKey', () => {
+    const linux = () => searchFilter('os', 'text', { value: 'linux' })
+
+    it('starts a grid from what the last grid with its key left', () => {
+      const first = useGridSearch(rows, columns, { stateKey: 'a' })
+      first.term.value = 'web'
+      first.filters.value = [linux()]
+      const second = useGridSearch(rows, columns, { stateKey: 'a' })
+      expect(second.term.value).toBe('web')
+      expect(names(second.filteredRows.value)).toEqual(['web-01'])
+    })
+
+    it('keeps grids with different keys apart', () => {
+      useGridSearch(rows, columns, { stateKey: 'a' }).term.value = 'web'
+      expect(useGridSearch(rows, columns, { stateKey: 'b' }).term.value).toBe('')
+    })
+
+    it.each([
+      ['without a key', undefined],
+      ['under a key that is null', () => null],
+    ])('remembers nothing %s', (_, stateKey) => {
+      useGridSearch(rows, columns, { stateKey }).term.value = 'web'
+      expect(useGridSearch(rows, columns, { stateKey }).term.value).toBe('')
+    })
+
+    it('switches to the other key\'s state at once when the key changes, and keeps each key\'s own', () => {
+      const collectionId = ref(1)
+      const s = useGridSearch(rows, columns, { stateKey: () => `stigs:${collectionId.value}` })
+      s.term.value = 'web'
+      collectionId.value = 2
+      expect(s.term.value).toBe('')
+      s.filters.value = [linux()]
+      collectionId.value = 1
+      expect(s.term.value).toBe('web')
+      expect(s.filters.value).toEqual([])
+      expect(useGridSearch(rows, columns, { stateKey: 'stigs:2' }).filters.value).toEqual([linux()])
+    })
+
+    it('forgets one key and keeps the others', () => {
+      useGridSearch(rows, columns, { stateKey: 'a' }).term.value = 'web'
+      useGridSearch(rows, columns, { stateKey: 'b' }).term.value = 'db'
+      forgetGridSearch('a')
+      expect(useGridSearch(rows, columns, { stateKey: 'a' }).term.value).toBe('')
+      expect(useGridSearch(rows, columns, { stateKey: 'b' }).term.value).toBe('db')
+    })
+
+    it('remembers the hidden-columns switch, with or without a search', () => {
+      const setHidden = (s, value) => s.hiddenSearch.value['onUpdate:searchHidden'](value)
+      setHidden(useGridSearch(rows, columns, { stateKey: 'off', searchHidden: true }), false)
+      setHidden(useGridSearch(rows, columns, { stateKey: 'on' }), true)
+      expect(useGridSearch(rows, columns, { stateKey: 'off', searchHidden: true }).hiddenSearch.value.searchHidden).toBe(false)
+      expect(useGridSearch(rows, columns, { stateKey: 'on' }).hiddenSearch.value.searchHidden).toBe(true)
+      expect(useGridSearch(rows, columns, { stateKey: 'other', searchHidden: true }).hiddenSearch.value.searchHidden).toBe(true)
+    })
+
+    it('starts empty after the last grid cleared', () => {
+      const s = useGridSearch(rows, columns, { stateKey: 'a' })
+      s.term.value = 'web'
+      s.filters.value = [linux()]
+      s.clear()
+      const next = useGridSearch(rows, columns, { stateKey: 'a' })
+      expect(next.term.value).toBe('')
+      expect(next.filters.value).toEqual([])
+    })
+
+    it('drops restored rules on a column the grid no longer has', () => {
+      useGridSearch(rows, columns, { stateKey: 'a' }).filters.value = [linux(), searchFilter('all', 'text', { value: 'web' })]
+      const s = useGridSearch(rows, columns.slice(0, 1), { stateKey: 'a' })
+      expect(s.filters.value.map(f => f.key)).toEqual(['all'])
+    })
+
+    it('forgets a rule dropped because its column went away', async () => {
+      const cols = ref(columns)
+      const s = useGridSearch(rows, cols, { stateKey: 'a' })
+      s.filters.value = [linux()]
+      cols.value = columns.slice(0, 1)
+      await nextTick()
+      expect(useGridSearch(rows, columns, { stateKey: 'a' }).filters.value).toEqual([])
+    })
   })
 
   describe('selection', () => {

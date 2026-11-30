@@ -134,7 +134,7 @@ const searchColumns = computed(() => Object.entries(SEARCH_COLUMNS)
   .filter(([key]) => props.visibleColumns.has(key))
   .map(([, col]) => col))
 
-const { term: searchTerm, filters: gridFilters, filteredRows, isFiltered, filterColumns, valueOptions, highlightTerm } = useGridSearch(() => props.rows, searchColumns)
+const { term: searchTerm, hiddenSearch, filters: gridFilters, filteredRows, isFiltered, filterColumns, valueOptions, highlightTerm } = useGridSearch(() => props.rows, searchColumns, { stateKey: () => `collection-findings:${props.collectionId}:findings` })
 
 function onRowSelect(event) {
   emit('select-finding', event.data)
@@ -221,7 +221,7 @@ const flexCellPt = {
       </header>
 
       <GridToolbar>
-        <GridSearch v-model="searchTerm" label="Search findings" placeholder="Search findings..." />
+        <GridSearch v-model="searchTerm" v-bind="hiddenSearch" label="Search findings" placeholder="Search findings..." />
         <template #end>
           <GridFilterButton v-model="gridFilters" :columns="filterColumns" :value-options="valueOptions" />
         </template>

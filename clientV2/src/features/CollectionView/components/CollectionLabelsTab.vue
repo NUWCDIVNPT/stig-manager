@@ -151,6 +151,7 @@ function assetReviewTo(rowData) {
           <div class="grid-container">
             <MetricsSummaryGrid
               :api-metrics-summary="labels"
+              :state-key="`collection-labels:${collectionId}:labels`"
               agg-type="label"
               :is-loading="labelsLoading"
               data-key="labelId"
@@ -169,6 +170,7 @@ function assetReviewTo(rowData) {
               title="Assets"
               :badge="selectedLabelBadge"
               :api-metrics-summary="assets"
+              :state-key="`collection-labels:${collectionId}:assets`"
               agg-type="asset"
               :is-loading="assetsLoading"
               :empty-message="isLabelSelected ? 'No assets found for this label. Try refresh.' : 'Select a label to view associated assets.'"
@@ -188,6 +190,7 @@ function assetReviewTo(rowData) {
               title="Checklists"
               :badge="selectedAssetName"
               :api-metrics-summary="assetStigs"
+              :state-key="`collection-labels:${collectionId}:checklists`"
               agg-type="unagg"
               :is-loading="assetStigsLoading"
               :empty-message="selectedAssetId ? 'No checklists associated with this asset. Try refresh.' : 'Select an asset to view its checklists.'"

@@ -36,6 +36,8 @@ const { triggerError } = useGlobalError()
 
 const collectionId = computed(() => route.params.collectionId)
 const benchmarkId = computed(() => route.params.benchmarkId)
+// Prefix of the grids' remembered-search keys: one per STIG in a collection
+const searchKey = computed(() => (collectionId.value && benchmarkId.value ? `collection-review:${collectionId.value}:${benchmarkId.value}` : null))
 const revisionStr = computed(() => route.params.revisionStr)
 
 // Label filter from the route query (set from the breadcrumb); the API takes the names as is.
@@ -411,6 +413,7 @@ async function onBatchEditConfirm(payload) {
                 :empty-message="checklistEmptyMessage"
                 :export-filename="benchmarkId"
                 :stig-revisions="stigRevisions"
+                :state-key="searchKey && `${searchKey}:checklist`"
                 @select-rule="onSelectRule"
                 @refresh="loadChecklist"
                 @export-archive="onExportArchive"
@@ -426,6 +429,7 @@ async function onBatchEditConfirm(payload) {
                 :load-failed="!!reviewsError"
                 :selected-rule-id="selectedRuleId"
                 :collection-id="collectionId"
+                :state-key="searchKey && `${searchKey}:reviews`"
                 :field-settings="fieldSettings"
                 :can-accept="canAccept"
                 :is-saving="isBulkSaving"

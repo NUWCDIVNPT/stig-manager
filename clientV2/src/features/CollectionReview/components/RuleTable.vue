@@ -61,6 +61,11 @@ const props = defineProps({
     type: Boolean,
     default: false,
   },
+  // Remembers the search and Filter rules for the session under this key (useGridSearch stateKey)
+  stateKey: {
+    type: String,
+    default: null,
+  },
 })
 
 const emit = defineEmits(['review-saved', 'update:selection', 'bulk-action'])
@@ -95,7 +100,7 @@ const { term: searchFilter, hiddenSearch, filters: gridFilters, filteredRows, is
   { field: 'detail', header: 'Detail' },
   { field: 'comment', header: 'Comment' },
   { field: 'user', header: 'User', filterValues: r => r.username },
-], { visibleFields })
+], { visibleFields, stateKey: () => props.stateKey })
 </script>
 
 <template>

@@ -66,6 +66,11 @@ const props = defineProps({
     type: [String, Number],
     default: null,
   },
+  // Remembers the search and Filter rules for the session under this key (useGridSearch stateKey)
+  stateKey: {
+    type: String,
+    default: null,
+  },
 })
 
 const emit = defineEmits(['review-saved', 'review-loaded', 'refresh'])
@@ -139,7 +144,7 @@ const { term: searchFilter, hiddenSearch, filters: gridFilters, filteredRows, is
   { field: 'resultEngine', header: 'Engine', filterValues: r => capitalize(getEngineDisplay(r)), quickSearch: false, optionComponent: REVIEW_FILTER_OPTIONS.engine },
   { field: 'engineInfo', header: 'Engine product', shownWith: 'resultEngine', filterValues: r => r.resultEngine?.product, searchText: r => [r.resultEngine?.product, r.resultEngine?.type, r.resultEngine?.version].filter(Boolean).join(' ') },
   { field: 'status', header: 'Status', filterValues: r => statusText(r.status), quickSearch: false, optionComponent: REVIEW_FILTER_OPTIONS.status },
-], { visibleFields, searchHidden: true })
+], { visibleFields, searchHidden: true, stateKey: () => props.stateKey })
 
 // Bulk submit/accept act on the rows left after search and filters
 watch(filteredRows, (rows) => {
@@ -267,7 +272,6 @@ watch([
   () => route.params.benchmarkId,
   () => route.params.revisionStr,
 ], () => {
-  searchFilter.value = ''
   // The router reuses this component across assets, so an open row editor
   // (and any unsaved edits in it) would otherwise carry over to the new asset.
   if (editingRow.value) {
@@ -347,13 +351,11 @@ watch([() => gridData.value, () => isLoading.value], ([data, loading]) => {
     return
   }
 
-  const isValid = selectedRuleId.value && data.some(r => r.ruleId === selectedRuleId.value)
-
-  if (!isValid) {
-    const firstVisible = data[0]
-    if (firstVisible) {
-      selectRule(firstVisible.ruleId)
-    }
+  // Only a rule the search and filters show stays selected (any rule, if they hide all), so a
+  // filter carried over from another asset isn't hiding the selection
+  const shown = filteredRows.value.length ? filteredRows.value : data
+  if (!selectedRuleId.value || !shown.some(r => r.ruleId === selectedRuleId.value)) {
+    selectRule(shown[0].ruleId)
   }
 
   if (editingRow.value) {

@@ -1,6 +1,20 @@
-import { computed, ref, toValue, watch } from 'vue'
+import { computed, reactive, toValue, watch } from 'vue'
 import { isActive, toValues } from '../lib/columnFilters.js'
 import { ALL_COLUMNS, applyGridSearch, columnValueOptions, searchFilter } from '../lib/gridSearch.js'
+
+// Term, rules and hidden-columns switch of grids given a stateKey, so they come back when the grid
+// remounts. In memory for the session.
+const remembered = reactive(new Map()) // stateKey → { term, filters, searchHidden }
+
+// Drops one grid's remembered state, so it next opens unfiltered
+export function forgetGridSearch(stateKey) {
+  remembered.delete(stateKey)
+}
+
+// Test reset
+export function forgetGridSearches() {
+  remembered.clear()
+}
 
 /**
  * Quick search plus Filter button rules for one grid. The term and every rule AND together.
@@ -23,11 +37,33 @@ import { ALL_COLUMNS, applyGridSearch, columnValueOptions, searchFilter } from '
  * @param {import('vue').Ref<object[]>} [options.selection] writable selection; rows the filter hides are dropped from it
  * @param {string|((row: object) => unknown)} [options.dataKey] row id field, or a key function for composite ids,
  *   for matching the selection to rows; compares objects when omitted
+ * @param {import('vue').MaybeRefOrGetter<string|null>} [options.stateKey] remembers the term, rules and hidden-columns switch under this key
+ *   (view, collection and grid, e.g. `collection-stigs:12:stigs`); a changed key loads that key's state, null remembers nothing
  */
-export function useGridSearch(rows, columns, { visibleFields = null, searchHidden: searchHiddenAtStart = false, selection = null, dataKey = null } = {}) {
-  const term = ref('')
-  const filters = ref([])
-  const searchHidden = ref(searchHiddenAtStart)
+export function useGridSearch(rows, columns, { visibleFields = null, searchHidden: searchHiddenAtStart = false, selection = null, dataKey = null, stateKey = null } = {}) {
+  // The grid's state is its remembered entry, made on first write, or a local one without a key
+  const blank = () => ({ term: '', filters: [], searchHidden: searchHiddenAtStart })
+  const local = reactive(blank())
+  const defaults = blank()
+  function entry(create = false) {
+    const key = toValue(stateKey)
+    if (!key) {
+      return local
+    }
+    if (create && !remembered.has(key)) {
+      remembered.set(key, blank())
+    }
+    return remembered.get(key) ?? defaults
+  }
+  const field = name => computed({
+    get: () => entry()[name],
+    set: (value) => {
+      entry(true)[name] = value
+    },
+  })
+  const term = field('term')
+  const filters = field('filters')
+  const searchHidden = field('searchHidden')
 
   const allColumns = computed(() => (toValue(columns) ?? []).map(c => ({
     ...c,
@@ -48,14 +84,14 @@ export function useGridSearch(rows, columns, { visibleFields = null, searchHidde
   // What the search box looks in. "Any column" rules always look in every searchable column.
   const quickColumns = computed(() => (searchHidden.value ? searchableColumns.value : shownQuickColumns.value))
 
-  // Rules on a column that went away (e.g. a new Findings aggregator) are dropped
-  watch(allColumns, (cols) => {
-    const fields = new Set(cols.map(c => c.field))
+  // Rules on a column the grid doesn't have (a new Findings aggregator, or restored) are dropped
+  watch([allColumns, () => toValue(stateKey)], () => {
+    const fields = new Set(allColumns.value.map(c => c.field))
     const kept = filters.value.filter(f => f.key === ALL_COLUMNS || fields.has(f.key))
     if (kept.length !== filters.value.length) {
       filters.value = kept
     }
-  })
+  }, { immediate: true })
 
   const activeFilters = computed(() => filters.value.filter(isActive))
 
@@ -94,8 +130,9 @@ export function useGridSearch(rows, columns, { visibleFields = null, searchHidde
   })
 
   // v-bind onto GridSearch: its hidden-columns toggle, offered while a searchable column is
-  // hidden, and the count of rows the hidden columns add
+  // hidden, the count of rows the hidden columns add, and the state key
   const hiddenSearch = computed(() => ({
+    'stateKey': toValue(stateKey),
     'canSearchHidden': hiddenQuickColumns.value.length > 0,
     'searchHidden': searchHidden.value,
     'hiddenMatches': hiddenMatches.value,

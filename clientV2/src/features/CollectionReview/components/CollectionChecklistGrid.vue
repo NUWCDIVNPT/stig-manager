@@ -44,6 +44,11 @@ const props = defineProps({
     type: Array,
     default: () => [],
   },
+  // Remembers the search and Filter rules for the session under this key (useGridSearch stateKey)
+  stateKey: {
+    type: String,
+    default: null,
+  },
 })
 
 const emit = defineEmits(['select-rule', 'refresh', 'export-archive'])
@@ -81,7 +86,7 @@ const { term: searchFilter, hiddenSearch, filters: gridFilters, filteredRows, is
   { field: 'version', header: 'STIG Id' },
   { field: 'ruleId', header: 'Rule Id' },
   { field: 'ruleTitle', header: 'Rule Title' },
-], { visibleFields: () => new Set(['severity', ...visibleFields.value]), searchHidden: true })
+], { visibleFields: () => new Set(['severity', ...visibleFields.value]), searchHidden: true, stateKey: () => props.stateKey })
 
 const activePreset = computed(() => Object.keys(DISPLAY_PRESETS).find(key =>
   Object.entries(DISPLAY_PRESETS[key]).every(([field, shown]) => visibleFields.value.has(field) === shown),

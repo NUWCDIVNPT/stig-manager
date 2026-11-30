@@ -82,7 +82,7 @@ const {
   { field: 'benchmarkId', header: 'STIG', filterValues: r => r.benchmarkId },
   { field: 'title', header: 'Title', shownWith: 'benchmarkId' },
   { field: 'revisionStr', header: 'Revision' },
-], { visibleFields, selection: selectedStigs, dataKey: 'benchmarkId' })
+], { visibleFields, selection: selectedStigs, dataKey: 'benchmarkId', stateKey: () => `collection-manage:${props.collectionId}:stigs` })
 
 const hasSelection = computed(() => selectedStigs.value.length > 0)
 const singleSelection = computed(() => selectedStigs.value.length === 1)
