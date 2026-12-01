@@ -448,6 +448,11 @@ textarea:focus {
   background-color: var(--color-border-hover);
 }
 
+/* Grid text is not selectable: clicks and double-clicks are row actions, and the right-click menu copies a cell or row. */
+.p-datatable {
+  user-select: none;
+}
+
 .p-datatable-mask {
   background: var(--color-background-subtle) !important;
   backdrop-filter: blur(2px);
@@ -571,7 +576,9 @@ mark.search-highlight {
 .p-checkbox[data-p-indeterminate="true"] .p-checkbox-icon {
   display: none;
 }
-.p-checkbox[data-p-indeterminate="true"] .p-checkbox-box::before {
+/* data-sm-indeterminate: set by pillsPickerPt (pillsPicker.js) */
+.p-checkbox[data-p-indeterminate="true"] .p-checkbox-box::before,
+.p-checkbox[data-sm-indeterminate="true"] .p-checkbox-box::before {
   content: "";
   width: 10px;
   height: 2px;

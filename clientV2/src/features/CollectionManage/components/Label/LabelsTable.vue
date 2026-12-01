@@ -29,7 +29,7 @@ const props = defineProps({
   },
 })
 
-const emit = defineEmits(['update:selected-labels', 'edit-label', 'footer-action'])
+const emit = defineEmits(['update:selected-labels', 'edit-label', 'tag-assets', 'footer-action'])
 
 const selection = computed({
   get: () => props.selectedLabels,
@@ -44,6 +44,7 @@ const { toggleableColumns, selectedColumns, visibleFields } = useColumnVisibilit
 
 const {
   term: searchTerm,
+  hiddenSearch,
   filters: gridFilters,
   filteredRows,
   isFiltered,
@@ -78,7 +79,7 @@ const dataTableRef = ref(null)
 <template>
   <div class="table-container">
     <GridToolbar compact>
-      <GridSearch v-model="searchTerm" label="Search labels" placeholder="Search labels..." />
+      <GridSearch v-model="searchTerm" v-bind="hiddenSearch" label="Search labels" placeholder="Search labels..." />
       <template #end>
         <GridFilterButton v-model="gridFilters" :columns="filterColumns" :value-options="valueOptions" />
         <ColumnToggle v-model="selectedColumns" :columns="toggleableColumns" />
@@ -94,11 +95,13 @@ const dataTableRef = ref(null)
       resizable-columns
       column-resize-mode="fit"
       selection-mode="multiple"
+      meta-key-selection
       :loading="isLoading"
       export-filename="CollectionLabels"
       class="flex-fill"
       :table-style="{ 'table-layout': 'fixed' }"
       :pt="tablePt"
+      @row-dblclick="emit('tag-assets', $event.data)"
     >
       <Column selection-mode="multiple" style="width: 2.7rem; height: 32px; padding: 0 0.5rem;" />
 

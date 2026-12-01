@@ -278,14 +278,14 @@ const tablePt = {
         <Column header="User or Group" :export-value="exportUserGroup" sortable :sort-field="userGroupSortValue">
           <template #body="{ data }">
             <div v-if="data.user" class="user-group-cell">
-              <i class="pi pi-user" />
+              <i class="pi pi-user" title="User" />
               <div class="info-col">
                 <span class="primary-text">{{ data.user.displayName }}</span>
                 <span class="secondary-text">{{ data.user.username }}</span>
               </div>
             </div>
             <div v-else-if="data.userGroup" class="user-group-cell">
-              <i class="pi pi-users" />
+              <i class="pi pi-users" title="User Group" />
               <div class="info-col">
                 <span class="primary-text">{{ data.userGroup.name }}</span>
                 <span class="secondary-text">{{ data.userGroup.description }}</span>
@@ -298,7 +298,7 @@ const tablePt = {
             <div class="row-actions">
               <Button
                 v-if="canModify(data) && !elevate"
-                v-tooltip.top="'Access Control List'"
+                title="Access Control List"
                 text
                 rounded
                 severity="secondary"
@@ -312,6 +312,7 @@ const tablePt = {
               <Button
                 v-if="canModify(data)"
                 icon="pi pi-pencil"
+                title="Edit grant"
                 text
                 rounded
                 severity="secondary"
@@ -321,6 +322,7 @@ const tablePt = {
               <Button
                 v-if="canModify(data)"
                 icon="pi pi-trash"
+                title="Remove grant"
                 text
                 rounded
                 severity="danger"

@@ -5098,6 +5098,8 @@ components:
         # Handler operations
         Handler_commit:
           $ref: '#/components/schemas/String255'
+        Handler_rollback:
+          $ref: '#/components/schemas/String255'
         Handler_update:
           $ref: '#/components/schemas/String255'
         Handler_write:
@@ -5199,6 +5201,8 @@ components:
         Aborted_connects:
           $ref: '#/components/schemas/String255'
         Aborted_clients:
+          $ref: '#/components/schemas/String255'
+        Connection_errors_max_connections:
           $ref: '#/components/schemas/String255'
         # Queries
         Queries:
@@ -5339,6 +5343,10 @@ components:
           $ref: '#/components/schemas/String255'
         innodb_change_buffering:
           $ref: '#/components/schemas/String255'
+        innodb_deadlock_detect:
+          $ref: '#/components/schemas/String255'
+        innodb_print_all_deadlocks:
+          $ref: '#/components/schemas/String255'
         # Temporary Tables
         tmp_table_size:
           $ref: '#/components/schemas/String255'
@@ -5361,6 +5369,8 @@ components:
           $ref: '#/components/schemas/String255'
         binlog_cache_size:
           $ref: '#/components/schemas/String255'
+        log_bin:
+          $ref: '#/components/schemas/String255'
         # Connection and Table Cache
         max_connections:
           $ref: '#/components/schemas/String255'
@@ -5371,6 +5381,25 @@ components:
         table_open_cache:
           $ref: '#/components/schemas/String255'
         table_definition_cache:
+          $ref: '#/components/schemas/String255'
+        # Server Behavior
+        transaction_isolation:
+          $ref: '#/components/schemas/String255'
+        sql_mode:
+          $ref: '#/components/schemas/String255'
+        event_scheduler:
+          $ref: '#/components/schemas/String255'
+        wait_timeout:
+          $ref: '#/components/schemas/String255'
+        character_set_server:
+          $ref: '#/components/schemas/String255'
+        collation_server:
+          $ref: '#/components/schemas/String255'
+        lower_case_table_names:
+          $ref: '#/components/schemas/String255'
+        time_zone:
+          $ref: '#/components/schemas/String255'
+        system_time_zone:
           $ref: '#/components/schemas/String255'
         # Server Version and Query Performance
         version:

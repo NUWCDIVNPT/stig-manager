@@ -8,11 +8,13 @@ import assessmentIcon from '../../../assets/assessment.svg'
 import readOnlyIcon from '../../../assets/read-only.svg'
 import LabelsRow from '../../../components/columns/LabelsRow.vue'
 import EngineBadge from '../../../components/common/EngineBadge.vue'
+import HelpIcon from '../../../components/common/HelpIcon.vue'
 import HighlightText from '../../../components/common/HighlightText.vue'
 import ManualBadge from '../../../components/common/ManualBadge.vue'
 import OverrideBadge from '../../../components/common/OverrideBadge.vue'
 import ResultBadge from '../../../components/common/ResultBadge.vue'
 import ReviewEditPopover from '../../../components/common/ReviewEditPopover.vue'
+import ReviewTextCell from '../../../components/common/ReviewTextCell.vue'
 import StatusBadge from '../../../components/common/StatusBadge.vue'
 import StatusFooter from '../../../components/common/StatusFooter.vue'
 import { useAsyncState } from '../../../shared/composables/useAsyncState.js'
@@ -23,6 +25,7 @@ import { gridColumnPt } from '../../../shared/lib/dataTablePt.js'
 import { exportTimestamp } from '../../../shared/lib/exportCells.js'
 import { statusSortValue } from '../../../shared/lib/gridSorts.js'
 import { formatReviewDate, statusPayloadForAction } from '../../../shared/lib/reviewFormUtils.js'
+import { getReviewFieldTooltipHtml, TOOLTIPS } from '../../../shared/lib/tooltips.js'
 import { patchReview, putReview } from '../../AssetReview/api/assetReviewApi.js'
 
 const props = defineProps({
@@ -86,6 +89,9 @@ const props = defineProps({
 const emit = defineEmits(['review-saved', 'update:selection'])
 
 const dataTableRef = ref(null)
+
+const detailTooltipHtml = computed(() => getReviewFieldTooltipHtml('detail', props.fieldSettings?.detail))
+const commentTooltipHtml = computed(() => getReviewFieldTooltipHtml('comment', props.fieldSettings?.comment))
 
 const { itemSize } = useGridDensity('collection-rule-table')
 
@@ -166,16 +172,15 @@ const { isLoading: isSavingStatus, execute: executeSaveStatus } = useAsyncState(
 
 const isSaving = computed(() => isSavingReview.value || isSavingStatus.value)
 
+// Returns false when another row's review still has unsaved edits
 function openRowEditor(event, rowData) {
-  if (!rowData || rowData.access !== 'rw') {
-    return
-  }
   const isSameRow = editingRow.value?.assetId === rowData.assetId
   if (!isSameRow && blockIfUnsaved()) {
-    return
+    return false
   }
   editingRow.value = rowData
   reviewEditPopover.value?.openForRow(event, isSameRow)
+  return true
 }
 
 function onRowClick(event) {
@@ -189,7 +194,14 @@ function onRowClick(event) {
     onToggleSelectRow(rowData, shiftKey)
     return
   }
-  openRowEditor(event.originalEvent || event, rowData)
+  // A plain click opens the row's review and makes it the only selected row
+  if (openRowEditor(event.originalEvent || event, rowData)) {
+    // Re-clicking the lone selected row would only churn the selection
+    if (props.selection.length !== 1 || !selectedIdSet.value.has(rowData.assetId)) {
+      emit('update:selection', [rowData])
+    }
+    selectAnchorId = rowData.assetId
+  }
 }
 
 function onPopoverSave(payload) {
@@ -445,7 +457,10 @@ const dataTablePt = {
     </Column>
 
     <!-- Result -->
-    <Column field="result" header="Result" sortable :style="{ width: '7rem', minWidth: '6rem' }" :pt="columnPt.center">
+    <Column field="result" export-header="Result" sortable :style="{ width: '7rem', minWidth: '6rem' }" :pt="columnPt.center">
+      <template #header>
+        Result <HelpIcon :content="TOOLTIPS.reviewFields.result" @click.stop />
+      </template>
       <template #body="{ data }">
         <ResultBadge v-if="getResultDisplay(data.result)" :status="getResultDisplay(data.result)" />
         <span v-else class="cell-result__empty">—</span>
@@ -453,19 +468,22 @@ const dataTablePt = {
     </Column>
 
     <!-- Detail -->
-    <Column v-if="visibleFields.has('detail')" field="detail" header="Detail" sortable :style="{ width: '20%', minWidth: '12rem' }" :pt="columnPt.left">
+    <Column v-if="visibleFields.has('detail')" field="detail" export-header="Detail" sortable :style="{ width: '20%', minWidth: '12rem' }" :pt="columnPt.left">
+      <template #header>
+        Detail <HelpIcon :content="detailTooltipHtml" @click.stop />
+      </template>
       <template #body="{ data }">
-        <div class="cell-text-field">
-          <span v-if="data.detail" class="cell-text cell-text--clamped" :title="data.detail"><HighlightText :text="data.detail" :term="highlightTerm('detail')" /></span>
-          <span v-else class="cell-text cell-text--placeholder">—</span>
-        </div>
+        <ReviewTextCell :text="data.detail" :term="highlightTerm('detail')" placeholder="—" />
       </template>
     </Column>
 
     <!-- Comment -->
-    <Column v-if="visibleFields.has('comment')" field="comment" header="Comment" sortable :style="{ width: '20%', minWidth: '12rem' }" :pt="columnPt.left">
+    <Column v-if="visibleFields.has('comment')" field="comment" export-header="Comment" sortable :style="{ width: '20%', minWidth: '12rem' }" :pt="columnPt.left">
+      <template #header>
+        Comment <HelpIcon :content="commentTooltipHtml" @click.stop />
+      </template>
       <template #body="{ data }">
-        <span class="cell-text cell-text--clamped" :title="data.comment"><HighlightText :text="data.comment" :term="highlightTerm('comment')" /></span>
+        <ReviewTextCell :text="data.comment" :term="highlightTerm('comment')" />
       </template>
     </Column>
 
@@ -579,36 +597,6 @@ const dataTablePt = {
   font-size: var(--cell-font-size);
   line-height: var(--cell-line-height, 1.3);
   color: var(--color-text-primary);
-}
-
-.cell-text--clamped {
-  display: -webkit-box;
-  line-clamp: var(--line-clamp, 1);
-  -webkit-line-clamp: var(--line-clamp, 1);
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  width: 100%;
-  min-width: 0;
-  white-space: normal;
-  overflow-wrap: anywhere;
-  word-break: break-word;
-}
-
-.cell-text-field {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.25rem;
-}
-
-.cell-text-field .cell-text--clamped {
-  flex: 1;
-  min-width: 0;
-}
-
-.cell-text--placeholder {
-  color: var(--color-text-dim);
-  font-style: italic;
-  opacity: 0.5;
 }
 
 .cell-result__empty {

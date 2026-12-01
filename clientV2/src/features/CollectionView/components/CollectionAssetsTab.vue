@@ -3,6 +3,7 @@ import Splitter from 'primevue/splitter'
 import SplitterPanel from 'primevue/splitterpanel'
 import { computed, watch } from 'vue'
 import MetricsSummaryGrid from '../../../components/common/MetricsSummaryGrid.vue'
+import { useLinkTo } from '../../../router/links.js'
 import { fetchCollectionAssetSummary } from '../../../shared/api/collectionsApi.js'
 import { useAsyncState } from '../../../shared/composables/useAsyncState.js'
 import { useQuerySelection } from '../../../shared/composables/useQuerySelection.js'
@@ -28,6 +29,8 @@ const props = defineProps({
     default: true,
   },
 })
+
+const linkTo = useLinkTo()
 
 // Queries
 const fetchAssets = () => {
@@ -86,7 +89,7 @@ function assetReviewTo(rowData) {
   if (!selectedAssetId.value) {
     return null
   }
-  return {
+  return linkTo({
     name: 'collection-asset-review',
     params: {
       collectionId: props.collectionId,
@@ -94,8 +97,7 @@ function assetReviewTo(rowData) {
       benchmarkId: rowData.benchmarkId,
       revisionStr: rowData.revisionStr,
     },
-    query: buildLabelFilterParams(props.selectedLabelNames),
-  }
+  })
 }
 </script>
 
@@ -117,7 +119,6 @@ function assetReviewTo(rowData) {
               agg-type="asset"
               :is-loading="assetsLoading"
               :selected-key="selectedAssetId"
-              selectable
               data-key="assetId"
               @row-select="(row) => handleAssetSelect(row.assetId)"
               @refresh="loadAssets(); loadSelectedAssetStigs()"
@@ -138,6 +139,7 @@ function assetReviewTo(rowData) {
               :empty-message="selectedAssetId ? 'No checklists found for this asset.' : 'Select an asset to view its checklists.'"
               parent-agg-type="asset"
               :shield-to="assetReviewTo"
+              data-key="benchmarkId"
               @refresh="loadSelectedAssetStigs"
             />
           </div>

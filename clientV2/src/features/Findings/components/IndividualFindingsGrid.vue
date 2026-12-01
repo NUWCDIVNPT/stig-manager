@@ -2,7 +2,7 @@
 import Column from 'primevue/column'
 import DataTable from 'primevue/datatable'
 import { computed, ref } from 'vue'
-import { RouterLink } from 'vue-router'
+import { RouterLink, useRouter } from 'vue-router'
 import bot2 from '../../../assets/bot2.svg'
 import shieldGreenCheck from '../../../assets/shield-green-check.svg'
 import LabelsRow from '../../../components/columns/LabelsRow.vue'
@@ -16,8 +16,11 @@ import GridToolbar from '../../../components/common/GridToolbar.vue'
 import HighlightText from '../../../components/common/HighlightText.vue'
 import ManualBadge from '../../../components/common/ManualBadge.vue'
 import OverrideBadge from '../../../components/common/OverrideBadge.vue'
+import { REVIEW_FILTER_OPTIONS } from '../../../components/common/reviewFilterOptions.js'
+import ReviewTextCell from '../../../components/common/ReviewTextCell.vue'
 import StatusBadge from '../../../components/common/StatusBadge.vue'
 import StatusFooter from '../../../components/common/StatusFooter.vue'
+import { useLinkTo } from '../../../router/links.js'
 import { useColumnVisibility } from '../../../shared/composables/useColumnVisibility.js'
 import { useGridDensity } from '../../../shared/composables/useGridDensity.js'
 import { useGridSearch } from '../../../shared/composables/useGridSearch.js'
@@ -25,7 +28,6 @@ import { durationToNow } from '../../../shared/lib.js'
 import { getEngineDisplay } from '../../../shared/lib/checklistUtils.js'
 import { compactTablePt } from '../../../shared/lib/dataTablePt.js'
 import { capitalize, statusText } from '../../../shared/lib/exportCells.js'
-import { buildLabelFilterParams } from '../../../shared/lib/labelFilters.js'
 import { formatReviewDate } from '../../../shared/lib/reviewFormUtils.js'
 import { rowHeightPx } from '../../../shared/lib/rowHeights.js'
 
@@ -46,13 +48,15 @@ const props = defineProps({
   // under the cci aggregator in "All STIGs" mode where one CCI maps to rules
   // across multiple STIGs.
   selectedBenchmarkId: { type: [String, null], default: null },
-  // Collection label filter, carried into Asset Review so its breadcrumb can return with it
-  selectedLabelNames: { type: Array, default: () => [] },
 })
 
 const emit = defineEmits(['retry'])
 
+const linkTo = useLinkTo()
+
 const dataTableRef = ref(null)
+// Highlights the clicked row; nothing else reads it
+const selectedRow = ref(null)
 
 // Row geometry lives in useGridDensity's table (same model as
 // AggregatedFindingsGrid). lineClamp both sets the row height and drives the
@@ -97,14 +101,14 @@ const { toggleableColumns, selectedColumns, visibleFields } = useColumnVisibilit
 
 const stigIds = r => (r.stigs ?? []).map(s => s.benchmarkId)
 // Labels show inside the asset cell, so they search whenever Asset is visible
-const { term: searchTerm, filters: gridFilters, filteredRows, isFiltered, filterColumns, valueOptions, highlightTerm } = useGridSearch(decoratedRows, [
+const { term: searchTerm, hiddenSearch, filters: gridFilters, filteredRows, isFiltered, filterColumns, valueOptions, highlightTerm } = useGridSearch(decoratedRows, [
   { field: 'assetName', header: 'Asset' },
   { field: 'labels', header: 'Labels', filterValues: r => r.labels, multiple: true, shownWith: 'assetName' },
   { field: 'stigs', header: 'STIGs', filterValues: stigIds, multiple: true },
   { field: 'detail', header: 'Detail' },
   { field: 'comment', header: 'Comment' },
-  { field: 'resultEngine', header: 'Engine', filterValues: r => capitalize(r._engineDisplay) },
-  { field: 'status', header: 'Status', filterValues: r => statusText(r.status) },
+  { field: 'resultEngine', header: 'Engine', filterValues: r => capitalize(r._engineDisplay), optionComponent: REVIEW_FILTER_OPTIONS.engine },
+  { field: 'status', header: 'Status', filterValues: r => statusText(r.status), optionComponent: REVIEW_FILTER_OPTIONS.status },
   { field: 'username', header: 'Reviewer', filterValues: r => r.username },
 ], { visibleFields })
 
@@ -138,7 +142,7 @@ function assetReviewTo(row) {
   if (!stig?.benchmarkId || !stig?.revisionStr || !props.collectionId) {
     return null
   }
-  return {
+  return linkTo({
     name: 'collection-asset-review',
     params: {
       collectionId: props.collectionId,
@@ -146,7 +150,17 @@ function assetReviewTo(row) {
       benchmarkId: stig.benchmarkId,
       revisionStr: stig.revisionStr,
     },
-    query: { ...buildLabelFilterParams(props.selectedLabelNames), ruleId: row.ruleId },
+    query: { ruleId: row.ruleId },
+  })
+}
+
+// Double-clicking a row opens the same Asset Review as its shield
+const router = useRouter()
+
+function onRowDblclick(event) {
+  const to = assetReviewTo(event.data)
+  if (to) {
+    router.push(to)
   }
 }
 
@@ -192,7 +206,7 @@ const centerBorderPt = { ...borderPt, columnHeaderContent: { style: 'justify-con
         <DensityControls grid-key="findings-individual" />
       </header>
       <GridToolbar v-if="selectedAggregated && !error">
-        <GridSearch v-model="searchTerm" label="Search reviews" placeholder="Search reviews..." />
+        <GridSearch v-model="searchTerm" v-bind="hiddenSearch" label="Search reviews" placeholder="Search reviews..." />
         <template #end>
           <GridFilterButton v-model="gridFilters" :columns="filterColumns" :value-options="valueOptions" />
           <ColumnToggle v-model="selectedColumns" :columns="toggleableColumns" />
@@ -214,6 +228,9 @@ const centerBorderPt = { ...borderPt, columnHeaderContent: { style: 'justify-con
       <div v-else class="table-container">
         <DataTable
           ref="dataTableRef"
+          v-model:selection="selectedRow"
+          selection-mode="single"
+          meta-key-selection
           :value="filteredRows"
           :loading="isLoading"
           data-key="_rowKey"
@@ -226,6 +243,7 @@ const centerBorderPt = { ...borderPt, columnHeaderContent: { style: 'justify-con
           striped-rows
           class="ind-grid-panel__table"
           :pt="tablePt"
+          @row-dblclick="onRowDblclick"
         >
           <Column field="assetName" header="Asset" sortable :style="{ width: '18rem', minWidth: '12rem' }" :pt="borderPt">
             <template #body="{ data }">
@@ -263,12 +281,12 @@ const centerBorderPt = { ...borderPt, columnHeaderContent: { style: 'justify-con
           </Column>
           <Column v-if="visibleFields.has('detail')" field="detail" header="Detail" :style="{ minWidth: '12rem' }" :pt="borderPt">
             <template #body="{ data }">
-              <span class="cell-text cell-text--clamped" :title="data.detail"><HighlightText :text="data.detail || '—'" :term="highlightTerm('detail')" /></span>
+              <ReviewTextCell :text="data.detail" :term="highlightTerm('detail')" placeholder="—" />
             </template>
           </Column>
           <Column v-if="visibleFields.has('comment')" field="comment" header="Comment" :style="{ minWidth: '12rem' }" :pt="borderPt">
             <template #body="{ data }">
-              <span class="cell-text cell-text--clamped" :title="data.comment"><HighlightText :text="data.comment || '—'" :term="highlightTerm('comment')" /></span>
+              <ReviewTextCell :text="data.comment" :term="highlightTerm('comment')" placeholder="—" />
             </template>
           </Column>
           <Column v-if="visibleFields.has('resultEngine')" field="resultEngine" export-header="Engine" :pt="centerBorderPt" :style="{ width: '2.8rem', minWidth: '2.8rem', textAlign: 'center' }">
@@ -456,8 +474,7 @@ const centerBorderPt = { ...borderPt, columnHeaderContent: { style: 'justify-con
 }
 
 /* Size and line height come from the grid geometry (useGridDensity textSize),
-   so N clamped lines fill exactly N rows. Only the clamped Detail/Comment
-   cells use it. */
+   so N clamped lines fill exactly N rows. */
 .cell-text {
   font-size: var(--cell-font-size);
   line-height: var(--cell-line-height, 1.3);

@@ -18,6 +18,7 @@ import LongTextPopover from '../LongTextPopover.vue'
 import ManualBadge from '../ManualBadge.vue'
 import OverrideBadge from '../OverrideBadge.vue'
 import ResultBadge from '../ResultBadge.vue'
+import { REVIEW_FILTER_OPTIONS } from '../reviewFilterOptions.js'
 import StatusBadge from '../StatusBadge.vue'
 import StatusFooter from '../StatusFooter.vue'
 import { reviewResourcesTablePt } from './tablePt.js'
@@ -93,12 +94,12 @@ const tabBarEnd = inject('reviewTabBarEnd', null)
 
 const { filters: gridFilters, filteredRows, isFiltered, filterColumns, valueOptions, clear: clearFilters } = useGridSearch(processedHistory, [
   { field: 'ruleId', header: 'Rule' },
-  { field: 'result', header: 'Result', filterValues: r => getResultDisplay(r.result) ?? '' },
-  { field: '_engineDisplay', header: 'Engine', filterValues: r => capitalize(r._engineDisplay) },
+  { field: 'result', header: 'Result', filterValues: r => getResultDisplay(r.result) ?? '', optionComponent: REVIEW_FILTER_OPTIONS.result },
+  { field: '_engineDisplay', header: 'Engine', filterValues: r => capitalize(r._engineDisplay), optionComponent: REVIEW_FILTER_OPTIONS.engine },
   { field: 'detail', header: 'Detail' },
   { field: 'comment', header: 'Comment' },
   { field: 'statusText', header: 'Status Text', searchText: r => r.status?.text },
-  { field: '_statusLabel', header: 'Status', filterValues: r => capitalize(r._statusLabel) },
+  { field: '_statusLabel', header: 'Status', filterValues: r => capitalize(r._statusLabel), optionComponent: REVIEW_FILTER_OPTIONS.status },
   { field: 'username', header: 'User', filterValues: r => r.username },
 ])
 
@@ -217,7 +218,7 @@ const historyStats = computed(() => {
         </template>
       </Column>
 
-      <Column field="ruleId" header="Rule" :style="{ width: '12rem' }" :pt="columnPt.left">
+      <Column field="ruleId" header="Rule" :style="{ width: '13.5rem' }" :pt="columnPt.left">
         <template #body="{ data }">
           <span
             class="cell-text--mono cell-text--ellipsis"
@@ -227,7 +228,7 @@ const historyStats = computed(() => {
         </template>
       </Column>
 
-      <Column field="result" header="Result" :style="{ width: '6.25rem' }" :pt="columnPt.center">
+      <Column field="result" header="Result" :style="{ width: '6rem' }" :pt="columnPt.center">
         <template #body="{ data }">
           <ResultBadge v-if="getResultDisplay(data.result)" :status="getResultDisplay(data.result)" />
         </template>
@@ -267,7 +268,7 @@ const historyStats = computed(() => {
         </template>
       </Column>
 
-      <Column field="detail" header="Detail" :style="{ width: '10.25rem' }" :pt="columnPt.left">
+      <Column field="detail" header="Detail" :pt="columnPt.left">
         <template #body="{ data }">
           <span
             v-if="data.detail"
@@ -281,7 +282,7 @@ const historyStats = computed(() => {
         </template>
       </Column>
 
-      <Column field="comment" header="Comment" :style="{ width: '10.25rem' }" :pt="columnPt.left">
+      <Column field="comment" header="Comment" :pt="columnPt.left">
         <template #body="{ data }">
           <span
             v-if="data.comment"
@@ -309,7 +310,7 @@ const historyStats = computed(() => {
         </template>
       </Column>
 
-      <Column field="_statusLabel" header="Status" :style="{ width: '6.25rem' }" :pt="columnPt.center">
+      <Column field="_statusLabel" header="Status" :style="{ width: '6rem' }" :pt="columnPt.center">
         <template #body="{ data }">
           <StatusBadge v-if="data.status?.label" :status="data.status.label" />
         </template>
@@ -392,9 +393,12 @@ const historyStats = computed(() => {
   border-top: none;
 }
 
-/* Allow table to expand and scroll horizontally if needed. */
+/* Fixed layout: every column keeps its set width except Detail and Comment,
+   which have none and share what is left. The floor keeps those two readable
+   in a narrow box, where the table scrolls horizontally instead. */
 :deep(.p-datatable-table) {
   table-layout: fixed;
+  min-width: max(100%, 83.5rem);
 }
 
 :deep(.p-datatable-table-container),
