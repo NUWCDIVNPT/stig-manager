@@ -205,8 +205,18 @@ function onActionClick(action) {
       </div>
 
       <div
+        v-if="filteredCount !== null"
+        class="status-footer__info-box status-footer__metric-total status-footer__metric-filtered"
+        :title="`Filtered: showing ${filteredCount} of ${totalCount} ${totalLabel}`"
+      >
+        <i class="status-footer__info-icon pi pi-filter-fill" aria-hidden="true" />
+        <span class="status-footer__info-value">{{ filteredCount }}</span>
+        <span class="status-footer__info-label">of {{ totalCount }} {{ totalLabel }}</span>
+      </div>
+      <div
+        v-else
         class="status-footer__info-box status-footer__metric-total"
-        :title="filteredCount !== null ? `Showing ${filteredCount} of ${totalCount} ${totalLabel}` : `Total ${totalLabel}`"
+        :title="`Total ${totalLabel}`"
       >
         <img
           v-if="totalIconSrc"
@@ -216,14 +226,8 @@ function onActionClick(action) {
           aria-hidden="true"
         >
         <i v-else class="status-footer__info-icon" :class="totalIcon" aria-hidden="true" />
-        <template v-if="filteredCount !== null">
-          <span class="status-footer__info-value">{{ filteredCount }}</span>
-          <span class="status-footer__info-label">of {{ totalCount }} {{ totalLabel }}</span>
-        </template>
-        <template v-else>
-          <span class="status-footer__info-value">{{ totalCount }}</span>
-          <span class="status-footer__info-label">{{ totalLabel }}</span>
-        </template>
+        <span class="status-footer__info-value">{{ totalCount }}</span>
+        <span class="status-footer__info-label">{{ totalLabel }}</span>
       </div>
     </div>
   </div>
@@ -291,6 +295,17 @@ function onActionClick(action) {
 .status-footer__metric-total {
   background: color-mix(in srgb, var(--color-primary-highlight) 8%, transparent);
   border-color: color-mix(in srgb, var(--color-primary-highlight) 8%, transparent);
+}
+
+/* A filter hides rows: stands out from the plain total so a remembered filter is noticed */
+.status-footer__metric-filtered {
+  background: color-mix(in srgb, var(--color-primary-highlight) 20%, transparent);
+  border-color: var(--color-primary-highlight);
+  border-radius: 4px;
+}
+
+.status-footer__metric-filtered .status-footer__info-label {
+  color: var(--color-primary-highlight-light);
 }
 
 .status-footer__metric-selected {

@@ -48,6 +48,7 @@ onMounted(() => document.addEventListener('mousedown', onDocumentMousedown, true
 onBeforeUnmount(() => document.removeEventListener('mousedown', onDocumentMousedown, true))
 
 const applied = computed(() => model.value.filter(isActive))
+
 // The applied rules, one per line; off while the popover is open, which shows them itself
 const summary = computed(() => (isOpen.value ? null : listTooltip(applied.value.map(f => describeFilter(f, props.columns)))))
 
@@ -175,11 +176,12 @@ const popoverPt = computed(() => ({
 
 .is-active .grid-filter-btn {
   border-color: var(--color-primary-highlight);
-  background: color-mix(in srgb, var(--color-primary-highlight) 15%, var(--color-background-dark));
+  background: color-mix(in srgb, var(--color-primary-highlight) 25%, var(--color-background-dark));
+  color: var(--color-primary-highlight-light);
 }
 
 .is-active .grid-filter-btn:hover {
-  background: color-mix(in srgb, var(--color-primary-highlight) 28%, var(--color-background-dark));
+  background: color-mix(in srgb, var(--color-primary-highlight) 35%, var(--color-background-dark));
 }
 
 .is-open .grid-filter-btn:first-child {
@@ -187,7 +189,7 @@ const popoverPt = computed(() => ({
 }
 
 .is-active.is-open .grid-filter-btn:first-child {
-  background: color-mix(in srgb, var(--color-primary-highlight) 28%, var(--color-background-dark));
+  background: color-mix(in srgb, var(--color-primary-highlight) 35%, var(--color-background-dark));
 }
 
 .is-active .grid-filter-btn .pi {

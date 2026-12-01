@@ -196,7 +196,7 @@ async function onDeleteConfirmed() {
         <Column selection-mode="multiple" style="width: 1rem; height: var(--item-size); padding: 0 0.5rem;" />
 
         <template #empty>
-          {{ isFiltered && tableData.length ? 'No assets match the search.' : 'No assets found.' }}
+          {{ isFiltered && tableData.length ? 'No assets match the current search and filters.' : 'No assets found.' }}
         </template>
 
         <Column field="assetName" header="Asset" sortable :pt="borderPt" style="width: 5.5rem; height: var(--item-size); padding: 0 0.5rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;">

@@ -157,7 +157,7 @@ function openEditModal(stig) {
         <Column selection-mode="multiple" style="width: 1rem; height: var(--item-size); padding: 0 0.5rem;" />
 
         <template #empty>
-          {{ isFiltered && tableData.length ? 'No STIGs match the search.' : 'No STIGs found.' }}
+          {{ isFiltered && tableData.length ? 'No STIGs match the current search and filters.' : 'No STIGs found.' }}
         </template>
 
         <Column

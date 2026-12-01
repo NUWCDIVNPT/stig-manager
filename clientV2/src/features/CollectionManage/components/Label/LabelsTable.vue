@@ -111,7 +111,7 @@ const dataTableRef = ref(null)
       <Column selection-mode="multiple" style="width: 2.7rem; height: 32px; padding: 0 0.5rem;" />
 
       <template #empty>
-        {{ isFiltered && labels.length ? 'No labels match the search.' : 'No labels found.' }}
+        {{ isFiltered && labels.length ? 'No labels match the current search and filters.' : 'No labels found.' }}
       </template>
 
       <Column
