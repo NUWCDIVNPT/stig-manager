@@ -1,3 +1,20 @@
+1.6.20
+-------
+
+Changes:
+
+  - (API) Reduced deadlocks when creating, updating, and deleting assets.
+  - (API) Fixed a database connection leak when deadlock retries were exhausted.
+  - (API) Added MySQL deadlock, transaction isolation, and server behavior settings to the App Info report.
+  - (UI) clientV2: Added quick filters to the grid column menus and streamlined the filter rule builder.
+  - (UI) clientV2: Added an option to search hidden columns in grids.
+  - (UI) clientV2: The Collections page filter is now kept in the URL, and the collection breadcrumb restores the last view.
+  - (UI) clientV2: Added resizable review fields in Review Editor and formatted review text in grid rows.
+  - (UI) clientV2: Added double-click row actions to tables.
+  - (UI) clientV2: Additional tooltips.
+  - (Docs) Documented the required MySQL transaction isolation level.
+
+
 1.6.19
 -------
 
