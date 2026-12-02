@@ -24,6 +24,7 @@ import { useLinkTo } from '../../../router/links.js'
 import { useColumnVisibility } from '../../../shared/composables/useColumnVisibility.js'
 import { useGridDensity } from '../../../shared/composables/useGridDensity.js'
 import { forgetGridSearch, useGridSearch } from '../../../shared/composables/useGridSearch.js'
+import { useGridSort } from '../../../shared/composables/useGridSort.js'
 import { durationToNow } from '../../../shared/lib.js'
 import { getEngineDisplay } from '../../../shared/lib/checklistUtils.js'
 import { compactTablePt } from '../../../shared/lib/dataTablePt.js'
@@ -101,6 +102,8 @@ const TOGGLE_COLUMNS = [
 const { toggleableColumns, selectedColumns, visibleFields } = useColumnVisibility(TOGGLE_COLUMNS, 'findingsIndividual.columns')
 
 const stigIds = r => (r.stigs ?? []).map(s => s.benchmarkId)
+// Search, Filter rules and sort are remembered for the session under this key
+const stateKey = () => (props.collectionId ? `collection-findings:${props.collectionId}:reviews` : null)
 // Labels show inside the asset cell, so they search whenever Asset is visible
 const { term: searchTerm, hiddenSearch, filters: gridFilters, filteredRows, isFiltered, filterColumns, valueOptions, highlightTerm } = useGridSearch(decoratedRows, [
   { field: 'assetName', header: 'Asset' },
@@ -111,7 +114,8 @@ const { term: searchTerm, hiddenSearch, filters: gridFilters, filteredRows, isFi
   { field: 'resultEngine', header: 'Engine', filterValues: r => capitalize(r._engineDisplay), optionComponent: REVIEW_FILTER_OPTIONS.engine },
   { field: 'status', header: 'Status', filterValues: r => statusText(r.status), optionComponent: REVIEW_FILTER_OPTIONS.status },
   { field: 'username', header: 'Reviewer', filterValues: r => r.username },
-], { visibleFields, stateKey: () => (props.collectionId ? `collection-findings:${props.collectionId}:reviews` : null) })
+], { visibleFields, stateKey })
+const { sortField, sortOrder } = useGridSort(stateKey)
 
 // itemSize must cover the tallest cell: a <tr>'s height is a minimum, so an
 // over-tall cell grows the row past itemSize and drifts the virtual scroller's
@@ -240,6 +244,8 @@ const centerBorderPt = { ...borderPt, columnHeaderContent: { style: 'justify-con
         <DataTable
           ref="dataTableRef"
           v-model:selection="selectedRow"
+          v-model:sort-field="sortField"
+          v-model:sort-order="sortOrder"
           selection-mode="single"
           meta-key-selection
           :value="filteredRows"

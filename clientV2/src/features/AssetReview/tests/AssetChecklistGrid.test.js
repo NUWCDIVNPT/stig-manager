@@ -40,11 +40,19 @@ vi.mock('../../../shared/composables/useGlobalError.js', () => ({
   useGlobalError: () => ({ triggerError }),
 }))
 
+// How the stubbed table orders its rows, like a user's sort
+const tableSort = vi.hoisted(() => ({ reversed: false }))
+
 vi.mock('../components/AssetChecklistGridTable.vue', () => ({
   default: {
     name: 'AssetChecklistGridTable',
     props: ['gridData'],
     emits: ['update:selectedRow', 'row-click', 'refresh'],
+    methods: {
+      shownRows() {
+        return tableSort.reversed ? [...this.gridData].reverse() : this.gridData
+      },
+    },
     template: `
       <div>
         <div data-testid="grid-table">{{ gridData.map(r => r.ruleId).join(",") }}</div>
@@ -385,5 +393,18 @@ describe('assetChecklistGrid selection while the checklist reloads', () => {
     await rerender({ gridData: [], isChecklistLoading: true })
     await rerender({ gridData: [ACCEPTED], isChecklistLoading: false })
     expect(selectRule).toHaveBeenLastCalledWith('r3')
+  })
+
+  it('selects the top row as the table sorts it, not the first in API order', async () => {
+    tableSort.reversed = true
+    try {
+      const selectRule = vi.fn()
+      const { rerender } = render({ selectRule, gridData: [], isChecklistLoading: true })
+      await rerender({ gridData: [SAVED_COMPLETE, SUBMITTED, ACCEPTED], isChecklistLoading: false })
+      expect(selectRule).toHaveBeenLastCalledWith('r3')
+    }
+    finally {
+      tableSort.reversed = false
+    }
   })
 })

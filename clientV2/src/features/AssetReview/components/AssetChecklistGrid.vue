@@ -66,7 +66,7 @@ const props = defineProps({
     type: [String, Number],
     default: null,
   },
-  // Remembers the search and Filter rules for the session under this key (useGridSearch stateKey)
+  // Remembers the search, Filter rules and sort for the session under this key (useGridSearch stateKey)
   stateKey: {
     type: String,
     default: null,
@@ -200,6 +200,7 @@ const selectedRow = computed(() => {
   return ruleLookupMap.value.get(selectedRuleId.value) ?? null
 })
 const reviewEditPopover = ref()
+const gridTable = ref()
 const editingRow = ref(null)
 
 const currentReview = computed(() => gridData.value.find(r => r.ruleId === editingRow.value?.ruleId) ?? null)
@@ -352,10 +353,10 @@ watch([() => gridData.value, () => isLoading.value], ([data, loading]) => {
   }
 
   // Only a rule the search and filters show stays selected (any rule, if they hide all), so a
-  // filter carried over from another asset isn't hiding the selection
+  // filter carried over from another asset isn't hiding the selection. Else the top row as sorted.
   const shown = filteredRows.value.length ? filteredRows.value : data
   if (!selectedRuleId.value || !shown.some(r => r.ruleId === selectedRuleId.value)) {
-    selectRule(shown[0].ruleId)
+    selectRule((gridTable.value?.shownRows()[0] ?? shown[0]).ruleId)
   }
 
   if (editingRow.value) {
@@ -364,7 +365,7 @@ watch([() => gridData.value, () => isLoading.value], ([data, loading]) => {
       editingRow.value = updated
     }
   }
-})
+}, { flush: 'post' }) // after the table renders the new rows, so its sorted order is current
 
 function guardUnsaved(targetRuleId) {
   const isSameRow = editingRow.value?.ruleId === targetRuleId
@@ -416,6 +417,8 @@ function onRowClick(event) {
     />
 
     <AssetChecklistGridTable
+      ref="gridTable"
+      :state-key="stateKey"
       :selected-row="selectedRow" :grid-data="filteredRows" :is-loading="isLoading"
       :total-count="gridData.length"
       :is-filtered="isFiltered"

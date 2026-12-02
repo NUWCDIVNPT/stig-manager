@@ -1,7 +1,7 @@
 <script setup>
 import Splitter from 'primevue/splitter'
 import SplitterPanel from 'primevue/splitterpanel'
-import { computed, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import MetricsSummaryGrid from '../../../components/common/MetricsSummaryGrid.vue'
 import { useLinkTo } from '../../../router/links.js'
 import { fetchCollectionAssetSummary } from '../../../shared/api/collectionsApi.js'
@@ -61,15 +61,19 @@ watch([() => props.ready, () => props.collectionId, () => props.selectedLabelNam
   loadAssets()
 }, { immediate: true, deep: true })
 
-// Keep the selected asset (clicked or from the URL) while it is still listed, else select the first
+// Keep the selected asset (clicked or from the URL) while the grid shows it, else select the top
+// row as sorted and filtered (any asset, if the filter hides them all)
+const assetsGrid = ref()
 watch(assets, (newAssets) => {
-  if (newAssets?.some(a => a.assetId === selectedAssetId.value)) {
+  const shown = assetsGrid.value?.shownRows() ?? []
+  const candidates = shown.length ? shown : (newAssets ?? [])
+  if (candidates.some(a => a.assetId === selectedAssetId.value)) {
     loadSelectedAssetStigs()
   }
   else {
-    selectedAssetId.value = newAssets?.[0]?.assetId ?? null
+    selectedAssetId.value = candidates[0]?.assetId ?? null
   }
-})
+}, { flush: 'post' }) // after the grid renders the new rows, so its sorted order is current
 
 // Load STIGs when asset selection changes
 watch(selectedAssetId, (newVal) => {
@@ -115,6 +119,7 @@ function assetReviewTo(rowData) {
         <div class="panel-content">
           <div class="grid-container">
             <MetricsSummaryGrid
+              ref="assetsGrid"
               :api-metrics-summary="assets"
               :state-key="`collection-assets:${collectionId}:assets`"
               agg-type="asset"

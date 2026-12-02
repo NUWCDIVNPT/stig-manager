@@ -4,6 +4,7 @@ import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useColumnVisibility } from '../../shared/composables/useColumnVisibility.js'
 import { useGridSearch } from '../../shared/composables/useGridSearch.js'
+import { useGridSort } from '../../shared/composables/useGridSort.js'
 import { calculateCora } from '../../shared/lib.js'
 import { rowHeightPx } from '../../shared/lib/rowHeights.js'
 import AssetColumn from '../columns/AssetColumn.vue'
@@ -87,7 +88,7 @@ const props = defineProps({
     type: Boolean,
     default: true,
   },
-  // Remembers the search and Filter rules for the session under this key (useGridSearch stateKey)
+  // Remembers the search, Filter rules and sort for the session under this key (useGridSearch stateKey)
   stateKey: {
     type: String,
     default: null,
@@ -250,7 +251,7 @@ const columns = computed(() => {
       ]
     case 'label':
       return [
-        { field: 'label', header: 'Label', group: 'Label', component: LabelsColumn, locked: true, searchable: true, filterValues: r => r.label, style: cellStyle(WIDTH.label), pt: LEFT_HEADER },
+        { field: 'label', sortField: 'labelName', header: 'Label', group: 'Label', component: LabelsColumn, locked: true, searchable: true, filterValues: r => r.label, style: cellStyle(WIDTH.label), pt: LEFT_HEADER },
         { field: 'assetCnt', header: 'Assets', group: 'Label', component: CountColumn, style: cellStyle(WIDTH.count), bodyStyle: CENTER },
         ...commonColumns,
       ]
@@ -371,6 +372,7 @@ const data = computed(() => {
       case 'label':
         return {
           labelId: r.labelId,
+          labelName: r.name,
           label: [{
             labelId: r.labelId,
             name: r.name,
@@ -410,6 +412,16 @@ const {
   valueOptions,
   highlightTerm,
 } = useGridSearch(data, () => columns.value.filter(c => c.searchable).map(c => (c.filterHeader ? { ...c, header: c.filterHeader } : c)), { visibleFields, stateKey: () => props.stateKey })
+
+// Sorted by the grid's name column until the user sorts, as in the legacy client
+const DEFAULT_SORT_FIELD = { collection: 'collectionName', asset: 'assetName', stig: 'benchmarkId', label: 'labelName' }
+const defaultSortField = computed(() => (aggregationType.value === 'unagg'
+  ? (props.parentAggType === 'asset' ? 'benchmarkId' : 'assetName')
+  : DEFAULT_SORT_FIELD[aggregationType.value] ?? null))
+const { sortField, sortOrder } = useGridSort(() => props.stateKey, { field: defaultSortField })
+
+// Rows in the order shown (sorted, after search and filters), for picking the top one
+defineExpose({ shownRows: () => dataTableRef.value?.processedData ?? filteredData.value })
 
 // CSV export basename — same names the legacy client used: one per aggregation
 // entity, and Checklists for every unaggregated grid.
@@ -465,6 +477,8 @@ watch([() => props.selectedKey, data], ([newKey, newData]) => {
     <DataTable
       ref="dataTableRef"
       v-model:selection="selectedRow"
+      v-model:sort-field="sortField"
+      v-model:sort-order="sortOrder"
       class="agg-grid-table"
       :value="filteredData"
       :data-key="dataKey"
@@ -480,8 +494,6 @@ watch([() => props.selectedKey, data], ([newKey, newData]) => {
       resizable-columns
       column-resize-mode="expand"
       table-style="table-layout: fixed"
-      sort-field="benchmarkId"
-      :sort-order="1"
       :virtual-scroller-options="{ itemSize: ROW_HEIGHT, delay: 0 }"
       :style="{ '--item-size': `${ROW_HEIGHT}px` }"
       @row-select="onRowSelect"
