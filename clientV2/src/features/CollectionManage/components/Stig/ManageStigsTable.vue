@@ -86,7 +86,8 @@ const {
   { field: 'title', header: 'Title', shownWith: 'benchmarkId' },
   { field: 'revisionStr', header: 'Revision' },
 ], { visibleFields, selection: selectedStigs, dataKey: 'benchmarkId', stateKey })
-const { sortField, sortOrder } = useGridSort(stateKey)
+// Sorted by name until the user sorts, as in the legacy client
+const { sortField, sortOrder } = useGridSort(stateKey, { field: 'benchmarkId' })
 
 const hasSelection = computed(() => selectedStigs.value.length > 0)
 const singleSelection = computed(() => selectedStigs.value.length === 1)

@@ -344,7 +344,7 @@ describe('assetChecklistGrid remembered search', () => {
     expect(selectRule).toHaveBeenLastCalledWith('r2')
   })
 
-  it('moves off a selected rule the search hides when another asset\'s checklist loads', async () => {
+  it('moves off a selected rule the search hides when another STIG\'s checklist loads', async () => {
     useGridSearch([], [], { stateKey: 'review', searchHidden: true }).term.value = 'r2'
     const selectRule = vi.fn()
     const { rerender } = render({ stateKey: 'review', selectRule, selectedRuleId: 'r1', gridData: [], isChecklistLoading: true })

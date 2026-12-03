@@ -17,7 +17,7 @@ import { durationToNow } from '../../../shared/lib.js'
 import { calculateChecklistStats, getEngineDisplay, getResultDisplay, severityMap } from '../../../shared/lib/checklistUtils.js'
 import { gridColumnPt } from '../../../shared/lib/dataTablePt.js'
 import { exportTimestamp } from '../../../shared/lib/exportCells.js'
-import { severitySortValue, statusSortValue } from '../../../shared/lib/gridSorts.js'
+import { reviewResultSortValue, severitySortValue, statusSortValue } from '../../../shared/lib/gridSorts.js'
 import { formatReviewDate } from '../../../shared/lib/reviewFormUtils.js'
 
 const props = defineProps({
@@ -245,7 +245,7 @@ const dataTablePt = {
       </template>
     </Column>
 
-    <Column v-if="visibleFields.has('result')" field="result" header="Result" sortable :style="{ width: '8%', minWidth: '6rem' }" :pt="columnPt.center">
+    <Column v-if="visibleFields.has('result')" field="result" header="Result" sortable :sort-field="reviewResultSortValue" :style="{ width: '8%', minWidth: '6rem' }" :pt="columnPt.center">
       <template #body="{ data }">
         <div data-result-cell class="cell-result">
           <ResultBadge v-if="getResultDisplay(data.result)" :status="getResultDisplay(data.result)" />
@@ -438,8 +438,6 @@ const dataTablePt = {
 
 /* Deep overrides for PrimeVue DataTable */
 :deep(.p-datatable-thead > tr > th) {
-  background: var(--color-background-dark);
-  color: var(--color-text-dim);
   font-size: var(--text-sm);
   font-weight: 600;
   text-transform: none;
@@ -448,7 +446,13 @@ const dataTablePt = {
   transition: background 0.15s;
 }
 
-:deep(.p-datatable-thead > tr > th:hover) {
+/* The sorted column keeps the theme's highlighted header */
+:deep(.p-datatable-thead > tr > th:not(.p-datatable-column-sorted)) {
+  background: var(--color-background-dark);
+  color: var(--color-text-dim);
+}
+
+:deep(.p-datatable-thead > tr > th:not(.p-datatable-column-sorted):hover) {
   background: color-mix(in srgb, var(--color-background-light) 10%, var(--color-background-dark));
 }
 

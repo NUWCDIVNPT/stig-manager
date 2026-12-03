@@ -21,6 +21,7 @@ import { useCurrentUser } from '../../../../shared/composables/useCurrentUser.js
 import { useGlobalError } from '../../../../shared/composables/useGlobalError.js'
 import { useGridSearch } from '../../../../shared/composables/useGridSearch.js'
 import { useGridSort } from '../../../../shared/composables/useGridSort.js'
+import { labelsSortValue } from '../../../../shared/lib/gridSorts.js'
 import { rowHeightPx } from '../../../../shared/lib/rowHeights.js'
 import { deleteAssets } from '../../api/assetManageApi.js'
 import { useAssetTable } from '../../composables/useAssetTable.js'
@@ -100,7 +101,8 @@ const {
   { field: 'labels', header: 'Labels', filterValues: r => r.labels, multiple: true },
   { field: 'benchmarkIds', header: 'STIG', filterValues: r => r.benchmarkIds, multiple: true, quickSearch: false, shownWith: 'stigCnt' },
 ], { visibleFields, selection: selectedAssets, dataKey: 'assetId', stateKey })
-const { sortField, sortOrder } = useGridSort(stateKey)
+// Sorted by name until the user sorts, as in the legacy client
+const { sortField, sortOrder } = useGridSort(stateKey, { field: 'assetName' })
 
 function clearSelection() {
   selectedAssets.value = []
@@ -223,7 +225,7 @@ async function onDeleteConfirmed() {
           </template>
         </Column>
 
-        <Column v-if="visibleFields.has('labels')" field="labels" header="Labels" sortable :pt="borderPt" style="width: 9rem; height: var(--item-size); padding: 0 0.5rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;">
+        <Column v-if="visibleFields.has('labels')" field="labels" header="Labels" sortable :sort-field="labelsSortValue" :pt="borderPt" style="width: 9rem; height: var(--item-size); padding: 0 0.5rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;">
           <template #body="{ data }">
             <LabelsRow :labels="data.labels" :search-term="highlightTerm('labels')" compact />
           </template>

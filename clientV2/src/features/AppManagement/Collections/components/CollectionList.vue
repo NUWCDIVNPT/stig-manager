@@ -46,6 +46,8 @@ const selectedCollection = computed({
 })
 
 const ownerNames = c => (c.owners ?? []).map(o => o.displayName || o.username).join(' ')
+// Owners sort by the names as shown; collections without one last
+const ownersSortValue = c => ownerNames(c).toLowerCase() || null
 
 const { toggleableColumns, selectedColumns, visibleFields } = useColumnVisibility([
   { field: 'name', header: 'Name', locked: true },
@@ -99,6 +101,8 @@ const centerBorderPt = { ...borderPt, columnHeaderContent: { style: 'justify-con
         scroll-height="flex"
         resizable-columns
         column-resize-mode="fit"
+        sort-field="name"
+        :sort-order="1"
         export-filename="Collections"
         class="flex-fill clickable-rows"
         :table-style="{ 'min-width': '50rem' }"
@@ -114,7 +118,7 @@ const centerBorderPt = { ...borderPt, columnHeaderContent: { style: 'justify-con
           </template>
         </Column>
 
-        <Column v-if="visibleFields.has('owners')" header="Owners" field="owners" :export-value="exportOwners" :pt="borderPt" style="width: 13%; vertical-align: top;">
+        <Column v-if="visibleFields.has('owners')" header="Owners" field="owners" sortable :sort-field="ownersSortValue" :export-value="exportOwners" :pt="borderPt" style="width: 13%; vertical-align: top;">
           <template #body="{ data }">
             <div v-if="data.owners && data.owners.length" class="owners-cell">
               <span

@@ -353,7 +353,7 @@ watch([() => gridData.value, () => isLoading.value], ([data, loading]) => {
   }
 
   // Only a rule the search and filters show stays selected (any rule, if they hide all), so a
-  // filter carried over from another asset isn't hiding the selection. Else the top row as sorted.
+  // filter carried over from the asset's other STIGs isn't hiding the selection. Else the top row as sorted.
   const shown = filteredRows.value.length ? filteredRows.value : data
   if (!selectedRuleId.value || !shown.some(r => r.ruleId === selectedRuleId.value)) {
     selectRule((gridTable.value?.shownRows()[0] ?? shown[0]).ruleId)
