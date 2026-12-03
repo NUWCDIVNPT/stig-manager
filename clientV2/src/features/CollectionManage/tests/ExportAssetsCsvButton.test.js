@@ -1,8 +1,9 @@
 import { userEvent } from '@testing-library/user-event'
 import { screen, waitFor } from '@testing-library/vue'
 import { saveAs } from 'file-saver-es'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiCall } from '../../../shared/api/apiClient.js'
+import { useGlobalAppStore } from '../../../shared/stores/globalAppStore.js'
 import { renderWithProviders } from '../../../testUtils/utils'
 import ExportAssetsCsvButton from '../components/Asset/ExportAssetsCsvButton.vue'
 
@@ -41,9 +42,12 @@ function renderButton(props = {}) {
 }
 
 describe('exportAssetsCsvButton', () => {
+  const appStore = useGlobalAppStore()
   beforeEach(() => {
     vi.clearAllMocks()
+    appStore.setClassification('U')
   })
+  afterEach(() => appStore.setClassification(null))
 
   it('renders the export button', () => {
     renderButton()
@@ -70,8 +74,10 @@ describe('exportAssetsCsvButton', () => {
     const [blob, filename] = saveAs.mock.calls[0]
     expect(blob).toBeInstanceOf(globalThis.Blob)
     expect(filename).toMatch(/^assets-Test Collection-\d{4}-\d{2}-\d{2}\.csv$/)
-    // No Marking column: AssetParser rejects unknown headers, so it would break re-import
-    expect((await blob.text()).split('\n')[0]).toBe('Name,Description,IP,FQDN,MAC,Non-Computing,STIGs,Labels,Metadata')
+    const lines = (await blob.text()).split('\n')
+    expect(lines[0]).toBe('Marking,Name,Description,IP,FQDN,MAC,Non-Computing,STIGs,Labels,Metadata')
+    expect(lines.slice(1).filter(Boolean).every(line => line.startsWith('(U),'))).toBe(true)
+    expect(lines[1]).toMatch(/^\(U\),Asset1,/)
   })
 
   it('filters assets to selectedAssets when provided', async () => {

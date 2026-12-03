@@ -7,6 +7,7 @@ import { apiCall } from '../../../../shared/api/apiClient.js'
 import { useGlobalError } from '../../../../shared/composables/useGlobalError.js'
 import {
   ASSET_FIELDS,
+  csvMarking,
   formatAssetsForCsv,
   generateCsv,
   mapAssetToLabel,
@@ -49,7 +50,7 @@ async function handleExport() {
     }
 
     const rows = formatAssetsForCsv(mapAssetToLabel(filtered, labels))
-    const csv = generateCsv(rows, ASSET_FIELDS, { listDelimiter: '\n' })
+    const csv = generateCsv(rows, ASSET_FIELDS, { listDelimiter: '\n', marking: csvMarking() })
     downloadCsv(csv, props.collectionName)
   }
   catch (e) {

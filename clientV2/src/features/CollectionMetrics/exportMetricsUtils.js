@@ -110,8 +110,7 @@ export async function handleInventoryExport({
         finalFields = csvFields
       }
 
-      // No Marking on asset CSV: AssetCsvParser rejects unknown headers, so it would break re-import
-      const marking = groupBy === 'asset' ? undefined : csvMarking()
+      const marking = csvMarking()
       const csvContent = generateCsv(data, finalFields, { listDelimiter: finalDelimiter, marking })
       downloadData = new Blob([csvContent])
     }
