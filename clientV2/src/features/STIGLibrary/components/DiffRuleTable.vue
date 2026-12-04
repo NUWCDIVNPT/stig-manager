@@ -11,6 +11,7 @@ import StatusFooter from '../../../components/common/StatusFooter.vue'
 import { useGridDensity } from '../../../shared/composables/useGridDensity.js'
 import { severityMap } from '../../../shared/lib/checklistUtils.js'
 import { catLabel } from '../../../shared/lib/exportCells.js'
+import { listSortValue } from '../../../shared/lib/gridSorts.js'
 import { TOOLTIPS } from '../../../shared/lib/tooltips.js'
 import { paneColumnPt, paneTablePt } from '../tablePt.js'
 
@@ -48,6 +49,10 @@ const props = defineProps({
 const emit = defineEmits(['select-row'])
 
 const exportCat = ({ data }) => catLabel(data)
+// CAT 1 to CAT 3, rows without one last
+const catSortValue = row => severityMap[row.cat] ?? 4
+// Changed properties sort by their names as shown
+const changedSortValue = row => listSortValue(row.changed)
 // Legacy separated changed properties with spaces
 const exportChanged = ({ data }) => (data ?? []).join(' ')
 
@@ -72,6 +77,8 @@ function onRowClick(event) {
     :selection="selectedRow"
     selection-mode="single"
     data-key="key"
+    sort-field="stigId"
+    :sort-order="1"
     export-filename="Changed Rules"
     scrollable
     scroll-height="flex"
@@ -124,12 +131,12 @@ function onRowClick(event) {
         </span>
       </template>
     </Column>
-    <Column header="CAT" field="cat" :export-value="exportCat" :style="{ width: '5rem' }" :pt="paneColumnPt.center">
+    <Column header="CAT" field="cat" sortable :sort-field="catSortValue" :export-value="exportCat" :style="{ width: '5rem' }" :pt="paneColumnPt.center">
       <template #body="{ data }">
         <CatBadge v-if="data.cat" :category="severityMap[data.cat] ?? 3" variant="label" centered />
       </template>
     </Column>
-    <Column field="changed" export-header="Changed properties" :export-value="exportChanged" :style="{ minWidth: '16rem' }" :pt="paneColumnPt.left">
+    <Column field="changed" export-header="Changed properties" sortable :sort-field="changedSortValue" :export-value="exportChanged" :style="{ minWidth: '16rem' }" :pt="paneColumnPt.left">
       <template #header>
         Changed properties
         <HelpIcon :content="TOOLTIPS.rulePropertyDiffs" />

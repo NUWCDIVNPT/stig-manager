@@ -46,23 +46,28 @@ describe('gridSorts', () => {
   })
 
   describe('resultSortValue', () => {
-    it('ranks results by badge display order: O, NF, NA, NR, I', () => {
-      const order = ['fail', 'pass', 'notapplicable', 'notchecked', 'informational']
+    it('ranks results O, I, NR, NA, NF', () => {
+      const order = ['fail', 'informational', 'notchecked', 'notapplicable', 'pass']
         .map(resultSortValue)
       expect(order).toEqual([...order].sort((a, b) => a - b))
     })
 
-    it('groups results that share a badge', () => {
-      expect(resultSortValue('fixed')).toBe(resultSortValue('pass'))
+    it('groups the results the API counts as not assessed', () => {
+      expect(resultSortValue('fixed')).toBe(resultSortValue('notchecked'))
       expect(resultSortValue('unknown')).toBe(resultSortValue('notchecked'))
       expect(resultSortValue('error')).toBe(resultSortValue('notchecked'))
       expect(resultSortValue('notselected')).toBe(resultSortValue('notchecked'))
     })
 
-    it('sorts unknown or missing result last', () => {
-      const informational = resultSortValue('informational')
-      expect(resultSortValue(undefined)).toBeGreaterThan(informational)
-      expect(resultSortValue('')).toBeGreaterThan(informational)
+    it('sorts a missing result first, ahead of Open', () => {
+      const open = resultSortValue('fail')
+      expect(resultSortValue(undefined)).toBeLessThan(open)
+      expect(resultSortValue(null)).toBeLessThan(open)
+      expect(resultSortValue('')).toBeLessThan(open)
+    })
+
+    it('sorts an unrecognised result with the not-assessed results', () => {
+      expect(resultSortValue('somethingNew')).toBe(resultSortValue('notchecked'))
     })
   })
 })

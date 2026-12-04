@@ -77,7 +77,9 @@ const props = defineProps({
 const emit = defineEmits(['update:selectedRow', 'refresh'])
 
 const dataTableRef = ref(null)
-const { sortField, sortOrder } = useGridSort(() => props.stateKey)
+// Sorted by Group (Rule Id when Group is hidden) until the user sorts, as in Asset Review
+const defaultSortField = computed(() => props.visibleFields.has('groupId') ? 'groupId' : 'ruleId')
+const { sortField, sortOrder } = useGridSort(() => props.stateKey, { field: defaultSortField })
 
 // Rows in the order shown, for picking the top one
 defineExpose({ shownRows: () => dataTableRef.value?.processedData ?? props.gridData })
@@ -357,14 +359,18 @@ const dataTablePt = {
 }
 
 :deep(.p-datatable-thead > tr > th) {
-  background: var(--color-background-dark);
-  color: var(--color-text-dim);
   font-size: var(--text-sm);
   font-weight: 600;
   text-transform: none;
   border-bottom: 1px solid var(--color-border-default);
 }
-:deep(.p-datatable-thead > tr > th:hover) {
+
+/* The sorted column keeps the theme's highlighted header */
+:deep(.p-datatable-thead > tr > th:not(.p-datatable-column-sorted)) {
+  background: var(--color-background-dark);
+  color: var(--color-text-dim);
+}
+:deep(.p-datatable-thead > tr > th:not(.p-datatable-column-sorted):hover) {
   background: color-mix(in srgb, var(--color-background-light) 10%, var(--color-background-dark));
 }
 
