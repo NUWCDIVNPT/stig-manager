@@ -1,7 +1,7 @@
 <script setup>
 import Splitter from 'primevue/splitter'
 import SplitterPanel from 'primevue/splitterpanel'
-import { watch } from 'vue'
+import { ref, watch } from 'vue'
 import MetricsSummaryGrid from '../../../components/common/MetricsSummaryGrid.vue'
 import { useLinkTo } from '../../../router/links.js'
 import { useAsyncState } from '../../../shared/composables/useAsyncState.js'
@@ -68,15 +68,19 @@ watch([() => props.ready, () => props.collectionId, () => props.selectedLabelNam
   loadStigs()
 }, { immediate: true, deep: true })
 
-// Keep the selected STIG (clicked or from the URL) while it is still listed, else select the first
+// Keep the selected STIG (clicked or from the URL) while the grid shows it, else select the top
+// row as sorted and filtered (any STIG, if the filter hides them all)
+const stigsGrid = ref()
 watch(stigs, (newStigs) => {
-  if (newStigs?.some(s => s.benchmarkId === selectedBenchmarkId.value)) {
+  const shown = stigsGrid.value?.shownRows() ?? []
+  const candidates = shown.length ? shown : (newStigs ?? [])
+  if (candidates.some(s => s.benchmarkId === selectedBenchmarkId.value)) {
     loadChecklistAssets()
   }
   else {
-    selectedBenchmarkId.value = newStigs?.[0]?.benchmarkId ?? null
+    selectedBenchmarkId.value = candidates[0]?.benchmarkId ?? null
   }
-})
+}, { flush: 'post' }) // after the grid renders the new rows, so its sorted order is current
 
 // Load checklists when selection changes
 watch(selectedBenchmarkId, (newVal) => {
@@ -135,6 +139,7 @@ function stigReviewTo(rowData) {
         <div class="panel-content">
           <div class="grid-container">
             <MetricsSummaryGrid
+              ref="stigsGrid"
               :api-metrics-summary="stigs"
               :state-key="`collection-stigs:${collectionId}:stigs`"
               agg-type="stig"

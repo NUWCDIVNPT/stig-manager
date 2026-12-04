@@ -12,6 +12,7 @@ import LabelChip from '../../../../components/common/Label.vue'
 import StatusFooter from '../../../../components/common/StatusFooter.vue'
 import { useColumnVisibility } from '../../../../shared/composables/useColumnVisibility.js'
 import { useGridSearch } from '../../../../shared/composables/useGridSearch.js'
+import { useGridSort } from '../../../../shared/composables/useGridSort.js'
 import { dashZero } from '../../../../shared/lib/numberFormat.js'
 
 const props = defineProps({
@@ -27,7 +28,7 @@ const props = defineProps({
     type: Array,
     default: () => [],
   },
-  // Remembers the search and Filter rules for the session under this key (useGridSearch stateKey)
+  // Remembers the search, Filter rules and sort for the session under this key (useGridSearch stateKey)
   stateKey: {
     type: String,
     default: null,
@@ -60,6 +61,7 @@ const {
   { field: 'name', header: 'Name' },
   { field: 'description', header: 'Description' },
 ], { visibleFields, selection, dataKey: 'labelId', stateKey: () => props.stateKey })
+const { sortField, sortOrder } = useGridSort(() => props.stateKey)
 
 const borderPt = { headerCell: { style: 'border-right: 1px solid var(--color-border-default)' } }
 const tablePt = {
@@ -93,6 +95,8 @@ const dataTableRef = ref(null)
     <DataTable
       ref="dataTableRef"
       v-model:selection="selection"
+      v-model:sort-field="sortField"
+      v-model:sort-order="sortOrder"
       :value="filteredRows"
       data-key="labelId"
       scrollable

@@ -1,5 +1,5 @@
 <script setup>
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { REVIEW_FILTER_OPTIONS } from '../../../components/common/reviewFilterOptions.js'
 import { useColumnVisibility } from '../../../shared/composables/useColumnVisibility.js'
 import { useGridDensity } from '../../../shared/composables/useGridDensity.js'
@@ -44,7 +44,7 @@ const props = defineProps({
     type: Array,
     default: () => [],
   },
-  // Remembers the search and Filter rules for the session under this key (useGridSearch stateKey)
+  // Remembers the search, Filter rules and sort for the session under this key (useGridSearch stateKey)
   stateKey: {
     type: String,
     default: null,
@@ -88,6 +88,10 @@ const { term: searchFilter, hiddenSearch, filters: gridFilters, filteredRows, is
   { field: 'ruleTitle', header: 'Rule Title' },
 ], { visibleFields: () => new Set(['severity', ...visibleFields.value]), searchHidden: true, stateKey: () => props.stateKey })
 
+// Rows in the order shown (sorted, after search and filters), for picking the top one
+const gridTable = ref(null)
+defineExpose({ shownRows: () => gridTable.value?.shownRows() ?? filteredRows.value })
+
 const activePreset = computed(() => Object.keys(DISPLAY_PRESETS).find(key =>
   Object.entries(DISPLAY_PRESETS[key]).every(([field, shown]) => visibleFields.value.has(field) === shown),
 ) ?? null)
@@ -128,6 +132,8 @@ const { itemSize, gridStyle } = useGridDensity('collection-checklist')
       @export-archive="emit('export-archive', $event)"
     />
     <CollectionChecklistGridTable
+      ref="gridTable"
+      :state-key="stateKey"
       :grid-data="filteredRows"
       :total-count="gridData.length"
       :is-filtered="isFiltered"

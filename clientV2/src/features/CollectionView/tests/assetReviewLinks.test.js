@@ -26,6 +26,7 @@ vi.mock('../../../components/common/MetricsSummaryGrid.vue', () => ({
     name: 'MetricsSummaryGrid',
     props: ['aggType', 'apiMetricsSummary', 'shieldTo'],
     emits: ['row-select', 'refresh'],
+    methods: { shownRows() { return this.apiMetricsSummary ?? [] } },
     template: `
       <div>
         <button :data-testid="'select-' + aggType" @click="$emit('row-select', apiMetricsSummary[0])">select</button>

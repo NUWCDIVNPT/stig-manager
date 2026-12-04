@@ -12,6 +12,7 @@ import ResultBadge from '../../../components/common/ResultBadge.vue'
 import ReviewTextCell from '../../../components/common/ReviewTextCell.vue'
 import StatusBadge from '../../../components/common/StatusBadge.vue'
 import StatusFooter from '../../../components/common/StatusFooter.vue'
+import { useGridSort } from '../../../shared/composables/useGridSort.js'
 import { durationToNow } from '../../../shared/lib.js'
 import { calculateChecklistStats, getEngineDisplay, getResultDisplay, severityMap } from '../../../shared/lib/checklistUtils.js'
 import { gridColumnPt } from '../../../shared/lib/dataTablePt.js'
@@ -20,6 +21,11 @@ import { severitySortValue, statusSortValue } from '../../../shared/lib/gridSort
 import { formatReviewDate } from '../../../shared/lib/reviewFormUtils.js'
 
 const props = defineProps({
+  // Remembers the sort for the session under this key (the parent's useGridSearch stateKey)
+  stateKey: {
+    type: String,
+    default: null,
+  },
   // Rows after search and filters
   gridData: {
     type: Array,
@@ -158,6 +164,10 @@ watch(() => props.gridData, (data) => {
 }, { immediate: true, flush: 'post' })
 
 const defaultSortField = computed(() => props.visibleFields.has('groupId') ? 'groupId' : 'ruleId')
+const { sortField, sortOrder } = useGridSort(() => props.stateKey, { field: defaultSortField })
+
+// Rows in the order shown, for picking the top one
+defineExpose({ shownRows: () => dataTableRef.value?.processedData ?? processedGridData.value })
 
 const columnPt = {
   center: gridColumnPt('center'),
@@ -180,10 +190,10 @@ const dataTablePt = {
 <template>
   <DataTable
     ref="dataTableRef"
+    v-model:sort-field="sortField" v-model:sort-order="sortOrder"
     :selection="selectedRow" :value="processedGridData"
     :loading="isLoading" data-key="ruleId" selection-mode="single" :export-filename="exportFilename" scrollable scroll-height="flex"
-    :virtual-scroller-options="{ itemSize }" resizable-columns striped-rows :sort-field="defaultSortField"
-    :sort-order="1" class="checklist-grid__table" :pt="dataTablePt" @update:selection="(val) => $emit('update:selectedRow', val)"
+    :virtual-scroller-options="{ itemSize }" resizable-columns striped-rows class="checklist-grid__table" :pt="dataTablePt" @update:selection="(val) => $emit('update:selectedRow', val)"
     @row-click="$emit('row-click', $event)" @pointerdown.stop
   >
     <Column v-if="visibleFields.has('severity')" field="severity" header="CAT" :sort-field="severitySortValue" sortable :style="{ width: '6.5rem', minWidth: '6.5rem' }" :pt="columnPt.center">

@@ -10,6 +10,7 @@ import HighlightText from '../../../components/common/HighlightText.vue'
 import ResultBadge from '../../../components/common/ResultBadge.vue'
 import StatusBadge from '../../../components/common/StatusBadge.vue'
 import StatusFooter from '../../../components/common/StatusFooter.vue'
+import { useGridSort } from '../../../shared/composables/useGridSort.js'
 import { durationToNow } from '../../../shared/lib.js'
 import { severityMap } from '../../../shared/lib/checklistUtils.js'
 import { gridColumnPt } from '../../../shared/lib/dataTablePt.js'
@@ -18,6 +19,11 @@ import { dashZero } from '../../../shared/lib/numberFormat.js'
 import { formatReviewDate } from '../../../shared/lib/reviewFormUtils.js'
 
 const props = defineProps({
+  // Remembers the sort for the session under this key (the parent's useGridSearch stateKey)
+  stateKey: {
+    type: String,
+    default: null,
+  },
   // Rows after search and filters
   gridData: {
     type: Array,
@@ -71,6 +77,10 @@ const props = defineProps({
 const emit = defineEmits(['update:selectedRow', 'refresh'])
 
 const dataTableRef = ref(null)
+const { sortField, sortOrder } = useGridSort(() => props.stateKey)
+
+// Rows in the order shown, for picking the top one
+defineExpose({ shownRows: () => dataTableRef.value?.processedData ?? props.gridData })
 
 function sumCounts(data) {
   const results = { fail: 0, pass: 0, notapplicable: 0, other: 0 }
@@ -125,6 +135,8 @@ const dataTablePt = {
 <template>
   <DataTable
     ref="dataTableRef"
+    v-model:sort-field="sortField"
+    v-model:sort-order="sortOrder"
     :value="gridData"
     :loading="isLoading"
     :selection="selectedRow"

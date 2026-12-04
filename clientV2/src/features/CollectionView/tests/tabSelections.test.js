@@ -24,6 +24,9 @@ vi.mock('../../../shared/api/collectionsApi.js', () => ({
   fetchCollectionAssetSummary: vi.fn(),
 }))
 
+// What the stubbed grids show: rows a search hides, and a user's sort (reversed)
+const gridView = vi.hoisted(() => ({ reversed: false, hidden: [] }))
+
 // Each grid lists its rows as buttons and shows its selected key. Like the real grid, a
 // selected row is not the API row, so only its key is emitted.
 vi.mock('../../../components/common/MetricsSummaryGrid.vue', () => ({
@@ -31,6 +34,12 @@ vi.mock('../../../components/common/MetricsSummaryGrid.vue', () => ({
     name: 'MetricsSummaryGrid',
     props: ['aggType', 'apiMetricsSummary', 'selectedKey', 'dataKey'],
     emits: ['row-select', 'refresh'],
+    methods: {
+      shownRows() {
+        const rows = (this.apiMetricsSummary ?? []).filter(r => !gridView.hidden.includes(r[this.dataKey]))
+        return gridView.reversed ? [...rows].reverse() : rows
+      },
+    },
     template: `
       <div :data-testid="'grid-' + aggType" :data-selected="String(selectedKey)">
         <button
@@ -87,6 +96,8 @@ const selectedIn = aggType => screen.getByTestId(`grid-${aggType}`).dataset.sele
 
 beforeEach(() => {
   vi.clearAllMocks()
+  gridView.reversed = false
+  gridView.hidden = []
   // Fresh arrays per call, like real fetches, so watchers see each load
   fetchCollectionStigSummary.mockImplementation(async () => [{ benchmarkId: 'A' }, { benchmarkId: 'B' }])
   fetchCollectionChecklistAssets.mockImplementation(async () => [])
@@ -100,6 +111,24 @@ describe('stIGs tab selection in the URL', () => {
     await open(CollectionStigsTab, 'stigs')
     expect(selectedIn('stig')).toBe('A')
     expect(query()).toEqual({ stig: 'A' })
+  })
+
+  it('selects the top STIG as the grid sorts it, not the first in API order', async () => {
+    gridView.reversed = true
+    await open(CollectionStigsTab, 'stigs')
+    expect(query()).toEqual({ stig: 'B' })
+  })
+
+  it('moves off a STIG from the URL that the grid\'s search hides', async () => {
+    gridView.hidden = ['B']
+    await open(CollectionStigsTab, 'stigs', { stig: 'B' })
+    expect(query()).toEqual({ stig: 'A' })
+  })
+
+  it('keeps the STIG from the URL when the search hides every STIG', async () => {
+    gridView.hidden = ['A', 'B']
+    await open(CollectionStigsTab, 'stigs', { stig: 'B' })
+    expect(query()).toEqual({ stig: 'B' })
   })
 
   it('writes a clicked STIG to the URL', async () => {
@@ -199,6 +228,18 @@ describe('assets tab selection in the URL', () => {
   it('falls back to the first asset when the URL names one that is not listed', async () => {
     await open(CollectionAssetsTab, 'assets', { asset: '99' })
     expect(selectedIn('asset')).toBe('1')
+    expect(query()).toEqual({ asset: '1' })
+  })
+
+  it('selects the top asset as the grid sorts it, not the first in API order', async () => {
+    gridView.reversed = true
+    await open(CollectionAssetsTab, 'assets')
+    expect(query()).toEqual({ asset: '2' })
+  })
+
+  it('moves off an asset from the URL that the grid\'s search hides', async () => {
+    gridView.hidden = ['2']
+    await open(CollectionAssetsTab, 'assets', { asset: '2' })
     expect(query()).toEqual({ asset: '1' })
   })
 })

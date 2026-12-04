@@ -17,6 +17,7 @@ import { fetchCollectionStigSummary } from '../../../../shared/api/collectionsAp
 import { useAsyncState } from '../../../../shared/composables/useAsyncState.js'
 import { useColumnVisibility } from '../../../../shared/composables/useColumnVisibility.js'
 import { useGridSearch } from '../../../../shared/composables/useGridSearch.js'
+import { useGridSort } from '../../../../shared/composables/useGridSort.js'
 import { rowHeightPx } from '../../../../shared/lib/rowHeights.js'
 import { useStigTable } from '../../composables/useStigTable.js'
 import StigAssignmentModal from './StigAssignmentModal.vue'
@@ -68,6 +69,8 @@ const visibleMetricColumns = computed(() => metricColumns.filter(c => visibleFie
 
 const selectedStigs = ref([])
 
+// Search, Filter rules and sort are remembered for the session under this key
+const stateKey = () => `collection-manage:${props.collectionId}:stigs`
 // Title isn't a column; it shows as the Benchmark ID tooltip
 const {
   term: searchTerm,
@@ -82,7 +85,8 @@ const {
   { field: 'benchmarkId', header: 'STIG', filterValues: r => r.benchmarkId },
   { field: 'title', header: 'Title', shownWith: 'benchmarkId' },
   { field: 'revisionStr', header: 'Revision' },
-], { visibleFields, selection: selectedStigs, dataKey: 'benchmarkId', stateKey: () => `collection-manage:${props.collectionId}:stigs` })
+], { visibleFields, selection: selectedStigs, dataKey: 'benchmarkId', stateKey })
+const { sortField, sortOrder } = useGridSort(stateKey)
 
 const hasSelection = computed(() => selectedStigs.value.length > 0)
 const singleSelection = computed(() => selectedStigs.value.length === 1)
@@ -137,6 +141,8 @@ function openEditModal(stig) {
       <DataTable
         ref="dataTableRef"
         v-model:selection="selectedStigs"
+        v-model:sort-field="sortField"
+        v-model:sort-order="sortOrder"
         :value="filteredRows"
         data-key="benchmarkId"
         scrollable

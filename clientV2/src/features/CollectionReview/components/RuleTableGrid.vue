@@ -19,6 +19,7 @@ import StatusBadge from '../../../components/common/StatusBadge.vue'
 import StatusFooter from '../../../components/common/StatusFooter.vue'
 import { useAsyncState } from '../../../shared/composables/useAsyncState.js'
 import { useGridDensity } from '../../../shared/composables/useGridDensity.js'
+import { useGridSort } from '../../../shared/composables/useGridSort.js'
 import { durationToNow } from '../../../shared/lib.js'
 import { calculateChecklistStats, getEngineDisplay, getResultDisplay } from '../../../shared/lib/checklistUtils.js'
 import { gridColumnPt } from '../../../shared/lib/dataTablePt.js'
@@ -29,6 +30,11 @@ import { getReviewFieldTooltipHtml, TOOLTIPS } from '../../../shared/lib/tooltip
 import { patchReview, putReview } from '../../AssetReview/api/assetReviewApi.js'
 
 const props = defineProps({
+  // Remembers the sort for the session under this key (the parent's useGridSearch stateKey)
+  stateKey: {
+    type: String,
+    default: null,
+  },
   // All reviews for the rule; `rows` is what search and filters leave
   gridData: {
     type: Array,
@@ -89,6 +95,7 @@ const props = defineProps({
 const emit = defineEmits(['review-saved', 'update:selection'])
 
 const dataTableRef = ref(null)
+const { sortField, sortOrder } = useGridSort(() => props.stateKey)
 
 const detailTooltipHtml = computed(() => getReviewFieldTooltipHtml('detail', props.fieldSettings?.detail))
 const commentTooltipHtml = computed(() => getReviewFieldTooltipHtml('comment', props.fieldSettings?.comment))
@@ -367,6 +374,8 @@ const dataTablePt = {
 <template>
   <DataTable
     ref="dataTableRef"
+    v-model:sort-field="sortField"
+    v-model:sort-order="sortOrder"
     :selection="props.selection"
     :select-all="selectionState.all"
     :value="filteredData"

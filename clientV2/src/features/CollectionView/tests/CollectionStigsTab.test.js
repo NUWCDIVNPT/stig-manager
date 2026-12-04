@@ -15,6 +15,7 @@ vi.mock('../../../components/common/MetricsSummaryGrid.vue', () => ({
   default: {
     name: 'MetricsSummaryGrid',
     props: ['aggType', 'apiMetricsSummary', 'shieldTo'],
+    methods: { shownRows() { return this.apiMetricsSummary ?? [] } },
     template: `
       <div>
         <output :data-testid="'shield-' + aggType">{{ JSON.stringify(apiMetricsSummary?.[0] && shieldTo ? shieldTo(apiMetricsSummary[0]) : null) }}</output>

@@ -1,6 +1,8 @@
 import { screen } from '@testing-library/vue'
 import { describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
+import { useGridSort } from '../../../shared/composables/useGridSort.js'
+import { severitySortValue } from '../../../shared/lib/gridSorts.js'
 import { renderWithProviders } from '../../../testUtils/utils.js'
 import AssetChecklistGridTable from '../components/AssetChecklistGridTable.vue'
 
@@ -18,9 +20,10 @@ const { exportDataTableCsv } = await import('../../../shared/csv.js')
 vi.mock('primevue/datatable', () => ({
   default: {
     name: 'DataTable',
-    props: ['value', 'selection', 'filters', 'loading'],
+    props: ['value', 'selection', 'filters', 'loading', 'sortField', 'sortOrder'],
     template: `
-      <div data-testid="mock-datatable">
+      <div data-testid="mock-datatable" :data-sort-field="sortField?.name || sortField" :data-sort-order="sortOrder">
+        <button data-testid="mock-sort" @click="$emit('update:sortField', 'ruleId'); $emit('update:sortOrder', -1)">Sort</button>
         <slot></slot> <!-- Renders the Column components -->
         <slot name="header"></slot>
         <slot name="footer"></slot>
@@ -152,6 +155,41 @@ describe('assetChecklistGridTable', () => {
     it('says so when search and filters hide every row', () => {
       createWrapper({ gridData: [], totalCount: 3, isFiltered: true })
       expect(screen.getByText('No rules match the current search and filters.')).toBeTruthy()
+    })
+  })
+
+  describe('remembered sort', () => {
+    const sortOf = () => {
+      const dt = screen.getByTestId('mock-datatable')
+      return [dt.getAttribute('data-sort-field'), dt.getAttribute('data-sort-order')]
+    }
+
+    it('sorts by Group, or Rule while Group is hidden, until the user sorts', () => {
+      const { unmount } = createWrapper({ stateKey: 'review' })
+      expect(sortOf()).toEqual(['groupId', '1'])
+      unmount()
+
+      createWrapper({ stateKey: 'review', visibleFields: new Set(['ruleId', 'result']) })
+      expect(sortOf()).toEqual(['ruleId', '1'])
+    })
+
+    it('restores a remembered CAT sort', () => {
+      const s = useGridSort('review')
+      s.sortField.value = severitySortValue
+      s.sortOrder.value = -1
+      createWrapper({ stateKey: 'review' })
+      expect(sortOf()).toEqual(['severitySortValue', '-1'])
+    })
+
+    it('keeps a header sort for the next mount with the same key', async () => {
+      const { unmount } = createWrapper({ stateKey: 'review' })
+      screen.getByTestId('mock-sort').click()
+      await nextTick()
+      expect(sortOf()).toEqual(['ruleId', '-1'])
+      unmount()
+
+      createWrapper({ stateKey: 'review' })
+      expect(sortOf()).toEqual(['ruleId', '-1'])
     })
   })
 })

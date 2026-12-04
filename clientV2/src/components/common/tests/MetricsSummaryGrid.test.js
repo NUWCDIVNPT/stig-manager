@@ -9,9 +9,9 @@ import MetricsSummaryGrid from '../MetricsSummaryGrid.vue'
 vi.mock('primevue/datatable', () => ({
   default: {
     name: 'DataTable',
-    props: ['value'],
+    props: ['value', 'sortField', 'sortOrder'],
     template: `
-      <div data-testid="mock-datatable">
+      <div data-testid="mock-datatable" :data-sort-field="sortField" :data-sort-order="sortOrder">
         <table>
           <thead><tr><slot /></tr></thead>
           <tbody><tr v-for="row in value" :key="row.benchmarkId ?? row.assetId"><td>{{ row.benchmarkId ?? row.assetName }}</td><td data-cell="stigCnt">{{ row.stigCnt }}</td><td data-cell="notReviewed">{{ row.notReviewed }}</td><td data-cell="revisionPinned">{{ String(row.revisionPinned) }}</td></tr></tbody>
@@ -25,8 +25,8 @@ vi.mock('primevue/datatable', () => ({
 vi.mock('primevue/column', () => ({
   default: {
     name: 'Column',
-    props: ['field', 'header'],
-    template: '<th :data-field="field">{{ header }}</th>',
+    props: ['field', 'header', 'sortField'],
+    template: '<th :data-field="field" :data-sort-field="sortField">{{ header }}</th>',
   },
 }))
 
@@ -273,5 +273,32 @@ describe('metricsSummaryGrid column toggle', () => {
     })
 
     expect(headerFields(container)).toContain('oldest')
+  })
+})
+
+describe('metricsSummaryGrid default sort', () => {
+  const labelRows = [{ labelId: 'L1', name: 'web', color: '000000', description: '', assets: 2, metrics }]
+  const collectionRows = [{ collectionId: '1', name: 'Prod', assets: 2, stigs: 1, checklists: 2, metrics }]
+  const sortOf = () => {
+    const dt = screen.getByTestId('mock-datatable')
+    return [dt.dataset.sortField, dt.dataset.sortOrder]
+  }
+
+  // The legacy client's defaults: each grid by its name column, ascending
+  it.each([
+    ['STIGs', { aggType: 'stig', apiMetricsSummary: stigRows }, 'benchmarkId'],
+    ['assets', { aggType: 'asset', apiMetricsSummary: assetRows }, 'assetName'],
+    ['labels', { aggType: 'label', apiMetricsSummary: labelRows }, 'labelName'],
+    ['collections', { aggType: 'collection', apiMetricsSummary: collectionRows }, 'collectionName'],
+    ['a STIG\'s checklists (assets)', { aggType: 'unagg', parentAggType: 'stig', apiMetricsSummary: checklistRows }, 'assetName'],
+    ['an asset\'s checklists (STIGs)', { aggType: 'unagg', parentAggType: 'asset', apiMetricsSummary: checklistRows }, 'benchmarkId'],
+  ])('sorts %s by name until the user sorts', (_, props, field) => {
+    renderWithProviders(MetricsSummaryGrid, { props })
+    expect(sortOf()).toEqual([field, '1'])
+  })
+
+  it('sorts the Label column by label name, not the label chip objects', () => {
+    const { container } = renderWithProviders(MetricsSummaryGrid, { props: { aggType: 'label', apiMetricsSummary: labelRows } })
+    expect(container.querySelector('th[data-field="label"]').dataset.sortField).toBe('labelName')
   })
 })

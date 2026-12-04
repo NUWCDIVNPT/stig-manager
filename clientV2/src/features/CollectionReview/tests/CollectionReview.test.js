@@ -62,11 +62,20 @@ vi.mock('vue-router', () => ({
   onBeforeRouteUpdate: vi.fn(),
 }))
 
+// What the stubbed checklist grid shows: rules a search hides, and a user's sort (reversed)
+const checklistView = vi.hoisted(() => ({ reversed: false, hidden: [] }))
+
 // Child Component Mocks
 vi.mock('../components/CollectionChecklistGrid.vue', () => ({
   default: {
     name: 'CollectionChecklistGrid',
     props: ['gridData', 'isLoading', 'selectedRuleId', 'assetCount', 'emptyMessage', 'canExportArchive', 'stigRevisions'],
+    methods: {
+      shownRows() {
+        const rows = (this.gridData ?? []).filter(r => !checklistView.hidden.includes(r.ruleId))
+        return checklistView.reversed ? [...rows].reverse() : rows
+      },
+    },
     template: `
       <div data-testid="mock-checklist-grid" :data-empty-message="emptyMessage" :data-can-export-archive="String(canExportArchive)" :data-stig-revisions="JSON.stringify(stigRevisions)">
         <button data-testid="emit-select-rule" @click="$emit('select-rule', 'V-456')">Select Rule</button>
@@ -142,6 +151,8 @@ describe('collectionReview.vue', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+    checklistView.reversed = false
+    checklistView.hidden = []
 
     mockRouterPush = vi.fn()
     mockRouterReplace = vi.fn()
@@ -552,6 +563,29 @@ describe('collectionReview.vue', () => {
       expect(fetchReviewsByRule).toHaveBeenCalledWith('coll-1', 'V-456', {})
       expect(fetchReviewsByRule).not.toHaveBeenCalledWith('coll-1', 'V-123', expect.anything())
       expect(screen.getByTestId('mock-rule-info').dataset.hasRule).toBe('true')
+    })
+
+    it('auto-selects the top rule as the grid sorts it, not the first in API order', async () => {
+      checklistView.reversed = true
+      createWrapper()
+      await flushPromises()
+      expect(routeState.query).toEqual({ ruleId: 'V-456' })
+    })
+
+    it('moves off a rule from the URL that the grid\'s search hides', async () => {
+      checklistView.hidden = ['V-456']
+      routeState.query = { ruleId: 'V-456' }
+      createWrapper()
+      await flushPromises()
+      expect(routeState.query).toEqual({ ruleId: 'V-123' })
+    })
+
+    it('keeps the rule from the URL when the search hides every rule', async () => {
+      checklistView.hidden = ['V-123', 'V-456']
+      routeState.query = { ruleId: 'V-456' }
+      createWrapper()
+      await flushPromises()
+      expect(routeState.query).toEqual({ ruleId: 'V-456' })
     })
 
     it('falls back to the first rule when the URL names one not in the checklist', async () => {

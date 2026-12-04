@@ -14,6 +14,7 @@ import { REVIEW_FILTER_OPTIONS } from '../../../components/common/reviewFilterOp
 import StatusFooter from '../../../components/common/StatusFooter.vue'
 import { useGridDensity } from '../../../shared/composables/useGridDensity.js'
 import { useGridSearch } from '../../../shared/composables/useGridSearch.js'
+import { useGridSort } from '../../../shared/composables/useGridSort.js'
 import { severityMap } from '../../../shared/lib/checklistUtils.js'
 import { compactTablePt } from '../../../shared/lib/dataTablePt.js'
 import { catLabel } from '../../../shared/lib/exportCells.js'
@@ -136,6 +137,9 @@ const searchColumns = computed(() => Object.entries(SEARCH_COLUMNS)
 
 const { term: searchTerm, hiddenSearch, filters: gridFilters, filteredRows, isFiltered, filterColumns, valueOptions, highlightTerm } = useGridSearch(() => props.rows, searchColumns, { stateKey: () => `collection-findings:${props.collectionId}:findings` })
 
+// A sort per grouping, so one on a column the other groupings lack (CCI, Rule) isn't carried over
+const { sortField, sortOrder } = useGridSort(() => `collection-findings:${props.collectionId}:findings:${props.aggregator}`, { field: 'assetCount', order: -1 })
+
 function onRowSelect(event) {
   emit('select-finding', event.data)
 }
@@ -252,14 +256,14 @@ const flexCellPt = {
       <div v-else class="table-container">
         <DataTable
           ref="dataTableRef"
+          v-model:sort-field="sortField"
+          v-model:sort-order="sortOrder"
           :value="filteredRows"
           :loading="isLoading"
           :selection="selectedRow"
           selection-mode="single"
           export-filename="Findings"
           :data-key="aggregator"
-          sort-field="assetCount"
-          :sort-order="-1"
           scrollable
           scroll-height="flex"
           resizable-columns
