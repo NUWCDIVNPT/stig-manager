@@ -116,6 +116,7 @@ function assetReviewTo(rowData) {
           <div class="grid-container">
             <MetricsSummaryGrid
               :api-metrics-summary="assets"
+              :state-key="`collection-assets:${collectionId}:assets`"
               agg-type="asset"
               :is-loading="assetsLoading"
               :selected-key="selectedAssetId"
@@ -134,6 +135,7 @@ function assetReviewTo(rowData) {
               title="Checklists"
               :badge="selectedAssetName"
               :api-metrics-summary="selectedAssetStigs"
+              :state-key="`collection-assets:${collectionId}:checklists`"
               agg-type="unagg"
               :is-loading="selectedAssetStigsLoading"
               :empty-message="selectedAssetId ? 'No checklists found for this asset.' : 'Select an asset to view its checklists.'"

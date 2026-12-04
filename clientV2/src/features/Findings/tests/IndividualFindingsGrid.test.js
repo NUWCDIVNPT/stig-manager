@@ -1,8 +1,10 @@
-import { screen } from '@testing-library/vue'
+import { fireEvent, screen } from '@testing-library/vue'
 import { flushPromises } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
+import { useGridSearch } from '../../../shared/composables/useGridSearch.js'
 import { renderWithProviders } from '../../../testUtils/utils.js'
+import { assetReviewSearchKey } from '../../AssetReview/lib/assetReviewSearchKey.js'
 import IndividualFindingsGrid from '../components/IndividualFindingsGrid.vue'
 
 // The VirtualScroller renders no rows in JSDOM, so render each Column's body slot once per row
@@ -93,6 +95,30 @@ describe('individualFindingsGrid Asset Review link', () => {
     const link = await render({})
 
     expect(link.getAttribute('href')).toBe(hrefFor({ ruleId: 'SV-1_rule' }))
+  })
+
+  it('opens the review with its remembered search dropped, so the linked rule shows', async () => {
+    const stateKey = assetReviewSearchKey(params)
+    useGridSearch([], [], { stateKey }).term.value = 'audit'
+    const link = await render({})
+
+    await fireEvent.click(link)
+    await flushPromises()
+    expect(router.currentRoute.value.name).toBe('collection-asset-review')
+    expect(useGridSearch([], [], { stateKey }).term.value).toBe('')
+  })
+
+  it('keeps the current tab\'s remembered search when Ctrl-clicking the link to open a new tab', async () => {
+    const stateKey = assetReviewSearchKey(params)
+    useGridSearch([], [], { stateKey }).term.value = 'audit'
+    const link = await render({})
+    // JSDOM logs an error if an uncancelled <a> click reaches its default navigation handler
+    link.addEventListener('click', e => e.preventDefault(), { once: true })
+
+    await fireEvent.click(link, { ctrlKey: true })
+    await flushPromises()
+    expect(router.currentRoute.value.name).toBe('collection-findings')
+    expect(useGridSearch([], [], { stateKey }).term.value).toBe('audit')
   })
 
   it('renders no link when the row reports no STIG', async () => {

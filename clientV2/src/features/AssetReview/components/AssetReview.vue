@@ -20,6 +20,7 @@ import {
 } from '../api/assetReviewApi.js'
 import { useChecklistData } from '../composables/useChecklistData.js'
 import { useRuleDetail } from '../composables/useRuleDetail.js'
+import { assetReviewSearchKey } from '../lib/assetReviewSearchKey.js'
 import AssetChecklistGrid from './AssetChecklistGrid.vue'
 
 const route = useRoute()
@@ -200,6 +201,7 @@ onBeforeRouteUpdate((to, from) => to.path === from.path || !checklistGrid.value?
             :can-accept="canAccept"
             :collection-id="collectionId"
             :asset-id="assetId"
+            :state-key="assetReviewSearchKey({ collectionId, benchmarkId })"
             @review-saved="mergeReview"
             @review-loaded="mergeReview"
             @refresh="onGridRefresh"

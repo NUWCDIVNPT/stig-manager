@@ -56,6 +56,32 @@ describe('gridSearch.vue', () => {
     expect(emitted()['update:modelValue']).toEqual([['web'], ['']])
   })
 
+  it('drops a term still being typed when the state key changes', async () => {
+    const { emitted, rerender } = createWrapper({ stateKey: 'a' })
+    await fireEvent.update(screen.getByRole('textbox'), 'web')
+    await rerender({ stateKey: 'b' })
+
+    vi.advanceTimersByTime(250)
+    expect(emitted()['update:modelValue']).toBeFalsy()
+    expect(screen.getByRole('textbox')).toHaveValue('')
+  })
+
+  it('does not apply a term still being typed on blur, so a row clicked away to keeps its place', async () => {
+    const { emitted } = createWrapper()
+    await fireEvent.update(screen.getByRole('textbox'), 'web')
+    await fireEvent.blur(screen.getByRole('textbox'))
+
+    expect(emitted()['update:modelValue']).toBeFalsy()
+  })
+
+  it('applies a term still being typed on unmount', async () => {
+    const { emitted, unmount } = createWrapper()
+    await fireEvent.update(screen.getByRole('textbox'), 'web')
+    unmount()
+
+    expect(emitted()['update:modelValue']).toEqual([['web']])
+  })
+
   it('reflects an external model change without re-emitting it', async () => {
     const { emitted, rerender } = createWrapper({ modelValue: 'one' })
     expect(screen.getByRole('textbox')).toHaveValue('one')

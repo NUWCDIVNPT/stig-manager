@@ -149,6 +149,7 @@ function handleFooterAction(action) {
 
     <LabelsTable
       :labels="labels ?? []"
+      :state-key="`collection-manage:${props.collectionId}:labels`"
       :is-loading="isLoading"
       :selected-labels="selectedLabels"
       @update:selected-labels="selectedLabels = $event"
