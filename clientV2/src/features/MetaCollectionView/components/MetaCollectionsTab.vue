@@ -132,6 +132,7 @@ function collectionTo(rowData) {
           <div class="grid-container">
             <MetricsSummaryGrid
               :api-metrics-summary="collections"
+              state-key="collections:collections"
               agg-type="collection"
               :is-loading="collectionsLoading"
               :collection-icon-to="collectionTo"
@@ -150,6 +151,7 @@ function collectionTo(rowData) {
             <MetricsSummaryGrid
               title="STIGs"
               :api-metrics-summary="stigs"
+              state-key="collections:collection-stigs"
               agg-type="stig"
               :is-loading="stigsLoading"
               :empty-message="selectedCollectionId ? 'No STIGs found in the selected collection. Try refresh.' : 'Select a collection to view its STIGs.'"
@@ -170,6 +172,7 @@ function collectionTo(rowData) {
               title="Assets"
               :badge="selectedBenchmarkId"
               :api-metrics-summary="assets"
+              state-key="collections:collection-checklists"
               agg-type="unagg"
               :is-loading="assetsLoading"
               :empty-message="selectedBenchmarkId ? 'No assets associated with this STIG in the selected collection. Try refresh.' : 'Select a STIG to view its assets.'"

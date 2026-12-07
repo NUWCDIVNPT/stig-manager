@@ -194,6 +194,17 @@ describe('statusFooter.vue', () => {
     expect(screen.getByText('rows')).toBeInTheDocument()
   })
 
+  it('marks a filtered count with the filter icon', () => {
+    const { container } = renderWithProviders(StatusFooter, {
+      props: { ...defaultProps, totalCount: 500, filteredCount: 12 },
+    })
+
+    expect(screen.getByText('12')).toBeInTheDocument()
+    expect(screen.getByText('of 500 rows')).toBeInTheDocument()
+    expect(screen.getByTitle('Filtered: showing 12 of 500 rows')).toBeInTheDocument()
+    expect(container.querySelector('.pi-filter-fill')).toBeInTheDocument()
+  })
+
   it('renders left-extra slot content', () => {
     const { container } = renderWithProviders(StatusFooter, {
       props: defaultProps,

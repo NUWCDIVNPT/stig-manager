@@ -3,6 +3,7 @@ import { screen, waitFor } from '@testing-library/vue'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { h, ref } from 'vue'
 import { patchReview, postReviewBatch, putReview } from '../../../shared/api/reviewsApi.js'
+import { useGridSearch } from '../../../shared/composables/useGridSearch.js'
 import { renderWithProviders } from '../../../testUtils/utils.js'
 import AssetChecklistGrid from '../components/AssetChecklistGrid.vue'
 
@@ -322,6 +323,33 @@ describe('assetChecklistGrid search', () => {
     await waitFor(() => expect(screen.getByTestId('grid-table').textContent).toBe('r2'))
     // The saved-complete rule is filtered out, so there is nothing left to submit
     expect(screen.getByRole('button', { name: /Submit All/i })).toBeDisabled()
+  })
+})
+
+describe('assetChecklistGrid remembered search', () => {
+  it('selects the first rule the remembered search shows when the checklist loads', async () => {
+    // as the checklist itself would have left it: searching hidden columns by default
+    useGridSearch([], [], { stateKey: 'review', searchHidden: true }).term.value = 'r2'
+    const selectRule = vi.fn()
+    const { rerender } = render({ stateKey: 'review', selectRule, gridData: [], isChecklistLoading: true })
+    await rerender({ gridData: [SAVED_COMPLETE, SUBMITTED, ACCEPTED], isChecklistLoading: false })
+    expect(selectRule).toHaveBeenLastCalledWith('r2')
+  })
+
+  it('moves off a selected rule the search hides when another asset\'s checklist loads', async () => {
+    useGridSearch([], [], { stateKey: 'review', searchHidden: true }).term.value = 'r2'
+    const selectRule = vi.fn()
+    const { rerender } = render({ stateKey: 'review', selectRule, selectedRuleId: 'r1', gridData: [], isChecklistLoading: true })
+    await rerender({ gridData: [SAVED_COMPLETE, SUBMITTED, ACCEPTED], isChecklistLoading: false })
+    expect(selectRule).toHaveBeenLastCalledWith('r2')
+  })
+
+  it('keeps the selection when the search hides every rule', async () => {
+    useGridSearch([], [], { stateKey: 'review', searchHidden: true }).term.value = 'no-such-rule'
+    const selectRule = vi.fn()
+    const { rerender } = render({ stateKey: 'review', selectRule, selectedRuleId: 'r3', gridData: [], isChecklistLoading: true })
+    await rerender({ gridData: [SAVED_COMPLETE, SUBMITTED, ACCEPTED], isChecklistLoading: false })
+    expect(selectRule).not.toHaveBeenCalled()
   })
 })
 

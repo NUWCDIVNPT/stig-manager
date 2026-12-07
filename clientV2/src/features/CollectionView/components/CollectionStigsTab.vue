@@ -136,6 +136,7 @@ function stigReviewTo(rowData) {
           <div class="grid-container">
             <MetricsSummaryGrid
               :api-metrics-summary="stigs"
+              :state-key="`collection-stigs:${collectionId}:stigs`"
               agg-type="stig"
               :is-loading="stigsLoading"
               :selected-key="selectedBenchmarkId"
@@ -155,6 +156,7 @@ function stigReviewTo(rowData) {
               title="Checklists"
               :badge="selectedBenchmarkId"
               :api-metrics-summary="checklistAssets"
+              :state-key="`collection-stigs:${collectionId}:checklists`"
               agg-type="unagg"
               :is-loading="checklistAssetsLoading"
               :empty-message="selectedBenchmarkId ? 'No checklists found for this STIG. Try refresh.' : 'Select a STIG to view checklists.'"

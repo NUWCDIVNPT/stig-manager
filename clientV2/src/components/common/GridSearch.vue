@@ -30,6 +30,11 @@ const props = defineProps({
     type: Object,
     default: null,
   },
+  // useGridSearch's stateKey, bound with hiddenSearch
+  stateKey: {
+    type: String,
+    default: null,
+  },
 })
 
 const model = defineModel({ type: String, default: '' })
@@ -54,7 +59,19 @@ watch(draft, (value) => {
   }, props.debounce)
 })
 
-onBeforeUnmount(() => clearTimeout(timer))
+// Another key (STIG, collection) drops a term still being typed, so it isn't saved under the new key
+watch(() => props.stateKey, () => {
+  clearTimeout(timer)
+  draft.value = model.value
+})
+
+// Applies a term still being typed, so leaving the page keeps it
+function flush() {
+  clearTimeout(timer)
+  model.value = draft.value
+}
+
+onBeforeUnmount(flush)
 
 const hiddenCount = computed(() => (searchHidden.value && draft.value && props.hiddenMatches ? props.hiddenMatches.count : 0))
 
@@ -73,14 +90,13 @@ const toggleTooltip = computed(() => {
 })
 
 function clear() {
-  clearTimeout(timer)
   draft.value = ''
-  model.value = ''
+  flush()
 }
 </script>
 
 <template>
-  <div class="grid-search">
+  <div class="grid-search" :class="{ 'is-active': model }">
     <i class="pi pi-search grid-search__icon" />
     <input
       v-model="draft"
@@ -131,6 +147,16 @@ function clear() {
   border-radius: 4px;
   background: color-mix(in srgb, var(--color-background-light) 75%, transparent);
   transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+/* An applied term, e.g. one remembered from earlier, stays marked when the box isn't focused */
+.grid-search.is-active {
+  border-color: var(--color-primary-highlight);
+  background: color-mix(in srgb, var(--color-primary-highlight) 12%, var(--color-background-dark));
+}
+
+.grid-search.is-active .grid-search__icon {
+  color: var(--color-primary-highlight);
 }
 
 .grid-search:focus-within {
