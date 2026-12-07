@@ -697,6 +697,144 @@ CREATE TABLE `stig_asset_map` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 --
+-- Table structure for table `metrics_snapshot_collection`
+--
+
+DROP TABLE IF EXISTS `metrics_snapshot_collection`;
+CREATE TABLE `metrics_snapshot_collection` (
+  `snapshotId`          bigint unsigned NOT NULL AUTO_INCREMENT,
+  `snapshotAt`          datetime NOT NULL,
+  `collectionId`        int NOT NULL,
+  `collectionName`      varchar(45) NOT NULL,
+  `assetCount`          int NOT NULL,
+  `stigCount`           int NOT NULL,
+  `checklistCount`      int NOT NULL,
+  `ruleCount`           int NOT NULL,
+  `assessedCount`       int NOT NULL,
+  `pass`                int NOT NULL,
+  `fail`                int NOT NULL,
+  `notapplicable`       int NOT NULL,
+  `notchecked`          int NOT NULL,
+  `notselected`         int NOT NULL,
+  `informational`       int NOT NULL,
+  `error`               int NOT NULL,
+  `unknown`             int NOT NULL,
+  `fixed`               int NOT NULL,
+  `saved`               int NOT NULL,
+  `submitted`           int NOT NULL,
+  `accepted`            int NOT NULL,
+  `rejected`            int NOT NULL,
+  `highCount`           int NOT NULL,
+  `mediumCount`         int NOT NULL,
+  `lowCount`            int NOT NULL,
+  `assessedHighCount`   int NOT NULL,
+  `assessedMediumCount` int NOT NULL,
+  `assessedLowCount`    int NOT NULL,
+  `assignedHighCount`   int NOT NULL,
+  `assignedMediumCount` int NOT NULL,
+  `assignedLowCount`    int NOT NULL,
+  `minTs`               datetime DEFAULT NULL,
+  `maxTs`               datetime DEFAULT NULL,
+  `maxTouchTs`          datetime DEFAULT NULL,
+  PRIMARY KEY (`snapshotId`),
+  UNIQUE KEY `uq_msc_collection_at` (`collectionId`,`snapshotAt`),
+  KEY `ix_msc_snapshotAt` (`snapshotAt`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+--
+-- Table structure for table `metrics_snapshot_stig`
+--
+
+DROP TABLE IF EXISTS `metrics_snapshot_stig`;
+CREATE TABLE `metrics_snapshot_stig` (
+  `snapshotId`          bigint unsigned NOT NULL AUTO_INCREMENT,
+  `snapshotAt`          datetime NOT NULL,
+  `collectionId`        int NOT NULL,
+  `collectionName`      varchar(45) NOT NULL,
+  `benchmarkId`         varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_as_cs NOT NULL,
+  `revisionStr`         varchar(45) NOT NULL,
+  `assetCount`          int NOT NULL,
+  `ruleCount`           int NOT NULL,
+  `assessedCount`       int NOT NULL,
+  `pass`                int NOT NULL,
+  `fail`                int NOT NULL,
+  `notapplicable`       int NOT NULL,
+  `notchecked`          int NOT NULL,
+  `notselected`         int NOT NULL,
+  `informational`       int NOT NULL,
+  `error`               int NOT NULL,
+  `unknown`             int NOT NULL,
+  `fixed`               int NOT NULL,
+  `saved`               int NOT NULL,
+  `submitted`           int NOT NULL,
+  `accepted`            int NOT NULL,
+  `rejected`            int NOT NULL,
+  `highCount`           int NOT NULL,
+  `mediumCount`         int NOT NULL,
+  `lowCount`            int NOT NULL,
+  `assessedHighCount`   int NOT NULL,
+  `assessedMediumCount` int NOT NULL,
+  `assessedLowCount`    int NOT NULL,
+  `assignedHighCount`   int NOT NULL,
+  `assignedMediumCount` int NOT NULL,
+  `assignedLowCount`    int NOT NULL,
+  `minTs`               datetime DEFAULT NULL,
+  `maxTs`               datetime DEFAULT NULL,
+  `maxTouchTs`          datetime DEFAULT NULL,
+  PRIMARY KEY (`snapshotId`),
+  UNIQUE KEY `uq_mss_csb_at` (`collectionId`,`benchmarkId`,`snapshotAt`),
+  KEY `ix_mss_collection_at` (`collectionId`,`snapshotAt`),
+  KEY `ix_mss_snapshotAt` (`snapshotAt`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+--
+-- Table structure for table `metrics_snapshot_stig_asset`
+--
+
+DROP TABLE IF EXISTS `metrics_snapshot_stig_asset`;
+CREATE TABLE `metrics_snapshot_stig_asset` (
+  `snapshotId`          bigint unsigned NOT NULL AUTO_INCREMENT,
+  `snapshotAt`          datetime NOT NULL,
+  `collectionId`        int NOT NULL,
+  `collectionName`      varchar(45) NOT NULL,
+  `assetId`             int NOT NULL,
+  `assetName`           varchar(255) NOT NULL,
+  `benchmarkId`         varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_as_cs NOT NULL,
+  `revisionStr`         varchar(45) NOT NULL,
+  `ruleCount`           smallint unsigned NOT NULL,
+  `assessedCount`       smallint unsigned NOT NULL,
+  `pass`                smallint unsigned NOT NULL,
+  `fail`                smallint unsigned NOT NULL,
+  `notapplicable`       smallint unsigned NOT NULL,
+  `notchecked`          smallint unsigned NOT NULL,
+  `notselected`         smallint unsigned NOT NULL,
+  `informational`       smallint unsigned NOT NULL,
+  `error`               smallint unsigned NOT NULL,
+  `unknown`             smallint unsigned NOT NULL,
+  `fixed`               smallint unsigned NOT NULL,
+  `saved`               smallint unsigned NOT NULL,
+  `submitted`           smallint unsigned NOT NULL,
+  `accepted`            smallint unsigned NOT NULL,
+  `rejected`            smallint unsigned NOT NULL,
+  `highCount`           smallint unsigned NOT NULL,
+  `mediumCount`         smallint unsigned NOT NULL,
+  `lowCount`            smallint unsigned NOT NULL,
+  `assessedHighCount`   smallint unsigned NOT NULL,
+  `assessedMediumCount` smallint unsigned NOT NULL,
+  `assessedLowCount`    smallint unsigned NOT NULL,
+  `assignedHighCount`   smallint unsigned NOT NULL,
+  `assignedMediumCount` smallint unsigned NOT NULL,
+  `assignedLowCount`    smallint unsigned NOT NULL,
+  `minTs`               datetime DEFAULT NULL,
+  `maxTs`               datetime DEFAULT NULL,
+  `maxTouchTs`          datetime DEFAULT NULL,
+  PRIMARY KEY (`snapshotId`),
+  UNIQUE KEY `uq_mssa_csba_at` (`collectionId`,`benchmarkId`,`assetId`,`snapshotAt`),
+  KEY `ix_mssa_snapshotAt` (`snapshotAt`),
+  KEY `ix_mssa_collection_asset_at` (`collectionId`,`assetId`,`snapshotAt`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+--
 -- Table structure for table `task`
 --
 
@@ -936,6 +1074,8 @@ BEGIN
     DECLARE v_numAssetIds INT;
     DECLARE v_numReviewIds INT;
     DECLARE v_numHistoryIds INT;
+    DECLARE v_snapshotSeq INT;
+    DECLARE v_snapshotCollectionId INT;
     DECLARE EXIT HANDLER FOR SQLEXCEPTION
     BEGIN
       DECLARE err_code INT;
@@ -1024,6 +1164,27 @@ BEGIN
         SET v_curMaxId = v_curMaxId + v_incrementValue;
       UNTIL ROW_COUNT() = 0 END REPEAT;
     END IF;
+
+    IF v_numCollectionIds > 0 THEN
+      CALL task_output('info', concat('deleting metrics snapshots for ', v_numCollectionIds, ' Collections'));
+      -- The fine-grain tier can hold millions of rows for one Collection, so
+      -- it is removed in batches, one Collection at a time (each batch is a
+      -- range read on the collectionId prefix of its unique key)
+      SET v_snapshotSeq = 1;
+      WHILE v_snapshotSeq <= v_numCollectionIds DO
+        SELECT collectionId INTO v_snapshotCollectionId FROM t_collectionIds WHERE seq = v_snapshotSeq;
+        REPEAT
+          DELETE FROM metrics_snapshot_stig_asset
+            WHERE collectionId = v_snapshotCollectionId LIMIT v_incrementValue;
+        UNTIL ROW_COUNT() = 0 END REPEAT;
+        SET v_snapshotSeq = v_snapshotSeq + 1;
+      END WHILE;
+      DELETE FROM metrics_snapshot_stig
+        WHERE collectionId IN (SELECT collectionId FROM t_collectionIds);
+      DELETE FROM metrics_snapshot_collection
+        WHERE collectionId IN (SELECT collectionId FROM t_collectionIds);
+    END IF;
+
     drop temporary table if exists t_collectionIds;
 
     CALL task_output('info', 'task finished');

@@ -58,6 +58,7 @@ The legacy UI has a Navigation Tree down the left side and opens each workspace 
    /user-guide/user-guide
    /admin-guide/admin-quickstart
    /admin-guide/admin-guide
+   /admin-guide/metrics-snapshots
    /user-guide/roles-and-access
    /user-guide/review-handling
    /user-guide/rule-exceptions

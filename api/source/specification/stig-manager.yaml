@@ -3347,7 +3347,155 @@ paths:
       security:
         - oauth:
             - 'stig-manager:collection:read'
-  
+
+  '/collections/{collectionId}/metrics/snapshots/index':
+    parameters:
+      - $ref: '#/components/parameters/CollectionIdPath'
+      - $ref: '#/components/parameters/LabelIdQuery'
+      - $ref: '#/components/parameters/LabelNameQuery'
+      - $ref: '#/components/parameters/LabelMatchQuery'
+    get:
+      tags:
+        - MetricsSnapshots
+      summary: Return snapshot availability metadata for a Collection
+      description: >-
+        Coverage (earliest, latest, count of captures) plus the live roster of
+        Assets and STIGs for the Timeline pickers. Under a Label filter the
+        roster is the cohort of Assets carrying the Label today, matching the
+        series endpoints.
+      operationId: getMetricsSnapshotsIndex
+      responses:
+        '200':
+          description: Snapshot index response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MetricsSnapshotsIndex'
+        default:
+          description: unexpected error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security:
+        - oauth:
+            - 'stig-manager:collection:read'
+
+  '/collections/{collectionId}/metrics/snapshots/collection':
+    parameters:
+      - $ref: '#/components/parameters/CollectionIdPath'
+      - $ref: '#/components/parameters/SnapshotFromQuery'
+      - $ref: '#/components/parameters/SnapshotToQuery'
+      - $ref: '#/components/parameters/SnapshotResolutionQuery'
+      - $ref: '#/components/parameters/LabelIdQuery'
+      - $ref: '#/components/parameters/LabelNameQuery'
+      - $ref: '#/components/parameters/LabelMatchQuery'
+      - $ref: '#/components/parameters/SnapshotIncludeCurrentQuery'
+    get:
+      tags:
+        - MetricsSnapshots
+      summary: Return Collection-level metrics time series
+      description: >-
+        Optional labelId, labelName and labelMatch parameters restrict the series
+        to the Assets that carry the selected Labels (or, with labelMatch=null, no
+        Label) TODAY. That cohort is projected back through history, so each point
+        shows how the currently selected Assets stood on that day. Assets that have
+        since left the Collection do not contribute.
+      operationId: getMetricsSnapshotsCollection
+      responses:
+        '200':
+          description: Collection metrics series response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MetricsSnapshotCollectionRow'
+        default:
+          description: unexpected error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security:
+        - oauth:
+            - 'stig-manager:collection:read'
+
+  '/collections/{collectionId}/metrics/snapshots/stig':
+    parameters:
+      - $ref: '#/components/parameters/CollectionIdPath'
+      - $ref: '#/components/parameters/SnapshotFromQuery'
+      - $ref: '#/components/parameters/SnapshotToQuery'
+      - $ref: '#/components/parameters/SnapshotResolutionQuery'
+      - $ref: '#/components/parameters/BenchmarkIdQuery'
+      - $ref: '#/components/parameters/SnapshotAssetIdQuery'
+      - $ref: '#/components/parameters/LabelIdQuery'
+      - $ref: '#/components/parameters/LabelNameQuery'
+      - $ref: '#/components/parameters/LabelMatchQuery'
+      - $ref: '#/components/parameters/SnapshotIncludeCurrentQuery'
+    get:
+      tags:
+        - MetricsSnapshots
+      summary: Return per-STIG metrics time series for a Collection
+      description: >-
+        Optional labelId, labelName and labelMatch parameters restrict the series
+        to the Assets that carry the selected Labels (or, with labelMatch=null, no
+        Label) TODAY. That cohort is projected back through history, so each point
+        shows how the currently selected Assets stood on that day. Assets that have
+        since left the Collection do not contribute.
+      operationId: getMetricsSnapshotsStig
+      responses:
+        '200':
+          description: STIG metrics series response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MetricsSnapshotStigRow'
+        default:
+          description: unexpected error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security:
+        - oauth:
+            - 'stig-manager:collection:read'
+
+  '/collections/{collectionId}/metrics/snapshots/stigAsset':
+    parameters:
+      - $ref: '#/components/parameters/CollectionIdPath'
+      - $ref: '#/components/parameters/SnapshotFromQuery'
+      - $ref: '#/components/parameters/SnapshotToQuery'
+      - $ref: '#/components/parameters/SnapshotResolutionQuery'
+    get:
+      tags:
+        - MetricsSnapshots
+      summary: Return per-Asset-STIG metrics time series for a Collection
+      operationId: getMetricsSnapshotsStigAsset
+      parameters:
+        - $ref: '#/components/parameters/SnapshotBenchmarkIdRequired'
+        - $ref: '#/components/parameters/SnapshotAssetIdRequired'
+      responses:
+        '200':
+          description: Asset-STIG metrics series response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MetricsSnapshotStigAssetRow'
+        default:
+          description: unexpected error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security:
+        - oauth:
+            - 'stig-manager:collection:read'
+
   /jobs:
     get:
       summary: List jobs
@@ -7267,6 +7415,9 @@ components:
           $ref: '#/components/schemas/CollectionStatusSettings'
         importOptions:
           $ref: '#/components/schemas/CollectionImportOptions'
+        metricsSnapshotsEnabled:
+          description: Include this Collection when the Metrics Snapshots Job runs. Absent is treated as true. An update that omits it keeps a stored false.
+          type: boolean
     CollectionSettingsRequired:
       additionalProperties: false
       type: object
@@ -7279,6 +7430,9 @@ components:
           $ref: '#/components/schemas/CollectionStatusSettings'
         importOptions:
           $ref: '#/components/schemas/CollectionImportOptions'
+        metricsSnapshotsEnabled:
+          description: Include this Collection when the Metrics Snapshots Job runs. Absent is treated as true. An update that omits it keeps a stored false.
+          type: boolean
       required:
         - fields
         - history
@@ -10279,6 +10433,381 @@ components:
       type: string
     VersionString:
       $ref: '#/components/schemas/String255'
+    MetricsSnapshotsIndex:
+      type: object
+      properties:
+        earliestSnapshotAt:
+          type: string
+          format: date-time
+          nullable: true
+        latestSnapshotAt:
+          type: string
+          format: date-time
+          nullable: true
+        snapshotCount:
+          type: integer
+        benchmarkIds:
+          type: array
+          items:
+            type: string
+        assets:
+          type: array
+          items:
+            type: object
+            properties:
+              assetId:
+                $ref: '#/components/schemas/AssetId'
+              name:
+                type: string
+              stigCount:
+                type: integer
+                description: STIGs assigned to this Asset now (live roster, not snapshot history)
+              benchmarkIds:
+                type: array
+                items:
+                  type: string
+            required:
+              - assetId
+              - name
+      required:
+        - earliestSnapshotAt
+        - latestSnapshotAt
+        - snapshotCount
+        - benchmarkIds
+        - assets
+    MetricsSnapshotCollectionRow:
+      type: object
+      additionalProperties: false
+      required:
+        - snapshotAt
+        - collectionId
+        - collectionName
+        - assetCount
+        - stigCount
+        - checklistCount
+        - ruleCount
+        - assessedCount
+        - pass
+        - fail
+        - notapplicable
+        - notchecked
+        - notselected
+        - informational
+        - error
+        - unknown
+        - fixed
+        - saved
+        - submitted
+        - accepted
+        - rejected
+        - highCount
+        - mediumCount
+        - lowCount
+        - assessedHighCount
+        - assessedMediumCount
+        - assessedLowCount
+        - assignedHighCount
+        - assignedMediumCount
+        - assignedLowCount
+        - minTs
+        - maxTs
+        - maxTouchTs
+      properties:
+        snapshotAt:
+          type: string
+          format: date-time
+        isCurrent:
+          type: integer
+          description: 1 on the appended live current-state row; absent on captured snapshot rows
+        collectionId:
+          $ref: '#/components/schemas/CollectionId'
+        collectionName:
+          type: string
+          description: Collection name frozen at capture time (live name on the current-state row)
+        assetCount:
+          type: integer
+        stigCount:
+          type: integer
+        checklistCount:
+          type: integer
+        ruleCount:
+          type: integer
+        assessedCount:
+          type: integer
+        pass:
+          type: integer
+        fail:
+          type: integer
+        notapplicable:
+          type: integer
+        notchecked:
+          type: integer
+        notselected:
+          type: integer
+        informational:
+          type: integer
+        error:
+          type: integer
+        unknown:
+          type: integer
+        fixed:
+          type: integer
+        saved:
+          type: integer
+        submitted:
+          type: integer
+        accepted:
+          type: integer
+        rejected:
+          type: integer
+        highCount:
+          type: integer
+        mediumCount:
+          type: integer
+        lowCount:
+          type: integer
+        assessedHighCount:
+          type: integer
+        assessedMediumCount:
+          type: integer
+        assessedLowCount:
+          type: integer
+        assignedHighCount:
+          type: integer
+        assignedMediumCount:
+          type: integer
+        assignedLowCount:
+          type: integer
+        minTs:
+          type: string
+          format: date-time
+          nullable: true
+        maxTs:
+          type: string
+          format: date-time
+          nullable: true
+        maxTouchTs:
+          type: string
+          format: date-time
+          nullable: true
+    MetricsSnapshotStigRow:
+      type: object
+      additionalProperties: false
+      required:
+        - snapshotAt
+        - benchmarkId
+        - revisionStr
+        - assetCount
+        - ruleCount
+        - assessedCount
+        - pass
+        - fail
+        - notapplicable
+        - notchecked
+        - notselected
+        - informational
+        - error
+        - unknown
+        - fixed
+        - saved
+        - submitted
+        - accepted
+        - rejected
+        - highCount
+        - mediumCount
+        - lowCount
+        - assessedHighCount
+        - assessedMediumCount
+        - assessedLowCount
+        - assignedHighCount
+        - assignedMediumCount
+        - assignedLowCount
+        - minTs
+        - maxTs
+        - maxTouchTs
+      properties:
+        snapshotAt:
+          type: string
+          format: date-time
+        isCurrent:
+          type: integer
+          description: 1 on the appended live current-state row; absent on captured snapshot rows
+        benchmarkId:
+          type: string
+        revisionStr:
+          type: string
+        assetCount:
+          type: integer
+          description: Distinct Assets running this STIG at this snapshot
+        ruleCount:
+          type: integer
+        assessedCount:
+          type: integer
+        pass:
+          type: integer
+        fail:
+          type: integer
+        notapplicable:
+          type: integer
+        notchecked:
+          type: integer
+        notselected:
+          type: integer
+        informational:
+          type: integer
+        error:
+          type: integer
+        unknown:
+          type: integer
+        fixed:
+          type: integer
+        saved:
+          type: integer
+        submitted:
+          type: integer
+        accepted:
+          type: integer
+        rejected:
+          type: integer
+        highCount:
+          type: integer
+        mediumCount:
+          type: integer
+        lowCount:
+          type: integer
+        assessedHighCount:
+          type: integer
+        assessedMediumCount:
+          type: integer
+        assessedLowCount:
+          type: integer
+        assignedHighCount:
+          type: integer
+        assignedMediumCount:
+          type: integer
+        assignedLowCount:
+          type: integer
+        minTs:
+          type: string
+          format: date-time
+          nullable: true
+        maxTs:
+          type: string
+          format: date-time
+          nullable: true
+        maxTouchTs:
+          type: string
+          format: date-time
+          nullable: true
+    MetricsSnapshotStigAssetRow:
+      type: object
+      additionalProperties: false
+      required:
+        - snapshotAt
+        - assetId
+        - assetName
+        - benchmarkId
+        - revisionStr
+        - ruleCount
+        - assessedCount
+        - pass
+        - fail
+        - notapplicable
+        - notchecked
+        - notselected
+        - informational
+        - error
+        - unknown
+        - fixed
+        - saved
+        - submitted
+        - accepted
+        - rejected
+        - highCount
+        - mediumCount
+        - lowCount
+        - assessedHighCount
+        - assessedMediumCount
+        - assessedLowCount
+        - assignedHighCount
+        - assignedMediumCount
+        - assignedLowCount
+        - minTs
+        - maxTs
+        - maxTouchTs
+      properties:
+        snapshotAt:
+          type: string
+          format: date-time
+        assetId:
+          $ref: '#/components/schemas/AssetId'
+        assetName:
+          type: string
+          nullable: true
+        benchmarkId:
+          type: string
+        revisionStr:
+          type: string
+        ruleCount:
+          type: integer
+        assessedCount:
+          type: integer
+        pass:
+          type: integer
+        fail:
+          type: integer
+        notapplicable:
+          type: integer
+        notchecked:
+          type: integer
+        notselected:
+          type: integer
+        informational:
+          type: integer
+        error:
+          type: integer
+        unknown:
+          type: integer
+        fixed:
+          type: integer
+        saved:
+          type: integer
+        submitted:
+          type: integer
+        accepted:
+          type: integer
+        rejected:
+          type: integer
+        highCount:
+          type: integer
+        mediumCount:
+          type: integer
+        lowCount:
+          type: integer
+        assessedHighCount:
+          type: integer
+        assessedMediumCount:
+          type: integer
+        assessedLowCount:
+          type: integer
+        assignedHighCount:
+          type: integer
+        assignedMediumCount:
+          type: integer
+        assignedLowCount:
+          type: integer
+        minTs:
+          type: string
+          format: date-time
+          nullable: true
+        maxTs:
+          type: string
+          format: date-time
+          nullable: true
+        maxTouchTs:
+          type: string
+          format: date-time
+          nullable: true
   parameters:
     AppDataFormatQuery:
       name: format
@@ -10962,6 +11491,67 @@ components:
             - statistics
             - userGroups
             - webPreferences
+    SnapshotFromQuery:
+      name: from
+      in: query
+      description: Start of the snapshot range (inclusive). Defaults to now minus 90 days.
+      schema:
+        type: string
+        format: date-time
+    SnapshotToQuery:
+      name: to
+      in: query
+      description: >-
+        End of the snapshot range (inclusive). Omit for an up-to-now window;
+        the server treats an omitted value as now. When omitted (and
+        includeCurrent is true) a live current-state point is appended.
+      schema:
+        type: string
+        format: date-time
+    SnapshotIncludeCurrentQuery:
+      name: includeCurrent
+      in: query
+      description: >-
+        When true (default) and the range is up-to-now (the `to` parameter is
+        omitted), append a single live point computed from the current
+        stig_asset_map state — what the next capture would record — so the
+        series ends at the present moment rather than the last captured
+        snapshot. Has no effect when `to` is provided.
+      schema:
+        type: boolean
+        default: true
+    SnapshotResolutionQuery:
+      name: resolution
+      in: query
+      description: Downsampling resolution. Server picks the last snapshot per bucket.
+      schema:
+        type: string
+        enum:
+          - daily
+          - weekly
+          - monthly
+        default: daily
+    SnapshotBenchmarkIdRequired:
+      name: benchmarkId
+      in: query
+      description: Required STIG benchmark identifier for the stigAsset endpoint
+      required: true
+      schema:
+        $ref: '#/components/schemas/BenchmarkId'
+    SnapshotAssetIdRequired:
+      name: assetId
+      in: query
+      description: Required Asset identifier for the stigAsset endpoint
+      required: true
+      schema:
+        $ref: '#/components/schemas/AssetId'
+    SnapshotAssetIdQuery:
+      name: assetId
+      in: query
+      description: Optional Asset identifier to scope the per-STIG series to a single Asset
+      required: false
+      schema:
+        $ref: '#/components/schemas/AssetId'
   responses:
     Forbidden:
       description: The requesting User does not have access rights to the content

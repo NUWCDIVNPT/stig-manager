@@ -2,6 +2,10 @@ import { config } from '../testConfig.js'
 import * as utils from '../utils/testUtils.js'
 import { expect } from 'chai'
 
+// Shared Service Jobs helpers (testUtils); the admin token below is the one they use.
+const runImmediateTask = async taskName => (await utils.runImmediateTask(taskName)).runId
+const { waitForRunFinish, deleteTestJobs } = utils
+
 const user = {
   name: "admin",
   grant: "Owner",
@@ -44,6 +48,16 @@ describe('GET - getAllTasks - /jobs/tasks', function () {
       expect(task.collectionConfig).to.not.be.null
     }
     expect(res.body.some(t => t.name === 'ReviewAging')).to.be.true
+  })
+
+  it('should list the Collection-configurable tasks without elevation', async function () {
+    const res = await utils.executeRequest(`${config.baseUrl}/jobs/tasks`, 'GET', user.token)
+    expect(res.status).to.eql(200)
+    const names = res.body.map(t => t.name)
+    expect(names).to.include.members(['ReviewAging', 'CaptureMetricsSnapshot'])
+    for (const task of res.body) {
+      expect(task.collectionConfig).to.not.be.null
+    }
   })
 })
 
@@ -1021,33 +1035,6 @@ async function runImmediateJob(jobId) {
   return runRes.body.runId
 }
 
-async function runImmediateTask(taskname) {
-  const taskRes = await utils.executeRequest(`${config.baseUrl}/jobs/tasks?elevate=true`, 'GET', user.token)
-  const task = taskRes.body.find(t => t.name === taskname)
-  expect(task).to.exist
-  const taskId = task.taskId
-  const createJobRes = await utils.executeRequest(`${config.baseUrl}/jobs?elevate=true`, 'POST', user.token, {
-    name: "Test Job to Run " + taskname,
-    tasks: [taskId]
-  })
-  const jobId = createJobRes.body.jobId
-
-  const runRes = await utils.executeRequest(`${config.baseUrl}/jobs/${jobId}/runs?elevate=true`, 'POST', user.token)
-  expect(runRes.status).to.eql(200)
-  expect(runRes.body).to.have.property('runId')
-  return runRes.body.runId
-}
-
-async function deleteTestJobs() {
-  // return // comment out unless keeping test jobs for inspection after tests
-  const res = await utils.executeRequest(`${config.baseUrl}/jobs?elevate=true`, 'GET', user.token)
-  for (let job of res.body) {
-    if (job.name.startsWith('Test Job')) {
-      await utils.executeRequest(`${config.baseUrl}/jobs/${job.jobId}?elevate=true`, 'DELETE', user.token)
-    }
-  }
-}
-
 // Job runs are created and advanced asynchronously by the MySQL event scheduler.
 // Polls `url` once per second until `done(res)` is truthy and returns that response.
 // Throws if timeoutSeconds elapses first, reporting the last response.
@@ -1061,10 +1048,4 @@ async function pollUntil(url, done, timeoutSeconds = 30) {
     }
     await utils.wait(1000)
   }
-}
-
-async function waitForRunFinish(runId, timeoutSeconds = 30) {
-  const isFinished = res => res.status === 200 && ['completed', 'failed'].includes(res.body.state)
-  const runRes = await pollUntil(`${config.baseUrl}/jobs/runs/${runId}?elevate=true`, isFinished, timeoutSeconds)
-  return runRes.body.state
 }

@@ -46,7 +46,7 @@
   --metrics-status-chart-submitted: hsl(41, 66%, 46%);
   --metrics-status-chart-accepted: hsl(146, 93%, 27%);
   --metrics-status-chart-unassessed: hsl(0 0% 18% / 1);
-  --metrics-status-chart-unsaved: hsl(0deg 0% 18%);
+  --metrics-status-chart-saved: hsl(215, 14%, 52%); /* Saved status: neutral slate, lifted off the ~16% card bg so the timeline Saved line/band stays visible */
   --metrics-status-chart-rejected: hsl(5, 89%, 32%);
   
   /* Typography */
@@ -504,6 +504,11 @@ textarea:focus {
   pointer-events: none;
 }
 
+.shield-action .pi {
+  font-size: var(--text-lg);
+  color: var(--color-text-primary);
+}
+
 /* Pencil button that opens the row's edit modal. Hidden until the row is
    hovered or the button is focused. margin-left keeps it at the cell end when
    the content is not flex: 1 (a label chip). */
@@ -588,6 +593,14 @@ mark.search-highlight {
 /* PrimeVue DataTable: show the sort indicator only on the sorted column. */
 th.p-datatable-sortable-column:not(.p-datatable-column-sorted) [data-pc-section="sort"] {
   display: none;
+}
+
+/* PrimeVue SelectButton: a button after the first has no left border of its
+   own (the divider is the previous button's right border), so the selected one
+   draws its left edge over that divider. */
+.p-selectbutton .p-togglebutton-checked:not(:first-child) {
+  border-inline-start-width: 1px;
+  margin-inline-start: -1px;
 }
 
 /* PrimeVue Splitter global hover style */

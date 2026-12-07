@@ -8,9 +8,14 @@ defineProps({
     type: [Object, String],
     default: null,
   },
+  // Image source for the icon; iconClass (a PrimeIcons class, e.g. 'pi-chart-line') is used instead when no image is given
   icon: {
     type: String,
-    required: true,
+    default: null,
+  },
+  iconClass: {
+    type: String,
+    default: null,
   },
   title: {
     type: String,
@@ -26,7 +31,8 @@ defineProps({
 <template>
   <RouterLink v-if="to" v-slot="{ href, navigate }" :to="to" custom>
     <a :href="href" class="shield-action" :title="title" @click.stop="navigate">
-      <img :src="icon" width="14" height="14" :alt="alt">
+      <img v-if="icon" :src="icon" width="14" height="14" :alt="alt">
+      <i v-else class="pi" :class="iconClass" aria-hidden="true" />
     </a>
   </RouterLink>
 </template>

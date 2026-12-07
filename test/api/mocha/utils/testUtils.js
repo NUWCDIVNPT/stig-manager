@@ -727,6 +727,63 @@ const deleteReview = async (collectionId, assetId, ruleId) => {
 
 const wait = (ms) => new Promise(resolve => setTimeout(resolve, ms))
 
+// ---- Service Jobs API helpers ----------------------------------------------
+// Create a one-off Job wrapping the named task and run it immediately. Job
+// names are unique (and capped at 45 chars), so each call gets its own name.
+// Returns { jobId, runId }; failures throw so the calling test fails.
+let jobSeq = 0
+const runImmediateTask = async (taskName, token = adminToken) => {
+  const taskRes = await executeRequest(`${baseUrl}/jobs/tasks?elevate=true`, 'GET', token)
+  const task = taskRes.body?.find?.(t => t.name === taskName)
+  if (!task) throw new Error(`task '${taskName}' not found in task list (status ${taskRes.status})`)
+  const createRes = await executeRequest(`${baseUrl}/jobs?elevate=true`, 'POST', token, {
+    name: `Test Job ${taskName} ${++jobSeq}`,
+    tasks: [task.taskId]
+  })
+  if (createRes.status !== 201) throw new Error(`creating Job for task '${taskName}' failed (status ${createRes.status})`)
+  const jobId = createRes.body.jobId
+  const runRes = await executeRequest(`${baseUrl}/jobs/${jobId}/runs?elevate=true`, 'POST', token)
+  if (runRes.status !== 200 || !runRes.body?.runId) throw new Error(`running Job ${jobId} failed (status ${runRes.status})`)
+  return { jobId, runId: runRes.body.runId }
+}
+
+// Poll a run until it completes or fails; resolves to its final state, or
+// 'timeout' after timeoutSeconds. Runs are created and advanced asynchronously
+// by the MySQL event scheduler, so a 404 right after the POST means the run
+// row does not exist yet and is polled through like a run in progress.
+const waitForRunFinish = async (runId, timeoutSeconds = 30, token = adminToken) => {
+  for (let i = 0; i < timeoutSeconds; i++) {
+    const res = await executeRequest(`${baseUrl}/jobs/runs/${runId}?elevate=true`, 'GET', token)
+    if (res.status !== 200 && res.status !== 404) throw new Error(`reading run ${runId} failed (status ${res.status})`)
+    if (res.status === 200 && ['completed', 'failed'].includes(res.body.state)) return res.body.state
+    await wait(1000)
+  }
+  return 'timeout'
+}
+
+const getRunOutputMessages = async (runId, token = adminToken) => {
+  const res = await executeRequest(`${baseUrl}/jobs/runs/${runId}/output?elevate=true`, 'GET', token)
+  if (res.status !== 200 || !Array.isArray(res.body)) throw new Error(`reading output of run ${runId} failed (status ${res.status})`)
+  return res.body.map(o => o.message)
+}
+
+// Run a task via the Jobs API and wait for it to complete; returns the runId.
+const runTask = async (taskName, token = adminToken) => {
+  const { runId } = await runImmediateTask(taskName, token)
+  const state = await waitForRunFinish(runId, 30, token)
+  if (state !== 'completed') throw new Error(`run of task '${taskName}' ended in state '${state}'`)
+  return runId
+}
+
+// Delete every Job created by runImmediateTask (name prefix 'Test Job').
+const deleteTestJobs = async (token = adminToken) => {
+  const res = await executeRequest(`${baseUrl}/jobs?elevate=true`, 'GET', token)
+  if (res.status !== 200) return
+  await Promise.all(res.body
+    .filter(job => job.name.startsWith('Test Job'))
+    .map(job => executeRequest(`${baseUrl}/jobs/${job.jobId}?elevate=true`, 'DELETE', token)))
+}
+
 export {
   deleteReview,
   createCollectionLabel,
@@ -760,4 +817,9 @@ export {
   executeRequest,
   outputMetricsToJSON,
   wait,
+  runImmediateTask,
+  waitForRunFinish,
+  getRunOutputMessages,
+  runTask,
+  deleteTestJobs,
 }

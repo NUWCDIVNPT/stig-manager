@@ -1,12 +1,15 @@
 <script setup>
 import Select from 'primevue/select'
+import ToggleSwitch from 'primevue/toggleswitch'
 import { computed, ref, watch } from 'vue'
 import ActionButton from '../../../../components/common/ActionButton.vue'
 import DeleteModal from '../../../../components/common/DeleteModal.vue'
+import SaveStatusBadge from '../../../../components/common/SaveStatusBadge.vue'
 import { useAsyncState } from '../../../../shared/composables/useAsyncState.js'
 import { useCurrentUser } from '../../../../shared/composables/useCurrentUser.js'
 import { useGlobalError } from '../../../../shared/composables/useGlobalError.js'
 import { fetchReviewAgingConfig, fetchTasks, saveReviewAgingConfig } from '../../api/tasksManageApi.js'
+import { useCollectionSettingsSave } from '../../composables/useCollectionSettingsSave.js'
 import { collectionSelectPt } from './pt.js'
 import { rulesToPutPayload } from './reviewAgingLogic.js'
 import ReviewAgingRuleEditModal from './ReviewAgingRuleEditModal.vue'
@@ -20,6 +23,7 @@ const props = defineProps({
     required: true,
   },
 })
+const emit = defineEmits(['settings-changed'])
 
 const { triggerError } = useGlobalError()
 const { getCollectionRoleId } = useCurrentUser()
@@ -51,6 +55,38 @@ watch(taskOptions, (options) => {
 // The selected JobTask. Drives the meta display and the output modal (which
 // derives the output endpoint's taskName from task.name).
 const activeTask = computed(() => tasks.value.find(t => t.taskId === selectedTask.value))
+
+// Task descriptions are written for the application-wide Service Jobs view.
+// Where one reads wrong at Collection scope, show a Collection-scoped
+// description instead.
+const COLLECTION_DESCRIPTIONS = {
+  CaptureMetricsSnapshot: 'Record a snapshot of this Collection\'s metrics, only when the application-level Metrics Snapshots Job runs on the schedule below',
+}
+const activeDescription = computed(() =>
+  COLLECTION_DESCRIPTIONS[activeTask.value?.name] ?? activeTask.value?.description,
+)
+
+// Each task's per-Collection configuration has its own shape. Review Aging
+// keeps a rule list behind its own config endpoints and writes per-Collection
+// output. CaptureMetricsSnapshot is a single opt-out switch stored as the
+// Collection's metricsSnapshotsEnabled setting (absent means enabled); its
+// output is Job-wide, so the output button applies to Review Aging only.
+const isCaptureSnapshot = computed(() => activeTask.value?.name === 'CaptureMetricsSnapshot')
+
+// The switch writes a Collection setting, which Manage may save (as in the
+// Review Settings panel), unlike the Owner-only Review Aging rules.
+const { state: settings, performSave: saveSettings, saveStatus: settingsSaveStatus } = useCollectionSettingsSave({
+  collectionId: () => props.collectionId,
+  normalizeSettings: s => ({ ...s, metricsSnapshotsEnabled: s.metricsSnapshotsEnabled ?? true }),
+  buildPayload: state => ({ metricsSnapshotsEnabled: state.metricsSnapshotsEnabled }),
+})
+
+// CollectionView gates the Timeline tab on this setting from its own copy of
+// the Collection, so tell it a save happened and it can refetch.
+async function saveSnapshotSetting() {
+  await saveSettings()
+  emit('settings-changed')
+}
 
 const ruleModalVisible = ref(false)
 const editingRule = ref(null)
@@ -214,7 +250,7 @@ const showTaskOutput = () => {
         <div class="task-meta">
           <div class="task-meta-row">
             <span class="task-meta-label">Description:</span>
-            <span class="task-meta-value">{{ activeTask?.description }}</span>
+            <span class="task-meta-value">{{ activeDescription }}</span>
           </div>
           <div class="task-meta-row">
             <span class="task-meta-label">Schedule:</span>
@@ -222,28 +258,41 @@ const showTaskOutput = () => {
           </div>
         </div>
 
-        <div class="task-toolbar">
-          <ActionButton class="action-btn--filled" icon="pi pi-list icon-blue" @click="showTaskOutput">
-            Task Output...
-          </ActionButton>
+        <div v-if="isCaptureSnapshot && settings" class="task-config">
+          <div class="checkbox-row">
+            <ToggleSwitch v-model="settings.metricsSnapshotsEnabled" @update:model-value="saveSnapshotSetting" />
+            <span class="checkbox-label">Capture metrics snapshots for this Collection</span>
+            <SaveStatusBadge class="task-config-status" :status="settingsSaveStatus" />
+          </div>
+          <p class="task-config-desc">
+            This switch includes or excludes this Collection from each run of the Job. How long captured history is kept is set by the retention task that runs after each capture. Captured history appears in the Timeline tab, which is hidden while capture is off.
+          </p>
         </div>
 
-        <div v-if="rulesError" class="load-error">
-          <i class="pi pi-exclamation-triangle" />
-          <span v-if="rulesStale">Your change was saved, but the rules could not be reloaded, so this list is out of date. Reload this page to continue.</span>
-          <span v-else>Could not load rules, so they can't be changed. Reload this page and try again.</span>
-        </div>
+        <template v-else>
+          <div class="task-toolbar">
+            <ActionButton class="action-btn--filled" icon="pi pi-list icon-blue" @click="showTaskOutput">
+              Task Output...
+            </ActionButton>
+          </div>
 
-        <ReviewAgingRulesTable
-          :rules="rules"
-          :loading="rulesLoading || rulesSaving"
-          :load-failed="!!rulesError"
-          :can-edit="canEdit"
-          @new="openNewRule"
-          @edit="openEditRule"
-          @move="moveRule"
-          @delete="confirmDeleteRule"
-        />
+          <div v-if="rulesError" class="load-error">
+            <i class="pi pi-exclamation-triangle" />
+            <span v-if="rulesStale">Your change was saved, but the rules could not be reloaded, so this list is out of date. Reload this page to continue.</span>
+            <span v-else>Could not load rules, so they can't be changed. Reload this page and try again.</span>
+          </div>
+
+          <ReviewAgingRulesTable
+            :rules="rules"
+            :loading="rulesLoading || rulesSaving"
+            :load-failed="!!rulesError"
+            :can-edit="canEdit"
+            @new="openNewRule"
+            @edit="openEditRule"
+            @move="moveRule"
+            @delete="confirmDeleteRule"
+          />
+        </template>
       </div>
     </div>
 
@@ -334,10 +383,21 @@ const showTaskOutput = () => {
   color: var(--color-text-bright);
 }
 
-.rules-empty {
+.rules-empty,
+.task-config-desc {
   margin: 0;
   font-size: var(--text-md);
   color: var(--color-text-dim);
+}
+
+.task-config {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.task-config-status {
+  margin-left: auto;
 }
 
 .w-full {

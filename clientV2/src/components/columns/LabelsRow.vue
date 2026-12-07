@@ -2,7 +2,7 @@
 import Popover from 'primevue/popover'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { rootFontSizePx } from '../../shared/lib/remToPx.js'
-import { TEXT_SCALE_REM } from '../../shared/lib/textScale.js'
+import { textSizePx } from '../../shared/lib/textScale.js'
 import { bodyFontFamily, measureTextWidth } from '../../shared/lib/textWidth.js'
 import LabelChip from '../common/Label.vue'
 
@@ -30,7 +30,7 @@ let hideTimeout = null
 // .label-tag (style.css) and .labels-row below exactly; the +N badge is a chip
 // too and is measured the same way. `compact` only drops the trailing margin.
 const root = rootFontSizePx()
-const LABEL_FONT = `600 ${TEXT_SCALE_REM.md * root}px ${bodyFontFamily()}`
+const LABEL_FONT = `600 ${textSizePx('md')}px ${bodyFontFamily()}`
 const LABEL_PADDING = 0.9 * root
 const LABEL_GAP = 0.25 * root
 const RIGHT_MARGIN = computed(() => props.compact ? 0 : 0.75 * root)

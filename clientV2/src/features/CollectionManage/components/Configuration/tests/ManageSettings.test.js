@@ -74,8 +74,8 @@ describe('manageSettings', () => {
     const { performSave } = mockComposable({ settings: makeSettings() })
     renderWithProviders(ManageSettings, { props: { collectionId: 'c1' } })
 
-    const toggle = screen.getByRole('switch')
-    await user.click(toggle)
+    const acceptToggle = screen.getByRole('switch')
+    await user.click(acceptToggle)
     expect(performSave).toHaveBeenCalled()
   })
 })

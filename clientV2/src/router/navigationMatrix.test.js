@@ -122,6 +122,24 @@ describe('navigation matrix', () => {
   })
 })
 
+// The Timeline's view and time window are kept per collection: the collection picker reopens it as last left there
+describe('collection picker on the Timeline', () => {
+  it('reopens the Timeline as it was left in the chosen collection', async () => {
+    await go('/collection/7/timeline?dimension=stig&range=1y')
+    await go('/collection/5/timeline?dimension=stigAsset&asset=12')
+    await pickCollection('7')()
+    expect(router.currentRoute.value.fullPath).toBe('/collection/7/timeline?dimension=stig&range=1y')
+    await pickCollection('5')()
+    expect(router.currentRoute.value.fullPath).toBe('/collection/5/timeline?dimension=stigAsset&asset=12')
+  })
+
+  it('opens a collection not visited yet on the defaults', async () => {
+    await go('/collection/5/timeline?dimension=stig&range=1y')
+    await pickCollection('7')()
+    expect(router.currentRoute.value.fullPath).toBe('/collection/7/timeline')
+  })
+})
+
 // From a review page the collection crumb reopens the tab and selection last left there, with the current label filter
 describe('collection crumb returns to the last view', () => {
   it('reopens Findings as it was left', async () => {

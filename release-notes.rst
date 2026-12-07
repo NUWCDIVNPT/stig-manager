@@ -1,3 +1,15 @@
+Unreleased
+----------
+
+Changes:
+
+  - (Feature) Time-series metrics snapshots: a new ``Timeline`` tab on each Collection view in clientV2 renders historical line and stacked-area charts of metrics over time. Charts cover Progress, CORA, Findings by Severity, and Inventory at the Collection level, with drill-downs to per-STIG and per-(Asset × STIG) views. The Collection and STIG charts follow the dashboard's label filter, charting the selected labels' current assets back through history.
+  - (API) Four new read endpoints under ``/collections/{collectionId}/metrics/snapshots/{index|collection|stig|stigAsset}`` for querying historical snapshots; all require a collection grant of full or higher, with a one-year max range per request. The ``collection`` and ``stig`` series accept the ``labelId``, ``labelName`` and ``labelMatch`` query parameters shared with the findings and metrics endpoints, charting today's label cohort back through history.
+  - (DB) New tables ``metrics_snapshot_collection``, ``metrics_snapshot_stig``, and ``metrics_snapshot_stig_asset`` (migration ``0051``). New stored procedures ``capture_metrics_snapshot()`` and ``metrics_snapshots_retain()``. The existing ``delete_disabled()`` SP now also wipes snapshots for just-deleted Collections.
+  - (Service Jobs) New ``Metrics Snapshots`` job seeded by migration ``0051`` with a nightly schedule, running the capture task and then a retention task that keeps every capture for 60 days, weekly captures for 180 days and monthly captures for 366 days. Admins adjust the schedule in the existing Service Jobs UI.
+  - (Docs) New admin-guide page :doc:`admin-guide/metrics-snapshots` covering scheduling, exclusion via ``collection.settings``, retention, and the dev-only seed script.
+
+
 1.6.20
 -------
 

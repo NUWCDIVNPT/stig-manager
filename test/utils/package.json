@@ -1,6 +1,7 @@
 {
   "type": "module",
   "dependencies": {
-    "jsonwebtoken": "^9.0.2"
+    "jsonwebtoken": "^9.0.2",
+    "mysql2": "^3.22.5"
   }
 }

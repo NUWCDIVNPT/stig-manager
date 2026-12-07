@@ -1,6 +1,7 @@
 <script setup>
 import { toRefs } from 'vue'
 import HelpIcon from '../../../components/common/HelpIcon.vue'
+import { coraRiskClass } from '../../../shared/lib.js'
 import { TOOLTIPS } from '../../../shared/lib/tooltips.js'
 import { PENDING_PLACEHOLDER } from '../emptyMetrics.js'
 
@@ -21,23 +22,6 @@ const props = defineProps({
 const { coraData } = toRefs(props)
 
 const show = v => (props.pending ? PENDING_PLACEHOLDER : v)
-
-function getRiskClass(riskRating) {
-  switch (riskRating) {
-    case 'Very High':
-      return 'sm-cora-risk-very-high'
-    case 'High':
-      return 'sm-cora-risk-high'
-    case 'Moderate':
-      return 'sm-cora-risk-moderate'
-    case 'Low':
-      return 'sm-cora-risk-low'
-    case 'Very Low':
-      return 'sm-cora-risk-very-low'
-    default:
-      return ''
-  }
-}
 </script>
 
 <template>
@@ -77,7 +61,7 @@ function getRiskClass(riskRating) {
         </div>
       </div>
 
-      <div class="cora-risk-card" :class="pending ? '' : getRiskClass(coraData.riskRating)">
+      <div class="cora-risk-card" :class="pending ? '' : coraRiskClass(coraData.riskRating)">
         <div class="risk-label">
           CORA RISK
         </div>

@@ -34,6 +34,7 @@ module.exports.defaultSettings = {
   history: {
     maxReviews: 5
   },
+  metricsSnapshotsEnabled: true,
   importOptions:{
     autoStatus: {
       fail: 'saved',

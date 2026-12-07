@@ -48,7 +48,7 @@ UNLOCK TABLES;
 
 LOCK TABLES `task` WRITE;
 /*!40000 ALTER TABLE `task` DISABLE KEYS */;
-INSERT INTO `task` VALUES (1,'WipeDeletedObjects','Wipe deleted collections and assets and their associated reviews','delete_disabled()',NULL),(2,'DeleteUnmappedReviews','Delete reviews that no longer match any rule in the system','delete_unmapped(\"system\")',NULL),(3,'DeleteUnmappedAssetReviews','Delete reviews that no longer match an asset\'s assigned rules','delete_unmapped(\"asset\")',NULL),(4,'AnalyzeReviewTables','Analyze database tables for performance','analyze_tables(JSON_ARRAY(\"reviews\", \"review_history\"))',NULL),(5,'ReviewAging','Age reviews based on per-collection rules','review_aging()','#/components/schemas/ReviewAgingConfig');
+INSERT INTO `task` VALUES (1,'WipeDeletedObjects','Wipe deleted collections and assets and their associated reviews','delete_disabled()',NULL),(2,'DeleteUnmappedReviews','Delete reviews that no longer match any rule in the system','delete_unmapped(\"system\")',NULL),(3,'DeleteUnmappedAssetReviews','Delete reviews that no longer match an asset\'s assigned rules','delete_unmapped(\"asset\")',NULL),(4,'AnalyzeReviewTables','Analyze database tables for performance','analyze_tables(JSON_ARRAY(\"reviews\", \"review_history\"))',NULL),(5,'ReviewAging','Age reviews based on per-collection rules','review_aging()','#/components/schemas/ReviewAgingConfig'),(6,'CaptureMetricsSnapshot','Capture a snapshot of metrics for all eligible Collections','capture_metrics_snapshot()','#/components/schemas/CollectionSettings/properties/metricsSnapshotsEnabled'),(7,'RetainMetricsSnapshots','Retain daily metrics snapshots for 60 days, weekly for 180 days, monthly for 366 days','metrics_snapshots_retain(60, 180, 366)',NULL);
 /*!40000 ALTER TABLE `task` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -58,7 +58,7 @@ UNLOCK TABLES;
 
 LOCK TABLES `job` WRITE;
 /*!40000 ALTER TABLE `job` DISABLE KEYS */;
-INSERT INTO `job` VALUES (1,'Cleanup Database','Wipe deleted collections and assets and their associated reviews',NULL,NULL,'2026-01-18 23:23:24.327',NULL),(2,'Delete Unmapped Reviews','Delete reviews that no longer match any rule in the system',NULL,NULL,'2026-01-18 23:23:24.327',NULL),(3,'Delete Unmapped Asset Reviews','Delete reviews that no longer match an asset\'s assigned rules',NULL,NULL,'2026-01-18 23:23:24.327',NULL),(4,'Update Aged Reviews','Update reviews based on per-collection aging rules',NULL,NULL,'2026-05-14 03:08:57.175',NULL);
+INSERT INTO `job` VALUES (1,'Cleanup Database','Wipe deleted collections and assets and their associated reviews',NULL,NULL,'2026-01-18 23:23:24.327',NULL),(2,'Delete Unmapped Reviews','Delete reviews that no longer match any rule in the system',NULL,NULL,'2026-01-18 23:23:24.327',NULL),(3,'Delete Unmapped Asset Reviews','Delete reviews that no longer match an asset\'s assigned rules',NULL,NULL,'2026-01-18 23:23:24.327',NULL),(4,'Update Aged Reviews','Update reviews based on per-collection aging rules',NULL,NULL,'2026-05-14 03:08:57.175',NULL),(5,'Metrics Snapshots','Capture a snapshot of metrics for all eligible Collections, then thin aging snapshots per the fixed retention horizons',NULL,NULL,'2026-05-21 00:00:00.000',NULL);
 /*!40000 ALTER TABLE `job` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -68,7 +68,7 @@ UNLOCK TABLES;
 
 LOCK TABLES `job_task_map` WRITE;
 /*!40000 ALTER TABLE `job_task_map` DISABLE KEYS */;
-INSERT INTO `job_task_map` VALUES (1,1,1,'2026-01-18 23:23:24.342','2026-01-18 23:23:24.342'),(2,1,4,'2026-01-18 23:23:24.342','2026-01-18 23:23:24.342'),(3,2,2,'2026-01-18 23:23:24.342','2026-01-18 23:23:24.342'),(4,2,4,'2026-01-18 23:23:24.342','2026-01-18 23:23:24.342'),(5,3,3,'2026-01-18 23:23:24.342','2026-01-18 23:23:24.342'),(6,3,4,'2026-01-18 23:23:24.342','2026-01-18 23:23:24.342'),(1000,4,5,'2026-05-14 03:08:57.181','2026-05-14 03:08:57.181');
+INSERT INTO `job_task_map` VALUES (1,1,1,'2026-01-18 23:23:24.342','2026-01-18 23:23:24.342'),(2,1,4,'2026-01-18 23:23:24.342','2026-01-18 23:23:24.342'),(3,2,2,'2026-01-18 23:23:24.342','2026-01-18 23:23:24.342'),(4,2,4,'2026-01-18 23:23:24.342','2026-01-18 23:23:24.342'),(5,3,3,'2026-01-18 23:23:24.342','2026-01-18 23:23:24.342'),(6,3,4,'2026-01-18 23:23:24.342','2026-01-18 23:23:24.342'),(7,5,6,'2026-05-21 00:00:00.000','2026-05-21 00:00:00.000'),(8,5,7,'2026-05-21 00:00:00.000','2026-05-21 00:00:00.000'),(1000,4,5,'2026-05-14 03:08:57.181','2026-05-14 03:08:57.181');
 /*!40000 ALTER TABLE `job_task_map` ENABLE KEYS */;
 UNLOCK TABLES;
 /*!40103 SET TIME_ZONE=@OLD_TIME_ZONE */;

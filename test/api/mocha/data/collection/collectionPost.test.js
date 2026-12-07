@@ -123,6 +123,7 @@ describe('POST - Collection - not all tests run for all iterations', function ()
             history: {
               maxReviews: 5
             },
+            metricsSnapshotsEnabled: true,
             importOptions:{
               autoStatus: {
                 fail: "saved",

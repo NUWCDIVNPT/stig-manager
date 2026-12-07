@@ -566,25 +566,35 @@ module.exports.genLabelPredicates = function ({labelNames, labelIds, labelMatch,
   return {statement, binds}
 }
 
-// Restricts Assets to those carrying the requested labels, as a subquery on assetId. Confining the
-// collection_label joins here keeps Assets with several labels from multiplying rows in the caller's
-// FROM, which would otherwise inflate aggregates that are not guarded by distinct.
-module.exports.sqlLabelAssetIds = function ({collectionId, labelNames, labelIds, labelMatch, assetTableAlias = 'a'}) {
+// The distinct assetIds of a Collection's Assets carrying the requested labels, as a bare SELECT.
+// Confining the collection_label joins here keeps Assets with several labels from multiplying rows
+// in the caller's FROM, which would otherwise inflate aggregates that are not guarded by distinct.
+// Returns a null sql when there is nothing to match on, so callers impose no restriction rather than
+// emit an empty IN (). Returned unformatted: escaped label values can contain characters the formatter
+// would treat as placeholders, so the query must be formatted exactly once.
+module.exports.sqlLabelAssetIdsSelect = function ({collectionId, labelNames, labelIds, labelMatch}) {
   const {statement, binds} = module.exports.genLabelPredicates({
     labelNames,
     labelIds,
     labelMatch,
     collectionLabelTableAlias: 'clPred'
   })
-  // nothing to match on, so impose no restriction rather than emit an empty IN ()
-  if (!statement) return {statement: 'true', binds: []}
-  // returned unformatted: escaped label values can contain characters the formatter
-  // would treat as placeholders, so the query must be formatted exactly once
+  if (!statement) return {sql: null, binds: []}
   const sql = `select distinct assetId from enabled_asset
     left join collection_label_asset_map using (assetId)
     left join collection_label clPred using (clId)
     where enabled_asset.collectionId = ? and ${statement}`
-  return {statement: `${assetTableAlias}.assetId IN (${sql})`, binds: [collectionId, ...binds]}
+  return {sql, binds: [collectionId, ...binds]}
+}
+
+// Restricts Assets to those carrying the requested labels, as an IN (subquery) predicate on assetId.
+// Suits a driving row set that is small (a Collection's Assets and their reviews). A read whose driving
+// side is large joins the materialized select from sqlLabelAssetIdsSelect instead, because MySQL
+// executes this IN as a semi-join and de-duplicates every result row through a temporary table.
+module.exports.sqlLabelAssetIds = function ({collectionId, labelNames, labelIds, labelMatch, assetTableAlias = 'a'}) {
+  const {sql, binds} = module.exports.sqlLabelAssetIdsSelect({collectionId, labelNames, labelIds, labelMatch})
+  if (!sql) return {statement: 'true', binds: []}
+  return {statement: `${assetTableAlias}.assetId IN (${sql})`, binds}
 }
 
 module.exports.makeQueryString = function ({ctes = [], hints= [], columns, joins, predicates, groupBy, orderBy, format = false}) {

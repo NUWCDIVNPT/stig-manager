@@ -19,13 +19,13 @@ function makeRouter() {
   })
 }
 
-async function setupKeys(path, keys) {
+async function setupKeys(path, keys, options) {
   await router.push(path)
   await router.isReady()
   let selections
   mount({
     setup() {
-      selections = keys.map(key => useQuerySelection(key))
+      selections = keys.map(key => useQuerySelection(key, options))
       return () => null
     },
   }, { global: { plugins: [router] } })
@@ -129,6 +129,26 @@ describe('useQuerySelection', () => {
     await router.push('/stigs?stig=A')
     await flushPromises()
     expect(query().stig).toBe('B')
+  })
+
+  describe('linkable', () => {
+    it('adopts the URL value when its route becomes current again (a link from another tab)', async () => {
+      const [selected] = await setupKeys('/stigs?stig=A', ['stig'], { linkable: true })
+      await router.push('/findings')
+      await router.push('/stigs?stig=C')
+      await flushPromises()
+      expect(selected.value).toBe('C')
+      expect(query().stig).toBe('C')
+    })
+
+    it('keeps the selection when the link leaves the key out', async () => {
+      const [selected] = await setupKeys('/stigs?stig=A', ['stig'], { linkable: true })
+      await router.push('/findings')
+      await router.push('/stigs')
+      await flushPromises()
+      expect(selected.value).toBe('A')
+      expect(query().stig).toBe('A')
+    })
   })
 
   describe('follows the URL while its route stays current', () => {

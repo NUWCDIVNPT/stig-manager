@@ -447,13 +447,18 @@ exports.addOrUpdateCollection = async function(writeAction, collectionId, body, 
     const {grants, labels, ...collectionFields} = body
     // Stringify JSON values
     collectionFields.metadata = JSON.stringify(collectionFields.metadata ?? {})
+    // A settings object that omits metricsSnapshotsEnabled keeps a stored
+    // opt-out (false): clients that do not know the setting send the settings
+    // object without it, and absent means enabled, so the opt-out would
+    // otherwise be lost on their next save.
+    const snapshotSettingOmitted = collectionFields.settings?.metricsSnapshotsEnabled === undefined
     // Merge default settings with any provided settings
-
+    let settings = collectionFields.settings
     if( writeAction === dbUtils.WRITE_ACTION.CREATE || writeAction === dbUtils.WRITE_ACTION.REPLACE ) {
-      collectionFields.settings = JSON.stringify({...MyController.defaultSettings, ...collectionFields.settings})
+      settings = {...MyController.defaultSettings, ...settings}
     }
-    else if(collectionFields.settings) {
-      collectionFields.settings = JSON.stringify(collectionFields.settings)
+    if (settings) {
+      collectionFields.settings = JSON.stringify(settings)
     }
   
     // Connect to MySQL
@@ -476,6 +481,13 @@ exports.addOrUpdateCollection = async function(writeAction, collectionId, body, 
         collectionId = rows.insertId
       }
       else if (writeAction === dbUtils.WRITE_ACTION.UPDATE || writeAction === dbUtils.WRITE_ACTION.REPLACE) {
+        if (settings && snapshotSettingOmitted) {
+          const [[stored]] = await connection.query(
+            `SELECT settings->'$.metricsSnapshotsEnabled' AS enabled FROM collection WHERE collectionId = ?`, [collectionId])
+          if (stored?.enabled === false) {
+            collectionFields.settings = JSON.stringify({...settings, metricsSnapshotsEnabled: false})
+          }
+        }
         if (Object.keys(collectionFields).length > 0) {
           // UPDATE into collections
           const sqlUpdate = `UPDATE collection SET ?  WHERE collectionId = ?`

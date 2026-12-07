@@ -23,6 +23,7 @@ import CollectionManage from '../../CollectionManage/components/CollectionManage
 import CollectionExportMetrics from '../../CollectionMetrics/components/CollectionExportMetrics.vue'
 import CollectionImportResults from '../../CollectionMetrics/components/CollectionImportResults.vue'
 import CollectionMetrics from '../../CollectionMetrics/components/CollectionMetrics.vue'
+import CollectionTimelineTab from '../../CollectionTimeline/components/CollectionTimelineTab.vue'
 import Findings from '../../Findings/components/Findings.vue'
 import { fetchCollection } from '../api/collectionApi.js'
 import CollectionAssetsTab from './CollectionAssetsTab.vue'
@@ -89,6 +90,25 @@ watch([() => props.collectionId], () => {
   loadCollection()
 }, { immediate: true })
 
+// The Timeline tab is hidden from Restricted users (the snapshot endpoints
+// require a Full or higher Grant) and for a Collection excluded from capture
+// (Manage > Tasks > CaptureMetricsSnapshot; absent means enabled).
+const canViewTimeline = computed(() =>
+  getCollectionRoleId(props.collectionId) >= 2
+  && collection.value?.settings?.metricsSnapshotsEnabled !== false,
+)
+
+// A Timeline URL for a Collection whose tab is hidden (e.g. the breadcrumb reopening
+// the last tab after capture was turned off) lands on the STIGs tab instead of a blank panel.
+// The Collection is a watch source too: for a Restricted user the gate is
+// false from the first evaluation and never changes, so only the Collection
+// load can trigger the redirect.
+watch([canViewTimeline, () => route.name, collection], ([allowed, name, loaded]) => {
+  if (!allowed && name === 'collection-timeline' && loaded) {
+    router.replace(linkTo(router, { name: 'collection-stigs', params: { collectionId: props.collectionId } }))
+  }
+})
+
 // Children stay mounted (no layout flash) but hold their fetches until the
 // collection itself has loaded, so a deleted or revoked collection only fails
 // through the fetchCollection error path above.
@@ -104,6 +124,7 @@ const routeToTab = {
   'collection-assets': 'assets',
   'collection-labels': 'labels',
   'collection-findings': 'findings',
+  'collection-timeline': 'timeline',
   'collection-management': 'management',
 }
 
@@ -112,6 +133,7 @@ const tabToRoute = {
   assets: 'collection-assets',
   labels: 'collection-labels',
   findings: 'collection-findings',
+  timeline: 'collection-timeline',
   management: 'collection-management',
 }
 
@@ -143,6 +165,14 @@ watch(isManagement, () => {
 // (and fetch) unvisited in the new one.
 const visitedTabs = ref(new Set([activeTab.value]))
 watch(activeTab, tab => visitedTabs.value.add(tab))
+// A Timeline whose tab was taken away (capture turned off in Manage) mounts
+// again on its next visit, not the moment the tab returns: its URL state binds
+// to the route it is created on, which must be the Timeline route.
+watch(canViewTimeline, (allowed) => {
+  if (!allowed) {
+    visitedTabs.value.delete('timeline')
+  }
+})
 
 // Hidden tabs keep the label filter they last saw, so a filter change refetches only
 // the visible tab; the others pick it up (and refetch) when next activated.
@@ -276,6 +306,9 @@ function toggleDashboardSidebar() {
               <Tab value="findings" :pt="viewTabPt">
                 Findings
               </Tab>
+              <Tab v-if="canViewTimeline" value="timeline" :pt="viewTabPt">
+                Timeline
+              </Tab>
               <template v-if="canManage">
                 <div class="tab-separator" />
                 <Tab value="management" :pt="viewTabPt" data-tour="collection-tab-management">
@@ -287,10 +320,10 @@ function toggleDashboardSidebar() {
 
             <TabPanels :pt="tabPanelsPt">
               <TabPanel value="stigs" :pt="tabPanelPt">
-                <CollectionStigsTab v-if="visitedTabs.has('stigs')" :collection-id="collectionId" :selected-label-names="tabLabelNames.stigs" :refresh-key="refreshKey" :ready="collectionReady" />
+                <CollectionStigsTab v-if="visitedTabs.has('stigs')" :collection-id="collectionId" :selected-label-names="tabLabelNames.stigs" :show-graph="canViewTimeline" :refresh-key="refreshKey" :ready="collectionReady" />
               </TabPanel>
               <TabPanel value="assets" :pt="tabPanelPt">
-                <CollectionAssetsTab v-if="visitedTabs.has('assets')" :collection-id="collectionId" :selected-label-names="tabLabelNames.assets" :refresh-key="refreshKey" :ready="collectionReady" />
+                <CollectionAssetsTab v-if="visitedTabs.has('assets')" :collection-id="collectionId" :selected-label-names="tabLabelNames.assets" :show-graph="canViewTimeline" :refresh-key="refreshKey" :ready="collectionReady" />
               </TabPanel>
               <TabPanel value="labels" :pt="tabPanelPt">
                 <CollectionLabelsTab v-if="visitedTabs.has('labels')" :collection-id="collectionId" :selected-label-names="tabLabelNames.labels" :ready="collectionReady" />
@@ -298,9 +331,12 @@ function toggleDashboardSidebar() {
               <TabPanel value="findings" :pt="tabPanelPt">
                 <Findings v-if="visitedTabs.has('findings')" :collection-id="collectionId" :selected-label-names="tabLabelNames.findings" :ready="collectionReady" />
               </TabPanel>
+              <TabPanel v-if="canViewTimeline" value="timeline" :pt="tabPanelPt">
+                <CollectionTimelineTab v-if="visitedTabs.has('timeline')" :collection-id="collectionId" :selected-label-names="tabLabelNames.timeline" />
+              </TabPanel>
               <TabPanel v-if="canManage" value="management" :pt="tabPanelPt">
                 <Transition name="management-fade">
-                  <CollectionManage v-if="isManagement && collectionReady" :collection-id="collectionId" @imported="handleImported" />
+                  <CollectionManage v-if="isManagement && collectionReady" :collection-id="collectionId" @imported="handleImported" @settings-changed="loadCollection" />
                 </Transition>
               </TabPanel>
             </TabPanels>

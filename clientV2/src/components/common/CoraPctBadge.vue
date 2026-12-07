@@ -1,5 +1,6 @@
 <script setup>
 import { computed } from 'vue'
+import { coraRiskClass } from '../../shared/lib.js'
 
 const props = defineProps({
   riskRating: {
@@ -14,16 +15,7 @@ const props = defineProps({
   },
 })
 
-const riskClass = computed(() => {
-  switch (props.riskRating) {
-    case 'Very High': return 'sm-cora-risk-very-high'
-    case 'High': return 'sm-cora-risk-high'
-    case 'Moderate': return 'sm-cora-risk-moderate'
-    case 'Low': return 'sm-cora-risk-low'
-    case 'Very Low': return 'sm-cora-risk-very-low'
-    default: return ''
-  }
-})
+const riskClass = computed(() => coraRiskClass(props.riskRating))
 
 const formattedScore = computed(() => props.weightedAvg.toFixed(1))
 </script>
