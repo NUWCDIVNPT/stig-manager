@@ -5,6 +5,7 @@ import { useRouter } from 'vue-router'
 import { useColumnVisibility } from '../../shared/composables/useColumnVisibility.js'
 import { useGridSearch } from '../../shared/composables/useGridSearch.js'
 import { useGridSort } from '../../shared/composables/useGridSort.js'
+import { labelsSortValue } from '../../shared/lib/gridSorts.js'
 import { calculateCora } from '../../shared/lib.js'
 import { rowHeightPx } from '../../shared/lib/rowHeights.js'
 import AssetColumn from '../columns/AssetColumn.vue'
@@ -218,7 +219,7 @@ const columns = computed(() => {
   const revisionColumn = { field: 'revisionStr', header: 'Revision', group: 'STIG', component: RevisionColumn, searchable: true, style: cellStyle(WIDTH.revision), pt: LEFT_HEADER }
   const assetColumn = { field: 'assetName', header: 'Asset', group: 'Asset', component: AssetColumn, locked: true, searchable: true, shieldTo: props.shieldTo, style: cellStyle(WIDTH.name), pt: LEFT_HEADER }
   const stigNames = r => r.stigs
-  const labelsColumn = { field: 'labels', header: 'Labels', group: 'Asset', component: LabelsColumn, searchable: true, filterValues: r => r.labels, multiple: true, style: cellStyle(WIDTH.labels), pt: LEFT_HEADER }
+  const labelsColumn = { field: 'labels', sortField: labelsSortValue, header: 'Labels', group: 'Asset', component: LabelsColumn, searchable: true, filterValues: r => r.labels, multiple: true, style: cellStyle(WIDTH.labels), pt: LEFT_HEADER }
   switch (aggregationType.value) {
     case 'collection':
       return [

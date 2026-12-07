@@ -61,7 +61,8 @@ const {
   { field: 'name', header: 'Name' },
   { field: 'description', header: 'Description' },
 ], { visibleFields, selection, dataKey: 'labelId', stateKey: () => props.stateKey })
-const { sortField, sortOrder } = useGridSort(() => props.stateKey)
+// Sorted by name until the user sorts, as in the legacy client
+const { sortField, sortOrder } = useGridSort(() => props.stateKey, { field: 'name' })
 
 const borderPt = { headerCell: { style: 'border-right: 1px solid var(--color-border-default)' } }
 const tablePt = {

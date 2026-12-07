@@ -24,7 +24,7 @@ import { durationToNow } from '../../../shared/lib.js'
 import { calculateChecklistStats, getEngineDisplay, getResultDisplay } from '../../../shared/lib/checklistUtils.js'
 import { gridColumnPt } from '../../../shared/lib/dataTablePt.js'
 import { exportTimestamp } from '../../../shared/lib/exportCells.js'
-import { statusSortValue } from '../../../shared/lib/gridSorts.js'
+import { assetLabelsSortValue, reviewResultSortValue, statusSortValue } from '../../../shared/lib/gridSorts.js'
 import { formatReviewDate, statusPayloadForAction } from '../../../shared/lib/reviewFormUtils.js'
 import { getReviewFieldTooltipHtml, TOOLTIPS } from '../../../shared/lib/tooltips.js'
 import { patchReview, putReview } from '../../AssetReview/api/assetReviewApi.js'
@@ -95,7 +95,8 @@ const props = defineProps({
 const emit = defineEmits(['review-saved', 'update:selection'])
 
 const dataTableRef = ref(null)
-const { sortField, sortOrder } = useGridSort(() => props.stateKey)
+// Sorted by asset until the user sorts, as in the legacy client
+const { sortField, sortOrder } = useGridSort(() => props.stateKey, { field: 'assetName' })
 
 const detailTooltipHtml = computed(() => getReviewFieldTooltipHtml('detail', props.fieldSettings?.detail))
 const commentTooltipHtml = computed(() => getReviewFieldTooltipHtml('comment', props.fieldSettings?.comment))
@@ -459,14 +460,14 @@ const dataTablePt = {
     </Column>
 
     <!-- Labels -->
-    <Column v-if="visibleFields.has('labels')" field="assetLabels" header="Labels" :style="{ minWidth: '8rem' }" :pt="columnPt.left">
+    <Column v-if="visibleFields.has('labels')" field="assetLabels" header="Labels" sortable :sort-field="assetLabelsSortValue" :style="{ minWidth: '8rem' }" :pt="columnPt.left">
       <template #body="{ data }">
         <LabelsRow :labels="data.assetLabels" :search-term="highlightTerm('labels')" compact />
       </template>
     </Column>
 
     <!-- Result -->
-    <Column field="result" export-header="Result" sortable :style="{ width: '7rem', minWidth: '6rem' }" :pt="columnPt.center">
+    <Column field="result" export-header="Result" sortable :sort-field="reviewResultSortValue" :style="{ width: '7rem', minWidth: '6rem' }" :pt="columnPt.center">
       <template #header>
         Result <HelpIcon :content="TOOLTIPS.reviewFields.result" @click.stop />
       </template>
@@ -631,13 +632,17 @@ const dataTablePt = {
 }
 
 :deep(.p-datatable-thead > tr > th) {
-  background: var(--color-background-dark);
-  color: var(--color-text-dim);
   font-size: var(--text-sm);
   font-weight: 600;
   border-bottom: 1px solid var(--color-border-default);
 }
-:deep(.p-datatable-thead > tr > th:hover) {
+
+/* The sorted column keeps the theme's highlighted header */
+:deep(.p-datatable-thead > tr > th:not(.p-datatable-column-sorted)) {
+  background: var(--color-background-dark);
+  color: var(--color-text-dim);
+}
+:deep(.p-datatable-thead > tr > th:not(.p-datatable-column-sorted):hover) {
   background: color-mix(in srgb, var(--color-background-light) 10%, var(--color-background-dark));
 }
 :deep(.p-datatable-thead > tr > th:last-child) {

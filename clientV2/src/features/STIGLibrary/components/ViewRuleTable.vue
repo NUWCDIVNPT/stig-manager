@@ -7,6 +7,7 @@ import HighlightText from '../../../components/common/HighlightText.vue'
 import StatusFooter from '../../../components/common/StatusFooter.vue'
 import { useGridDensity } from '../../../shared/composables/useGridDensity.js'
 import { severityMap } from '../../../shared/lib/checklistUtils.js'
+import { severitySortValue } from '../../../shared/lib/gridSorts.js'
 import { paneColumnPt, paneTablePt } from '../tablePt.js'
 
 const props = defineProps({
@@ -63,6 +64,8 @@ function onRowClick(event) {
     :selection="selectedRow"
     selection-mode="single"
     data-key="ruleId"
+    sort-field="groupId"
+    :sort-order="1"
     :export-filename="exportFilename"
     scrollable
     scroll-height="flex"
@@ -74,7 +77,7 @@ function onRowClick(event) {
     :pt="dataTablePt"
     @row-click="onRowClick"
   >
-    <Column header="CAT" field="severity" :style="{ width: '6.5rem', minWidth: '6.5rem' }" :pt="paneColumnPt.center">
+    <Column header="CAT" field="severity" sortable :sort-field="severitySortValue" :style="{ width: '6.5rem', minWidth: '6.5rem' }" :pt="paneColumnPt.center">
       <template #body="{ data }">
         <CatBadge :category="severityMap[data.severity] ?? 3" variant="label" centered />
       </template>

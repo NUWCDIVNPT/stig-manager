@@ -5,7 +5,7 @@
 **Feature.** A grid's search text, Filter rules and "search hidden columns" switch come back
 when the user returns to it in the same session: back from a review by the crumb or Back, a
 tab or panel left and reopened, a Recent view, another collection and back. Each collection keeps
-its own, and each review page keeps one filter per STIG in a collection. A reload or a new browser tab starts clean, and nothing goes in the URL.
+its own. Collection Review keeps one filter per STIG in a collection, Asset Review one per asset. A reload or a new browser tab starts clean, and nothing goes in the URL.
 Opening Asset Review from a Findings link clears its filter, so the linked rule shows. Only a collection's main grids and the Collections page remember (section 4); every other
 grid is unchanged.
 
@@ -84,7 +84,7 @@ The caller builds it: a plain string naming the view, the collection and the gri
 ```
 collection-stigs:12:stigs
 collection-findings:12:reviews
-asset-review:12:RHEL_9_STIG:checklist
+asset-review:12:345:checklist
 ```
 
 - The collection id is part of the key, so each collection has its own filters, which fixed
@@ -111,7 +111,7 @@ asset-review:12:RHEL_9_STIG:checklist
   delete-when-empty) on 2026-11-30.
 
 **`AssetChecklistGrid`** no longer clears the search when the route's asset, STIG or revision
-changes. The key decides: same STIG keeps it, another STIG has its own.
+changes. The key decides: same asset keeps it, another asset has its own.
 
 **Grids that take the key as a prop:** `MetricsSummaryGrid` (used 2–3 times per tab, so the tab
 names each grid), `LabelsTable` (no `collectionId`; `ManageLabels` passes it),
@@ -119,15 +119,15 @@ names each grid), `LabelsTable` (no `collectionId`; `ManageLabels` passes it),
 
 **Findings → Asset Review:** `IndividualFindingsGrid` calls `forgetGridSearch` when its shield
 link or row double-click opens the review. The key comes from
-`AssetReview/lib/assetReviewSearchKey.js` (`asset-review:<collectionId>:<benchmarkId>:checklist`),
-which `AssetReview.vue` also uses, so clearing it clears that STIG's filter for every asset. The
+`AssetReview/lib/assetReviewSearchKey.js` (`asset-review:<collectionId>:<assetId>:checklist`),
+which `AssetReview.vue` also uses, so clearing it clears that asset's filter for all its STIGs. The
 shield forgets only when RouterLink's `navigate()` cancelled the click, i.e. it navigates in this
 tab; a Ctrl-click to a new tab keeps this tab's filter.
 
 **Auto-select:** when a checklist loads (another asset, STIG or revision, or a refresh),
 `AssetChecklistGrid` keeps the selected rule only if its search and filters show it, else picks the
 first rule they show; if they hide every rule, any rule counts. So a search carried over from
-another asset can't hide the selection. Saves don't reload the checklist, so they never move it.
+the asset's other STIGs can't hide the selection. Saves don't reload the checklist, so they never move it.
 Other pages pick the first row, filtered or not; the plumbing to ask their grids was built and
 dropped (section 10, decision 8).
 
@@ -149,9 +149,11 @@ the grid before the click, so a row clicked within 250 ms could select a differe
 | Switch tab and back | As before (tabs stay mounted) |
 | Switch collection | The new collection shows its own filters, or none; the old one keeps its own |
 | Reopen a Recent view in the same session | Filters restored |
-| Open another asset or revision on a review page | Filters kept (same key) |
-| Open another STIG on a review page | That STIG's own filters, or none |
-| Open Asset Review from a Findings link | Unfiltered; that STIG's Asset Review filter is cleared |
+| Open another revision on a review page | Filters kept (same key) |
+| Collection Review: open another STIG | That STIG's own filters, or none |
+| Asset Review: open another STIG for the asset | Filters kept (same key) |
+| Asset Review: open another asset | That asset's own filters, or none |
+| Open Asset Review from a Findings link | Unfiltered; that asset's Asset Review filter is cleared |
 | Change Findings grouping | The search follows; rules on columns the new mode lacks are dropped, and the drop is saved |
 | Hide a column | A rule on it keeps applying |
 | Reload, new browser tab, shared link | No filters |
@@ -192,12 +194,12 @@ the grid before the click, so a row clicked within 250 ms could select a differe
 
 | Page | Grid | Component | Key |
 | --- | --- | --- | --- |
-| Asset Review | Checklist | `AssetChecklistGrid` | `asset-review:<id>:<benchmarkId>:checklist` |
+| Asset Review | Checklist | `AssetChecklistGrid` | `asset-review:<id>:<assetId>:checklist` |
 | Collection Review | Checklist | `CollectionChecklistGrid` | `collection-review:<id>:<benchmarkId>:checklist` |
 | Collection Review | Reviews | `RuleTable` | `collection-review:<id>:<benchmarkId>:reviews` |
 
-One filter per review page per STIG in a collection, so it follows the user across assets on that
-STIG, where rule IDs and rule text stay valid. Another STIG has its own. Nothing links to
+Collection Review keeps one filter per STIG in a collection. Asset Review keeps one per asset, so
+it follows the user across that asset's STIGs and another asset has its own. Nothing links to
 Collection Review with `?ruleId`, so only Asset Review needs the Findings-link reset.
 
 ### Not opting in
@@ -267,11 +269,11 @@ remembering grids don't leak a search into the next test.
 | 10 | Reload | No filters | Yes |
 | 11 | URL after filtering | Unchanged | Yes |
 | 12 | Management Assets, STIGs, Labels panels; Collections page | Kept after leaving and returning | Yes |
-| 13 | Asset Review: filter, open another asset on the same STIG; then another STIG | Follows; that STIG's own | Yes |
+| 13 | Asset Review: filter, open another STIG for the same asset; then another asset | Follows; that asset's own | Not yet |
 | 14 | Collection Review: filter both grids, open another STIG, come back | Clean; restored | Yes |
 | 15 | Findings shield link and row double-click to a filtered review | Opens unfiltered | Yes |
 | 16 | Then filter, leave, Back | Kept | Yes |
-| 17 | Asset Review: turn the hidden-columns switch off, leave, Back; another asset | Off; still off | Not yet |
+| 17 | Asset Review: turn the hidden-columns switch off, leave, Back; another STIG for the asset | Off; still off | Not yet |
 | 18 | Collection Review: type a term and switch STIG within 250 ms (click or URL), come back | New STIG clean; the term is dropped | Yes |
 | 18a | STIGs tab: type a term that re-filters and click a row within 250 ms | The clicked row is selected | Yes |
 | 19 | Type a term and click the Collections crumb within 250 ms, then return | Term kept | Yes |
@@ -301,8 +303,9 @@ remembering grids don't leak a search into the next test.
 
 1. **Session memory, not the URL.** Shared links to a filtered grid are not needed.
 2. **Reload** clears filters. No `sessionStorage`.
-3. **Review pages** remember one filter per STIG in a collection, which follows the user across
-   assets on that STIG. Per review (like the old client's tabs) was used from 2026-11-25; per
+3. **Review pages:** Collection Review remembers one filter per STIG in a collection. Asset Review
+   remembers one per asset, which follows the user across that asset's STIGs. Per review (like the
+   old client's tabs) was used from 2026-11-25; per
    collection was tried and dropped because rule searches emptied other STIGs (2026-11-30).
 4. **Findings links** always open Asset Review unfiltered. Chosen over clearing only when the
    filter hides the linked rule, which needed to tell a link from Back.

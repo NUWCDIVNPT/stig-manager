@@ -201,7 +201,7 @@ onBeforeRouteUpdate((to, from) => to.path === from.path || !checklistGrid.value?
             :can-accept="canAccept"
             :collection-id="collectionId"
             :asset-id="assetId"
-            :state-key="assetReviewSearchKey({ collectionId, benchmarkId })"
+            :state-key="assetReviewSearchKey({ collectionId, assetId })"
             @review-saved="mergeReview"
             @review-loaded="mergeReview"
             @refresh="onGridRefresh"

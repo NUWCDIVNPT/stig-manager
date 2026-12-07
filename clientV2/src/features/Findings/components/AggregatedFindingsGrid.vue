@@ -18,7 +18,7 @@ import { useGridSort } from '../../../shared/composables/useGridSort.js'
 import { severityMap } from '../../../shared/lib/checklistUtils.js'
 import { compactTablePt } from '../../../shared/lib/dataTablePt.js'
 import { catLabel } from '../../../shared/lib/exportCells.js'
-import { severitySortValue } from '../../../shared/lib/gridSorts.js'
+import { severitySortValue, stigsSortValue } from '../../../shared/lib/gridSorts.js'
 import { FINDINGS_AGGREGATOR_OPTIONS, FINDINGS_AGGREGATORS } from '../constants.js'
 import PoamExport from './PoamExport.vue'
 import StigSelectorPanel from './StigSelectorPanel.vue'
@@ -315,7 +315,7 @@ const flexCellPt = {
               <span class="cell-asset-count">{{ data.assetCount }}</span>
             </template>
           </Column>
-          <Column v-if="visibleColumns.has('stigs')" header="STIGs" field="stigs" :style="{ minWidth: '16rem' }" :pt="flexCellPt">
+          <Column v-if="visibleColumns.has('stigs')" header="STIGs" field="stigs" sortable :sort-field="stigsSortValue" :style="{ minWidth: '16rem' }" :pt="flexCellPt">
             <template #body="{ data }">
               <span class="cell-text cell-text--clamped" :title="(data.stigs ?? []).map(s => s.benchmarkId).join(', ')"><HighlightText :text="(data.stigs ?? []).map(s => s.benchmarkId).join(', ') || '—'" :term="highlightTerm('stigs')" /></span>
             </template>

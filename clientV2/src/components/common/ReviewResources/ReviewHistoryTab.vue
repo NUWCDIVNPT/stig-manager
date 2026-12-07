@@ -10,6 +10,7 @@ import { durationToNow, formatDateTimeString } from '../../../shared/lib.js'
 import { getEngineDisplay, getResultDisplay } from '../../../shared/lib/checklistUtils.js'
 import { gridColumnPt } from '../../../shared/lib/dataTablePt.js'
 import { capitalize } from '../../../shared/lib/exportCells.js'
+import { reviewResultSortValue, statusSortValue } from '../../../shared/lib/gridSorts.js'
 import { rowHeightPx } from '../../../shared/lib/rowHeights.js'
 import { TOOLTIPS } from '../../../shared/lib/tooltips.js'
 import EngineBadge from '../EngineBadge.vue'
@@ -218,7 +219,7 @@ const historyStats = computed(() => {
         </template>
       </Column>
 
-      <Column field="ruleId" header="Rule" :style="{ width: '13.5rem' }" :pt="columnPt.left">
+      <Column field="ruleId" header="Rule" sortable :style="{ width: '13.5rem' }" :pt="columnPt.left">
         <template #body="{ data }">
           <span
             class="cell-text--mono cell-text--ellipsis"
@@ -228,13 +229,13 @@ const historyStats = computed(() => {
         </template>
       </Column>
 
-      <Column field="result" header="Result" :style="{ width: '6rem' }" :pt="columnPt.center">
+      <Column field="result" header="Result" sortable :sort-field="reviewResultSortValue" :style="{ width: '6rem' }" :pt="columnPt.center">
         <template #body="{ data }">
           <ResultBadge v-if="getResultDisplay(data.result)" :status="getResultDisplay(data.result)" />
         </template>
       </Column>
 
-      <Column field="resultEngine" export-header="Engine" :style="{ width: '4.5rem' }" :pt="columnPt.center">
+      <Column field="resultEngine" export-header="Engine" sort-field="resultEngine.product" sortable :style="{ width: '4.5rem' }" :pt="columnPt.center">
         <template #header>
           <img
             src="../../../assets/bot2.svg"
@@ -268,7 +269,7 @@ const historyStats = computed(() => {
         </template>
       </Column>
 
-      <Column field="detail" header="Detail" :pt="columnPt.left">
+      <Column field="detail" header="Detail" sortable :pt="columnPt.left">
         <template #body="{ data }">
           <span
             v-if="data.detail"
@@ -282,7 +283,7 @@ const historyStats = computed(() => {
         </template>
       </Column>
 
-      <Column field="comment" header="Comment" :pt="columnPt.left">
+      <Column field="comment" header="Comment" sortable :pt="columnPt.left">
         <template #body="{ data }">
           <span
             v-if="data.comment"
@@ -296,7 +297,7 @@ const historyStats = computed(() => {
         </template>
       </Column>
 
-      <Column field="statusText" header="Status Text" :style="{ width: '9rem' }" :pt="columnPt.left">
+      <Column field="statusText" header="Status Text" sort-field="status.text" sortable :style="{ width: '9rem' }" :pt="columnPt.left">
         <template #body="{ data }">
           <span
             v-if="data.status?.text"
@@ -310,13 +311,13 @@ const historyStats = computed(() => {
         </template>
       </Column>
 
-      <Column field="_statusLabel" header="Status" :style="{ width: '6rem' }" :pt="columnPt.center">
+      <Column field="_statusLabel" header="Status" sortable :sort-field="statusSortValue" :style="{ width: '6rem' }" :pt="columnPt.center">
         <template #body="{ data }">
           <StatusBadge v-if="data.status?.label" :status="data.status.label" />
         </template>
       </Column>
 
-      <Column field="username" header="User" :style="{ width: '7.25rem' }" :pt="columnPt.left">
+      <Column field="username" header="User" sortable :style="{ width: '7.25rem' }" :pt="columnPt.left">
         <template #body="{ data }">
           <span
             v-if="data.username"

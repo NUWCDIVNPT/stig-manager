@@ -10,6 +10,7 @@ import { durationToNow } from '../../../shared/lib.js'
 import { getEngineDisplay, getResultDisplay } from '../../../shared/lib/checklistUtils.js'
 import { gridColumnPt } from '../../../shared/lib/dataTablePt.js'
 import { capitalize } from '../../../shared/lib/exportCells.js'
+import { assetLabelsSortValue, reviewResultSortValue } from '../../../shared/lib/gridSorts.js'
 import { formatReviewDate } from '../../../shared/lib/reviewFormUtils.js'
 import { rowHeightPx } from '../../../shared/lib/rowHeights.js'
 import { TOOLTIPS } from '../../../shared/lib/tooltips.js'
@@ -211,19 +212,19 @@ watch([() => ruleId.value, () => collectionId.value], () => {
         </template>
       </Column>
 
-      <Column field="assetLabels" header="Labels" :style="{ width: '9rem' }" :pt="columnPt.left">
+      <Column field="assetLabels" header="Labels" sortable :sort-field="assetLabelsSortValue" :style="{ width: '9rem' }" :pt="columnPt.left">
         <template #body="{ data }">
           <LabelsRow :labels="data.assetLabels" compact />
         </template>
       </Column>
 
-      <Column field="result" header="Result" :style="{ width: '6rem' }" :pt="columnPt.center">
+      <Column field="result" header="Result" sortable :sort-field="reviewResultSortValue" :style="{ width: '6rem' }" :pt="columnPt.center">
         <template #body="{ data }">
           <ResultBadge v-if="getResultDisplay(data.result)" :status="getResultDisplay(data.result)" />
         </template>
       </Column>
 
-      <Column field="resultEngine" export-header="Engine" :style="{ width: '4.5rem' }" :pt="columnPt.center">
+      <Column field="resultEngine" export-header="Engine" sort-field="resultEngine.product" sortable :style="{ width: '4.5rem' }" :pt="columnPt.center">
         <template #header>
           <img
             src="../../../assets/bot2.svg"
@@ -257,7 +258,7 @@ watch([() => ruleId.value, () => collectionId.value], () => {
         </template>
       </Column>
 
-      <Column field="detail" header="Detail" :pt="columnPt.left">
+      <Column field="detail" header="Detail" sortable :pt="columnPt.left">
         <template #body="{ data }">
           <span
             v-if="data.detail"
@@ -271,7 +272,7 @@ watch([() => ruleId.value, () => collectionId.value], () => {
         </template>
       </Column>
 
-      <Column field="comment" header="Comment" :pt="columnPt.left">
+      <Column field="comment" header="Comment" sortable :pt="columnPt.left">
         <template #body="{ data }">
           <span
             v-if="data.comment"
@@ -295,7 +296,7 @@ watch([() => ruleId.value, () => collectionId.value], () => {
         </template>
       </Column>
 
-      <Column field="username" header="User" :style="{ width: '7.25rem' }" :pt="columnPt.left">
+      <Column field="username" header="User" sortable :style="{ width: '7.25rem' }" :pt="columnPt.left">
         <template #body="{ data }">
           <span
             v-if="data.username"

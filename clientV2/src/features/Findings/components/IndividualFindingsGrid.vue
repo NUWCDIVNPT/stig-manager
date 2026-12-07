@@ -29,6 +29,7 @@ import { durationToNow } from '../../../shared/lib.js'
 import { getEngineDisplay } from '../../../shared/lib/checklistUtils.js'
 import { compactTablePt } from '../../../shared/lib/dataTablePt.js'
 import { capitalize, statusText } from '../../../shared/lib/exportCells.js'
+import { statusSortValue, stigsSortValue } from '../../../shared/lib/gridSorts.js'
 import { formatReviewDate } from '../../../shared/lib/reviewFormUtils.js'
 import { rowHeightPx } from '../../../shared/lib/rowHeights.js'
 import { assetReviewSearchKey } from '../../AssetReview/lib/assetReviewSearchKey.js'
@@ -115,7 +116,8 @@ const { term: searchTerm, hiddenSearch, filters: gridFilters, filteredRows, isFi
   { field: 'status', header: 'Status', filterValues: r => statusText(r.status), optionComponent: REVIEW_FILTER_OPTIONS.status },
   { field: 'username', header: 'Reviewer', filterValues: r => r.username },
 ], { visibleFields, stateKey })
-const { sortField, sortOrder } = useGridSort(stateKey)
+// Sorted by asset until the user sorts, as in the legacy client
+const { sortField, sortOrder } = useGridSort(stateKey, { field: 'assetName' })
 
 // itemSize must cover the tallest cell: a <tr>'s height is a minimum, so an
 // over-tall cell grows the row past itemSize and drifts the virtual scroller's
@@ -291,22 +293,22 @@ const centerBorderPt = { ...borderPt, columnHeaderContent: { style: 'justify-con
               <span class="dim-value" :title="data._tsFormatted">{{ data._durationLabel }}</span>
             </template>
           </Column>
-          <Column v-if="visibleFields.has('stigs')" header="STIGs" field="stigs" :style="{ width: '14rem', minWidth: '11rem' }" :pt="borderPt">
+          <Column v-if="visibleFields.has('stigs')" header="STIGs" field="stigs" sortable :sort-field="stigsSortValue" :style="{ width: '14rem', minWidth: '11rem' }" :pt="borderPt">
             <template #body="{ data }">
               <span class="cell-text cell-text--clamped" :title="(data.stigs ?? []).map(s => s.benchmarkId).join(', ')"><HighlightText :text="(data.stigs ?? []).map(s => s.benchmarkId).join(', ') || '—'" :term="highlightTerm('stigs')" /></span>
             </template>
           </Column>
-          <Column v-if="visibleFields.has('detail')" field="detail" header="Detail" :style="{ minWidth: '12rem' }" :pt="borderPt">
+          <Column v-if="visibleFields.has('detail')" field="detail" header="Detail" sortable :style="{ minWidth: '12rem' }" :pt="borderPt">
             <template #body="{ data }">
               <ReviewTextCell :text="data.detail" :term="highlightTerm('detail')" placeholder="—" />
             </template>
           </Column>
-          <Column v-if="visibleFields.has('comment')" field="comment" header="Comment" :style="{ minWidth: '12rem' }" :pt="borderPt">
+          <Column v-if="visibleFields.has('comment')" field="comment" header="Comment" sortable :style="{ minWidth: '12rem' }" :pt="borderPt">
             <template #body="{ data }">
               <ReviewTextCell :text="data.comment" :term="highlightTerm('comment')" placeholder="—" />
             </template>
           </Column>
-          <Column v-if="visibleFields.has('resultEngine')" field="resultEngine" export-header="Engine" :pt="centerBorderPt" :style="{ width: '2.8rem', minWidth: '2.8rem', textAlign: 'center' }">
+          <Column v-if="visibleFields.has('resultEngine')" field="resultEngine" export-header="Engine" sort-field="resultEngine.product" sortable :pt="centerBorderPt" :style="{ width: '2.8rem', minWidth: '2.8rem', textAlign: 'center' }">
             <template #header>
               <img :src="bot2" alt="" class="engine-header-icon" title="Result engine">
             </template>
@@ -314,7 +316,7 @@ const centerBorderPt = { ...borderPt, columnHeaderContent: { style: 'justify-con
               <EngineIconCell :display="data._engineDisplay" />
             </template>
           </Column>
-          <Column v-if="visibleFields.has('status')" header="Status" field="status" :style="{ width: '5.5rem', minWidth: '5.5rem', textAlign: 'center' }" :pt="centerBorderPt">
+          <Column v-if="visibleFields.has('status')" header="Status" field="status" sortable :sort-field="statusSortValue" :style="{ width: '5.5rem', minWidth: '5.5rem', textAlign: 'center' }" :pt="centerBorderPt">
             <template #body="{ data }">
               <StatusBadge :status="data._statusLabel" />
             </template>
