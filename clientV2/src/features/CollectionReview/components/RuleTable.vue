@@ -61,7 +61,7 @@ const props = defineProps({
     type: Boolean,
     default: false,
   },
-  // Remembers the search and Filter rules for the session under this key (useGridSearch stateKey)
+  // Remembers the search, Filter rules and sort for the session under this key (useGridSearch stateKey)
   stateKey: {
     type: String,
     default: null,
@@ -123,6 +123,7 @@ const { term: searchFilter, hiddenSearch, filters: gridFilters, filteredRows, is
     />
     <RuleTableGrid
       ref="ruleTableGrid"
+      :state-key="stateKey"
       :grid-data="gridData"
       :is-loading="isLoading"
       :load-failed="loadFailed"

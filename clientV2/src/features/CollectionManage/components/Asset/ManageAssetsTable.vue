@@ -20,6 +20,7 @@ import { useColumnVisibility } from '../../../../shared/composables/useColumnVis
 import { useCurrentUser } from '../../../../shared/composables/useCurrentUser.js'
 import { useGlobalError } from '../../../../shared/composables/useGlobalError.js'
 import { useGridSearch } from '../../../../shared/composables/useGridSearch.js'
+import { useGridSort } from '../../../../shared/composables/useGridSort.js'
 import { rowHeightPx } from '../../../../shared/lib/rowHeights.js'
 import { deleteAssets } from '../../api/assetManageApi.js'
 import { useAssetTable } from '../../composables/useAssetTable.js'
@@ -83,6 +84,8 @@ const selectedAssets = ref([])
 
 const visibleMetricColumns = computed(() => metricColumns.filter(c => visibleFields.value.has(c.field)))
 
+// Search, Filter rules and sort are remembered for the session under this key
+const stateKey = () => `collection-manage:${props.collectionId}:assets`
 const {
   term: searchTerm,
   hiddenSearch,
@@ -96,7 +99,8 @@ const {
   { field: 'assetName', header: 'Asset' },
   { field: 'labels', header: 'Labels', filterValues: r => r.labels, multiple: true },
   { field: 'benchmarkIds', header: 'STIG', filterValues: r => r.benchmarkIds, multiple: true, quickSearch: false, shownWith: 'stigCnt' },
-], { visibleFields, selection: selectedAssets, dataKey: 'assetId', stateKey: () => `collection-manage:${props.collectionId}:assets` })
+], { visibleFields, selection: selectedAssets, dataKey: 'assetId', stateKey })
+const { sortField, sortOrder } = useGridSort(stateKey)
 
 function clearSelection() {
   selectedAssets.value = []
@@ -176,6 +180,8 @@ async function onDeleteConfirmed() {
       <DataTable
         ref="dataTableRef"
         v-model:selection="selectedAssets"
+        v-model:sort-field="sortField"
+        v-model:sort-order="sortOrder"
         :value="filteredRows"
         data-key="assetId"
         scrollable

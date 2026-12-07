@@ -192,22 +192,26 @@ offerTourWhen('collectionReview', () => Boolean(gridData.value?.length))
 // Which page and rule the panel was last loaded for
 let ruleLoadedFor = null
 
-// makes sure selectged is always valid or we pick first item
+// Keep the selected rule while the grid's search and filters show it (any rule, if they hide all),
+// else select the top row as sorted
+const checklistGrid = ref(null)
 watch(gridData, (data) => {
   if (!data?.length) {
     selectedRuleId.value = null
     return
   }
-  const stillValid = selectedRuleId.value && data.some(r => r.ruleId === selectedRuleId.value)
+  const shown = checklistGrid.value?.shownRows() ?? []
+  const candidates = shown.length ? shown : data
+  const stillValid = selectedRuleId.value && candidates.some(r => r.ruleId === selectedRuleId.value)
   if (!stillValid) {
-    selectedRuleId.value = data[0].ruleId
+    selectedRuleId.value = candidates[0].ruleId
   }
   else if (ruleLoadedFor !== `${stigKey.value}|${selectedRuleId.value}`) {
     // The rule didn't "change" (restored from the URL, or the same ruleId on another collection/STIG/revision),
     // so the watcher below won't load it for this page
     loadSelectedRule(selectedRuleId.value)
   }
-})
+}, { flush: 'post' }) // after the grid renders the new rows, so its sorted order is current
 
 function loadSelectedRule(ruleId) {
   ruleLoadedFor = `${stigKey.value}|${ruleId}`
@@ -404,6 +408,7 @@ async function onBatchEditConfirm(payload) {
           >
             <SplitterPanel :size="50" :min-size="20">
               <CollectionChecklistGrid
+                ref="checklistGrid"
                 data-tour="collection-review-checklist"
                 :grid-data="gridData ?? []"
                 :is-loading="isChecklistLoading"
