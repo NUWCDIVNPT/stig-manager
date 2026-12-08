@@ -715,6 +715,144 @@ describe(`GET - Asset`, function () {
           expect(res.status).to.eql(403)
         })
       })
+      describe(`getChecklistByAsset - /assets/{assetId}/checklists?format=json`, function () {
+
+        // The multi-STIG rows must equal the single-STIG rows at each STIG's Collection default revision
+        async function getSingleStigRows(assetId, benchmarkId, revisionStr) {
+          const res = await utils.executeRequest(`${config.baseUrl}/assets/${assetId}/checklists/${benchmarkId}/${revisionStr}?format=json`, 'GET', iteration.token)
+          expect(res.status).to.eql(200)
+          return res.body
+        }
+
+        it(`Return rows for every mapped STIG at the Collection default revision`, async function () {
+          const res = await utils.executeRequest(`${config.baseUrl}/assets/${reference.testAsset.assetId}/checklists?format=json`, 'GET', iteration.token)
+          if (!distinct.hasAccessToTestAsset) {
+            expect(res.status).to.eql(403)
+            return
+          }
+          expect(res.status).to.eql(200)
+          expect(res.body).to.be.an('array').of.length(distinct.testAssetStats.ruleCount)
+
+          const benchmarkIds = [...new Set(res.body.map(r => r.benchmarkId))]
+          expect(benchmarkIds).to.eql([...distinct.testAssetStigs].sort())
+
+          const assetRes = await utils.executeRequest(`${config.baseUrl}/assets/${reference.testAsset.assetId}?projection=stigs`, 'GET', iteration.token)
+          for (const stig of assetRes.body.stigs) {
+            const multiRows = res.body.filter(r => r.benchmarkId === stig.benchmarkId)
+            for (const row of multiRows) {
+              expect(row.revisionStr).to.eql(stig.revisionStr)
+              expect(row.access).to.eql('rw')
+              expect(row.assetId).to.eql(reference.testAsset.assetId)
+            }
+            const singleRows = await getSingleStigRows(reference.testAsset.assetId, stig.benchmarkId, stig.revisionStr)
+            const stripped = multiRows.map(({benchmarkId, revisionStr, access, ...rest}) => rest)
+            expect(stripped).to.eql(singleRows)
+          }
+        })
+
+        it(`Return rows for only the requested STIG with detail, comment and rule projections`, async function () {
+          const res = await utils.executeRequest(`${config.baseUrl}/assets/${reference.testAsset.assetId}/checklists?format=json&benchmarkId=${reference.benchmark}&projection=detail&projection=comment&projection=rule`, 'GET', iteration.token)
+          if (!distinct.hasAccessToTestAsset) {
+            expect(res.status).to.eql(403)
+            return
+          }
+          expect(res.status).to.eql(200)
+          expect(res.body.every(r => r.benchmarkId === reference.benchmark)).to.eql(true)
+
+          const testRow = res.body.find(r => r.ruleId === reference.testCollection.ruleId)
+          expect(testRow).to.exist
+          expect(testRow.result).to.eql('pass')
+          expect(testRow.status).to.eql('submitted')
+          expect(testRow.detail).to.eql('test\nvisible to lvl1')
+          expect(testRow.comment).to.eql('idk')
+          expect(testRow.rule.ruleId).to.eql(reference.testCollection.ruleId)
+          expect(testRow.rule.stigs).to.eql([{benchmarkId: reference.benchmark, revisionStr: testRow.revisionStr}])
+
+          const unreviewed = res.body.filter(r => r.result === null)
+          expect(unreviewed.length).to.be.greaterThan(0)
+          expect(unreviewed.every(r => r.status === null && r.detail === null)).to.eql(true)
+        })
+
+        it(`Return the pinned Collection default revision, not the latest revision`, async function () {
+          if (!distinct.canModifyCollection) return
+          const pinUrl = `${config.baseUrl}/collections/${reference.testCollection.collectionId}/stigs/${reference.benchmark}`
+          const pinRevision = reference.testCollection.pinRevision
+          const original = await utils.executeRequest(pinUrl, 'GET', iteration.token)
+          expect(original.status).to.eql(200)
+          const revisionsRes = await utils.executeRequest(`${config.baseUrl}/stigs/${reference.benchmark}/revisions`, 'GET', iteration.token)
+          const uploadRevision = !revisionsRes.body.some(r => r.revisionStr === pinRevision)
+          try {
+            if (uploadRevision) await utils.uploadTestStig('U_VPN_SRG_V1R0_Manual-xccdf.xml')
+            const pin = await utils.executeRequest(pinUrl, 'POST', iteration.token, {defaultRevisionStr: pinRevision})
+            expect(pin.status).to.eql(200)
+
+            const res = await utils.executeRequest(`${config.baseUrl}/assets/${reference.testAsset.assetId}/checklists?format=json&benchmarkId=${reference.benchmark}`, 'GET', iteration.token)
+            expect(res.status).to.eql(200)
+            expect(res.body.length).to.eql(pin.body.ruleCount)
+            expect(res.body.every(r => r.revisionStr === pinRevision)).to.eql(true)
+          }
+          finally {
+            await utils.executeRequest(pinUrl, 'POST', iteration.token, {defaultRevisionStr: original.body.revisionPinned ? original.body.revisionStr : 'latest'})
+            if (uploadRevision) await utils.deleteStigByRevision(reference.benchmark, pinRevision)
+          }
+        })
+
+        it(`Return per-STIG access for the lvl1 read-only Asset`, async function () {
+          const res = await utils.executeRequest(`${config.baseUrl}/assets/${reference.testCollection.lvl1ReadOnlyAssetId}/checklists?format=json`, 'GET', iteration.token)
+          if (!distinct.hasAccessToTestAsset) {
+            expect(res.status).to.eql(403)
+            return
+          }
+          expect(res.status).to.eql(200)
+          expect(res.body.length).to.be.greaterThan(0)
+          const expectedAccess = iteration.name === 'lvl1' ? 'r' : 'rw'
+          expect(res.body.every(r => r.access === expectedAccess)).to.eql(true)
+        })
+
+        it(`Return 400 when a requested STIG is not mapped or not granted`, async function () {
+          const res = await utils.executeRequest(`${config.baseUrl}/assets/${reference.testAsset.assetId}/checklists?format=json&benchmarkId=Windows_10_STIG_TEST`, 'GET', iteration.token)
+          if (!distinct.hasAccessToTestAsset) {
+            expect(res.status).to.eql(403)
+            return
+          }
+          if (distinct.testAssetStigs.includes('Windows_10_STIG_TEST')) {
+            expect(res.status).to.eql(200)
+            expect(res.body.every(r => r.benchmarkId === 'Windows_10_STIG_TEST')).to.eql(true)
+          }
+          else {
+            expect(res.status).to.eql(400)
+          }
+        })
+
+        it(`Return an empty array for an Asset with no STIGs, 400 if a STIG is requested`, async function () {
+          const res = await utils.executeRequest(`${config.baseUrl}/assets`, 'POST', iteration.token, {
+            name: `assetNoChecklistsJson` + utils.getUUIDSubString(),
+            collectionId: reference.testCollection.collectionId,
+            description: `test`,
+            ip: `1.1.1.1`,
+            noncomputing: true,
+            labelNames: [],
+            metadata: {},
+            stigs: []
+          })
+          if (!distinct.canModifyCollection) {
+            expect(res.status).to.eql(403)
+            return
+          }
+          expect(res.status).to.eql(201)
+          try {
+            const res2 = await utils.executeRequest(`${config.baseUrl}/assets/${res.body.assetId}/checklists?format=json`, 'GET', iteration.token)
+            expect(res2.status).to.eql(200)
+            expect(res2.body).to.eql([])
+
+            const res3 = await utils.executeRequest(`${config.baseUrl}/assets/${res.body.assetId}/checklists?format=json&benchmarkId=${reference.benchmark}`, 'GET', iteration.token)
+            expect(res3.status).to.eql(400)
+          }
+          finally {
+            await utils.deleteAsset(res.body.assetId)
+          }
+        })
+      })
       describe(`getChecklistByAssetStig - /assets/{assetId}/checklists/{benchmarkId}/{revisionStr}`, function () {
 
         it(`Return the Checklist for the supplied Asset and benchmarkId and revisionStr`, async function () {

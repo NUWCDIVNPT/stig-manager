@@ -274,13 +274,20 @@ module.exports.getChecklistByAsset = async function (req, res, next) {
 
     const assetResponse = await AssetService.getAsset({assetId, projections: ['stigs'], grant} )
     const availableBenchmarkIds = assetResponse.stigs.map( r => r.benchmarkId )
-    if (availableBenchmarkIds.length === 0) {
-      res.status(204).end()
-      return
-    }
     const requestedBenchmarkIds = req.query.benchmarkId ?? availableBenchmarkIds
     if (!requestedBenchmarkIds.every( requestedBenchmarkId => availableBenchmarkIds.includes(requestedBenchmarkId))) {
       throw new SmError.ClientError('Asset is not mapped to all requested benchmarkIds')
+    }
+    if (availableBenchmarkIds.length === 0) {
+      if (format === 'json') res.json([])
+      else res.status(204).end()
+      return
+    }
+
+    if (format === 'json') {
+      const rows = await AssetService.queryChecklistByAsset({assetId, benchmarkIds: requestedBenchmarkIds, grant}, req.query.projection)
+      res.json(rows)
+      return
     }
 
     const stigs = requestedBenchmarkIds.map( benchmarkId => ({benchmarkId, revisionStr: 'latest'}) )
