@@ -749,16 +749,13 @@ async function postArchiveByCollection ({format = 'ckl-mono', req, res, parsedRe
   const dateString = escape.filenameComponentFromDate(started)
   
   // Query for highest classification marking of STIG revisions
-  let classificationPrefix = config.settings.setClassification === 'NONE' ? 'U' : config.settings.setClassification
-  if (classificationPrefix === 'U' || classificationPrefix === 'CUI') {
-    const uniqueRevisions = Array.from(parsedRequest.assetStigArguments.reduce((map, arg) => {
-      arg.stigs.forEach(stig => map.set(`${stig.benchmarkId}:${stig.revisionStr}`, stig))
-      return map
-    }, new Map()).values())
-    const highestMarking = await STIGService.getHighestMarkingByRevisions(uniqueRevisions)
-    classificationPrefix = highestMarking === 'CUI' || highestMarking === 'FOUO' ? 'CUI' : 'U'
-  } 
- 
+  const uniqueRevisions = Array.from(parsedRequest.assetStigArguments.reduce((map, arg) => {
+    arg.stigs.forEach(stig => map.set(`${stig.benchmarkId}:${stig.revisionStr}`, stig))
+    return map
+  }, new Map()).values())
+  const highestMarking = await STIGService.getHighestMarkingByRevisions(uniqueRevisions)
+  const classificationPrefix = AssetService.checklistMarking([highestMarking])
+
   const attachmentName = escape.escapeFilename(`${classificationPrefix}_${parsedRequest.collection.name}-${format.startsWith('ckl-') ? 
     'CKL' : format.startsWith('cklb-') ? 'CKLB' : 'XCCDF'}_${dateString}.zip`)
   res.attachment(attachmentName)

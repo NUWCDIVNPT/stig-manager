@@ -5,6 +5,13 @@ const config = require('../utils/config')
 
 let _this = this
 
+// Checklist export marking: NONE counts as U, a CUI/FOUO STIG raises U to CUI, and it is never lowered
+exports.checklistMarking = function (stigMarkings) {
+  const classification = config.settings.setClassification === 'NONE' ? 'U' : config.settings.setClassification
+  if (classification !== 'U') return classification
+  return stigMarkings.some(marking => marking === 'CUI' || marking === 'FOUO') ? 'CUI' : 'U'
+}
+
 /**
 Generalized queries for asset(s).
 **/
@@ -574,12 +581,7 @@ exports.cklFromAssetStigs = async function cklFromAssetStigs (assetId, stigs) {
       }
       xmlJs.CHECKLIST.STIGS.iSTIG.push(iStigJs)
     }
-    // calculate the marking for this checklist
-    let marking = config.settings.setClassification === 'NONE' ? 'U' : config.settings.setClassification
-    if (marking === 'U' || marking === 'CUI') {
-      const sortedMarkings = markings.toSorted((a, b) => a.localeCompare(b)) // because CUI, FOUO, U sort alphabetically
-      marking = sortedMarkings[0] || 'U'
-    }
+    const marking = exports.checklistMarking(markings)
     return ({assetName: resultGetAsset[0].name, xmlJs, revisionStrResolved, marking})
   }
   finally {
@@ -816,13 +818,7 @@ exports.cklbFromAssetStigs = async function cklbFromAssetStigs (assetId, stigs) 
       cklb.stigs.push(stigObj)
     }
 
-    // calculate the marking for this checklist
-    let marking = config.settings.setClassification === 'NONE' ? 'U' : config.settings.setClassification
-    if (marking === 'U' || marking === 'CUI') {
-      const sortedMarkings = markings.toSorted((a, b) => a.localeCompare(b)) // because CUI, FOUO, U sort alphabetically
-      marking = sortedMarkings[0] || 'U'
-    }
-
+    const marking = exports.checklistMarking(markings)
     return ({assetName: resultGetAsset[0].name, cklb, revisionStrResolved, marking})
   }
   finally {
@@ -1041,10 +1037,7 @@ exports.xccdfFromAssetStig = async function (assetId, benchmarkId, revisionStr =
       }
     })
   }
-  let marking = config.settings.setClassification === 'NONE' ? 'U' : config.settings.setClassification
-  if (marking === 'U' || marking === 'CUI') {
-    marking = revision.marking || 'U' // if marking is not set, use U
-  }
+  const marking = exports.checklistMarking([revision.marking])
   return ({assetName: resultGetAsset[0].name, xmlJs, revisionStrResolved: revision.revisionStr, marking})
 }
 
