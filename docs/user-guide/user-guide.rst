@@ -1341,6 +1341,9 @@ The uploaded CSV must follow this format:
    * - Metadata
      - The metadata to be assigned to the Asset
      - (Optional) JSON-encoded object for key-value metadata. Only one layer deep is supported. The keys and the values must be strings. The keys must be unique within the object.
+   * - Marking
+     - The classification marking STIG Manager writes on exported CSV files
+     - (Optional) Ignored on import. May be in any column position.
 
 
 Click Import Assets CSV to create Assets from a CSV file. 
@@ -1365,7 +1368,7 @@ Begin by selecting a CSV that contains Asset data. Once uploaded, the importer p
 Export Assets CSV File
 ~~~~~~~~~~~~~~~~~~~~~~~~
 
-To Export Assets as CSV, select one or more Assets (no Assets selected will imply all Assets), and click the "Export Assets CSV" button. The CSV export will contain the Asset Name, Description, IP, FQDN, MAC, Non-Computing, STIGs, Labels, and Metadata.
+To Export Assets as CSV, select one or more Assets (no Assets selected will imply all Assets), and click the "Export Assets CSV" button. The CSV export will contain the Asset Name, Description, IP, FQDN, MAC, Non-Computing, STIGs, Labels, and Metadata. It also begins with a Marking column that holds the deployment's classification marking, such as "(U)". The exported file can be imported again with Import Assets CSV, which ignores the Marking column.
 
 .. thumbnail:: /assets/images/new/collection-manage-results-export-assets-csv.png
       :width: 50% 
