@@ -773,7 +773,7 @@ describe(`GET - Asset`, function () {
           expect(unreviewed.every(r => r.status === null && r.detail === null)).to.eql(true)
         })
 
-        it(`Return the pinned Collection default revision, not the latest revision`, async function () {
+        it(`Return the pinned Collection default revision, not the latest revision, for json, cklb and ckl`, async function () {
           if (!distinct.canModifyCollection) return
           const pinUrl = `${config.baseUrl}/collections/${reference.testCollection.collectionId}/stigs/${reference.benchmark}`
           const pinRevision = reference.testCollection.pinRevision
@@ -790,6 +790,17 @@ describe(`GET - Asset`, function () {
             expect(res.status).to.eql(200)
             expect(res.body.length).to.eql(pin.body.ruleCount)
             expect(res.body.every(r => r.revisionStr === pinRevision)).to.eql(true)
+
+            const pinReleaseInfo = new RegExp(`^Release: ${pinRevision.split('R')[1]} `)
+            const cklb = await utils.executeRequest(`${config.baseUrl}/assets/${reference.testAsset.assetId}/checklists?format=cklb&benchmarkId=${reference.benchmark}`, 'GET', iteration.token)
+            expect(cklb.status).to.eql(200)
+            expect(cklb.body.stigs[0].release_info).to.match(pinReleaseInfo)
+
+            const ckl = await fetch(`${config.baseUrl}/assets/${reference.testAsset.assetId}/checklists?format=ckl&benchmarkId=${reference.benchmark}`, {headers: {Authorization: `Bearer ${iteration.token}`}})
+            expect(ckl.status).to.eql(200)
+            const cklData = new XMLParser().parse(await ckl.text())
+            const releaseInfo = cklData.CHECKLIST.STIGS.iSTIG.STIG_INFO.SI_DATA.find(d => d.SID_NAME === 'releaseinfo')
+            expect(releaseInfo.SID_DATA).to.match(pinReleaseInfo)
           }
           finally {
             await utils.executeRequest(pinUrl, 'POST', iteration.token, {defaultRevisionStr: original.body.revisionPinned ? original.body.revisionStr : 'latest'})

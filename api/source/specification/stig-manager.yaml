@@ -239,7 +239,9 @@ paths:
         - Asset
       summary: Return a multi-STIG CKL(B) file, or JSON checklist rows, for an Asset and its mapped STIGs
       description: |
-        The `json` format returns one row per Rule in the Collection's default revision of each requested STIG, including Rules without a Review. Each row carries its `benchmarkId`, `revisionStr` and the requester's `access` to that Asset/STIG.
+        All formats use the Collection's default revision of each requested STIG.
+
+        The `json` format returns one row per Rule, including Rules without a Review. Each row carries its `benchmarkId`, `revisionStr` and the requester's `access` to that Asset/STIG.
       operationId: getChecklistByAsset
       responses:
         '200':

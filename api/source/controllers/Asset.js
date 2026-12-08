@@ -290,7 +290,8 @@ module.exports.getChecklistByAsset = async function (req, res, next) {
       return
     }
 
-    const stigs = requestedBenchmarkIds.map( benchmarkId => ({benchmarkId, revisionStr: 'latest'}) )
+    const defaultRevisions = new Map(assetResponse.stigs.map( r => [r.benchmarkId, r.revisionStr] ))
+    const stigs = requestedBenchmarkIds.map( benchmarkId => ({benchmarkId, revisionStr: defaultRevisions.get(benchmarkId)}) )
 
     const response = await AssetService.getChecklistByAsset(assetId, stigs, format)
 
