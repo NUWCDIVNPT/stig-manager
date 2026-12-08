@@ -5,10 +5,10 @@ const config = require('../utils/config')
 
 let _this = this
 
-// Checklist export marking: NONE counts as U, a CUI/FOUO STIG raises U to CUI, and it is never lowered
+// Checklist export marking (#1718): NONE counts as U; a U or CUI server gives CUI if a CUI/FOUO STIG is included, else U
 exports.checklistMarking = function (stigMarkings) {
   const classification = config.settings.setClassification === 'NONE' ? 'U' : config.settings.setClassification
-  if (classification !== 'U') return classification
+  if (classification !== 'U' && classification !== 'CUI') return classification
   return stigMarkings.some(marking => marking === 'CUI' || marking === 'FOUO') ? 'CUI' : 'U'
 }
 

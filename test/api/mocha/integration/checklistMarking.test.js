@@ -8,10 +8,10 @@ const collectionId = reference.testCollection.collectionId
 const benchmarkId = reference.benchmark // VPN_SRG_TEST
 const revisionStr = reference.revisionStr // V1R1, re-imported below with a marking prefix
 
-// Intended rule: NONE counts as U; U is raised to CUI by a CUI or FOUO STIG; nothing is ever lowered
+// Intended rule (#1718): NONE counts as U; a U or CUI server gives CUI if a CUI or FOUO STIG is included, else U
 function expectedMarking (classification, stigMarking) {
   const base = classification === 'NONE' ? 'U' : classification
-  if (base !== 'U') return base
+  if (base !== 'U' && base !== 'CUI') return base
   return stigMarking === 'CUI' || stigMarking === 'FOUO' ? 'CUI' : 'U'
 }
 
