@@ -5,6 +5,20 @@ const Security = require('../utils/roles')
 const SmError = require('../utils/error')
 const {stringify: csvStringify} = require('csv-stringify/sync')
 
+// A CUI/FOUO revision in scope raises NONE or U to CUI, as the checklist exports do
+function csvMarking (rows) {
+  const classification = config.settings.setClassification
+  const raise = (classification === 'NONE' || classification === 'U') && rows.some(row => row.cuiRevision)
+  return `(${raise ? 'CUI' : classification})`
+}
+
+// Leading Marking column on every row, matching the client CSV exports
+function sendCsv (res, rows) {
+  const marking = csvMarking(rows)
+  res.type('text/csv')
+  res.send(csvStringify(rows.map(({cuiRevision, ...row}) => ({Marking: marking, ...row})), {header: true}))
+}
+
 async function getCollectionMetrics (req, res, next, {style, aggregation, firstRowOnly = false}) {
   try {
     const { collectionId, grant } = await Collection.getCollectionInfoAndCheckPermission(req, Security.ROLES.Restricted)
@@ -25,8 +39,7 @@ async function getCollectionMetrics (req, res, next, {style, aggregation, firstR
       returnType 
     })
     if (returnType === 'csv') {
-      res.type('text/csv')
-      res.send(csvStringify(rows, {header: true}))
+      sendCsv(res, rows)
     }
     else {
       res.json(firstRowOnly ? rows[0] : rows)
@@ -53,8 +66,7 @@ async function getMetaMetrics (req, res, next, {style, aggregation, firstRowOnly
       returnType 
     })
     if (returnType === 'csv') {
-      res.type('text/csv')
-      res.send(csvStringify(rows, {header: true}))
+      sendCsv(res, rows)
     }
     else {
       res.json(firstRowOnly ? rows[0] : rows)
