@@ -7,9 +7,10 @@ const {stringify: csvStringify} = require('csv-stringify/sync')
 
 // A CUI/FOUO revision in scope raises NONE or U to CUI, as the checklist exports do
 function csvMarking (rows) {
-  const classification = config.settings.setClassification
+  const classification = config.settings.setClassification // STIGMAN_CLASSIFICATION
+  // only NONE or U can be raised, and only if some row was built from a CUI/FOUO revision
   const raise = (classification === 'NONE' || classification === 'U') && rows.some(row => row.cuiRevision)
-  return `(${raise ? 'CUI' : classification})`
+  return `(${raise ? 'CUI' : classification})` // e.g. (CUI), (U), (S)
 }
 
 // Leading Marking column on every row, matching the client CSV exports
