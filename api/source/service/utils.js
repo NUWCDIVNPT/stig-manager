@@ -553,6 +553,23 @@ module.exports.updateStatsByAsset = async function (connection, assetId) {
   }
 }
 
+/**
+ * Updates the stats of the given stig_asset_map records, a fixed number at a time.
+ *
+ * This keeps the list of saIds in each update short. When the list is long relative
+ * to the table, the optimizer scans stig_asset_map instead of finding the records
+ * by primary key, and the update then locks every record it scans.
+ * @param {PoolConnection} connection - The transaction connection.
+ * @param {Array<string|number>} saIds
+ */
+module.exports.updateStatsBySaIds = async function (connection, saIds) {
+  if (!connection) { throw new Error ('Connection required')}
+  const chunkSize = 1000
+  for (let i = 0; i < saIds.length; i += chunkSize) {
+    await _this.updateStatsAssetStig(connection, {saIds: saIds.slice(i, i + chunkSize)})
+  }
+}
+
 module.exports.uuidToSqlString  = function (uuid) {
   return {
     toSqlString: function () {
@@ -809,44 +826,6 @@ exports.createAssetValidation = async function({ assets, collectionId}) {
   const [results] = await _this.pool.query(validationQuery, [assetJson, collectionId, collectionId])
 
   return results  
-}
-
-/**
- * Deletes collection_rev_map records (revision pins) for benchmarkIds that are
- * no longer assigned to an enabled Asset in their Collection.
- *
- * Callers pass the Collection(s), and the benchmarkId when only one is affected,
- * whose STIG assignments they removed. The statement takes shared locks on the
- * stig_asset_map and asset records it reads, so an unscoped call locks those
- * tables for the whole instance. Scoped, it reads them only for the pins that
- * exist in the given Collection(s).
- * @param {PoolConnection} [connection] - The transaction connection.
- * @param {Object} [scope]
- * @param {string|number} [scope.collectionId]
- * @param {Array<string|number>} [scope.collectionIds]
- * @param {string} [scope.benchmarkId]
- */
-module.exports.pruneCollectionRevMap = async function (connection, {collectionId, collectionIds, benchmarkId} = {}) {
-  const predicates = [`not exists (
-    select 1
-    from stig_asset_map sa
-      inner join enabled_asset a on sa.assetId = a.assetId
-    where a.collectionId = crm.collectionId and sa.benchmarkId = crm.benchmarkId)`]
-  const binds = []
-  if (collectionId) {
-    predicates.push('crm.collectionId = ?')
-    binds.push(collectionId)
-  }
-  if (collectionIds?.length) {
-    predicates.push('crm.collectionId IN ?')
-    binds.push([collectionIds])
-  }
-  if (benchmarkId) {
-    predicates.push('crm.benchmarkId = ?')
-    binds.push(benchmarkId)
-  }
-  const sql = `delete crm from collection_rev_map crm where ${predicates.join(' and ')}`
-  await (connection ?? _this.pool).query(sql, binds)
 }
 
 /**

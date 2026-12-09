@@ -1723,6 +1723,33 @@ exports.writeStigPropsByCollectionStig = async function ({collectionId, benchmar
   
     async function transaction () {
       await connection.query('START TRANSACTION')
+      // Locks are taken in the order used by the other writers of these tables:
+      // stig_asset_map, then collection_rev_map, then default_rev.
+      if (assetIds) {
+        // The benchmarkId's assignments in the Collection are read without locks, then
+        // deleted and inserted by their unique key (benchmarkId, assetId). A delete
+        // that joins asset to find them can range over the benchmarkId's assignments
+        // in every Collection, or over every assignment in this Collection, and
+        // holds gap locks that block assignments from being created.
+        const [assignments] = await connection.query(`
+          SELECT sa.assetId
+          FROM stig_asset_map sa
+            inner join enabled_asset a on sa.assetId = a.assetId
+          WHERE a.collectionId = ? and sa.benchmarkId = ?`, [collectionId, benchmarkId])
+        const assignedAssetIds = new Set(assignments.map(row => String(row.assetId)))
+        const requestedAssetIds = new Set(assetIds.map(String))
+        for (const assetId of assignedAssetIds) {
+          if (!requestedAssetIds.has(assetId)) {
+            await connection.query(`DELETE FROM stig_asset_map WHERE benchmarkId = ? and assetId = ?`, [benchmarkId, assetId])
+          }
+        }
+        const addedAssetIds = [...requestedAssetIds].filter(assetId => !assignedAssetIds.has(assetId))
+        if (addedAssetIds.length) {
+          const binds = addedAssetIds.map(assetId => [benchmarkId, assetId])
+          await connection.query(`INSERT IGNORE INTO stig_asset_map (benchmarkId, assetId) VALUES ?`, [binds])
+        }
+      }
+
       if (defaultRevisionStr === 'latest' || assetIds?.length === 0) {
         await connection.query('DELETE FROM collection_rev_map WHERE collectionId = ? and benchmarkId = ?', [collectionId, benchmarkId])
       }
@@ -1732,28 +1759,32 @@ exports.writeStigPropsByCollectionStig = async function ({collectionId, benchmar
           await connection.query(`INSERT INTO collection_rev_map (collectionId, benchmarkId, revId)
           VALUES (?, ?, ?) AS new ON DUPLICATE KEY UPDATE revId = new.revId`, [collectionId, benchmarkId, revisions[0].revId])
         }
-      }  
-      if (assetIds) {
-        let sqlDeleteStigAsset = `
-        DELETE stig_asset_map FROM 
-          stig_asset_map
-          left join enabled_asset a on stig_asset_map.assetId = a.assetId
-        WHERE
-          a.collectionId = ?
-          and stig_asset_map.benchmarkId = ?${assetIds.length > 0 ? ' and stig_asset_map.assetId NOT IN ?': ''}`
-        
-        // DELETE from stig_asset_map, which will cascade into user_stig_aset_map
-        await connection.query( sqlDeleteStigAsset, [ collectionId, benchmarkId, [assetIds] ] )
-        
-        if (assetIds.length) {
-          const binds = assetIds.map( assetId => [benchmarkId, assetId])
-          // INSERT into stig_asset_map
-          const sqlInsertBenchmarks = `INSERT IGNORE INTO stig_asset_map (benchmarkId, assetId) VALUES ?`
-          await connection.query(sqlInsertBenchmarks, [ binds ])
-        }
       }
-      await dbUtils.updateDefaultRev(connection, {collectionId, benchmarkId})
-      await dbUtils.updateStatsAssetStig(connection, {collectionId, benchmarkId})
+
+      // adds the default_rev record if the STIG is now assigned, removes it if not
+      await dbUtils.syncDefaultRevs(connection, {collectionId, benchmarkIds: [benchmarkId]})
+      if (defaultRevisionStr) {
+        // syncDefaultRevs leaves an existing default_rev record as it is, so a
+        // changed or removed revision pin is applied to it here
+        await connection.query(`
+          UPDATE default_rev dr
+            inner join current_rev cr on cr.benchmarkId = dr.benchmarkId
+            left join collection_rev_map crm on (crm.collectionId = dr.collectionId and crm.benchmarkId = dr.benchmarkId)
+          SET
+            dr.revId = coalesce(crm.revId, cr.revId),
+            dr.revisionPinned = crm.revId is not null
+          WHERE
+            dr.collectionId = ? and dr.benchmarkId = ?`, [collectionId, benchmarkId])
+      }
+
+      // Stats are updated by saId so the update locks only the benchmarkId's
+      // assignments in this Collection.
+      const [current] = await connection.query(`
+        SELECT sa.saId
+        FROM stig_asset_map sa
+          inner join enabled_asset a on sa.assetId = a.assetId
+        WHERE a.collectionId = ? and sa.benchmarkId = ?`, [collectionId, benchmarkId])
+      await dbUtils.updateStatsBySaIds(connection, current.map(row => row.saId))
       await connection.commit()
     }  
   }
