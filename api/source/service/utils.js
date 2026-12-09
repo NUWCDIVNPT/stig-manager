@@ -926,22 +926,32 @@ where
   return returnCte ? `cteGrantees as (${sqlFormatted})` : sqlFormatted
 }
 
-module.exports.cteAclEffective = function ({grantIds = [], includeColumnCollectionId = true, inClauseTable = 'cteGrantees', inClauseColumn = 'grantIds', inClauseUserId = ''}) {
-  const inClause = grantIds.length ? '?' : `select jt.grantId from ${inClauseTable} left join json_table (${inClauseTable}.${inClauseColumn}, '$[*]' COLUMNS (grantId INT PATH '$')) jt on true${inClauseUserId ? ` where ${inClauseTable}.userId = ${inClauseUserId}` : ''}`
-  const sql = `cteAclRules as (select${includeColumnCollectionId ? ' a.collectionId,' : ''}
-	sa.saId,
-	cga.access,
+/**
+ * Returns a SELECT with one row for each assignment (stig_asset_map row) covered by each access rule of
+ * the given grants. Rules that name an Asset or a Label reach stig_asset_map through its assetId index.
+ * Rules that name neither (one STIG across the Collection, or the whole Collection) start from the
+ * Assets of the Collection. A condition wrapped in CASE cannot use an index, so the plain assetId
+ * equalities must stay.
+ * @param {Object} options
+ * @param {string[]} options.columns - select list, may reference cga, cg, cla, cl, sa, a and any alias in joins
+ * @param {string} [options.joins] - additional joins to cga or cg
+ * @param {string} options.inClause - list or subquery of grantIds; appears twice in the returned SQL
+ * @returns {string}
+ */
+module.exports.sqlAclRules = function ({columns, joins = '', inClause}) {
+  const select = `select
+	${columns.join(',\n\t')},
 	case when cga.benchmarkId is not null then 1 else 0 end +
 	  case when cga.assetId is not null then 1 else 0 end +
 	  case when cga.assetId is not null and cga.benchmarkId is not null then 1 else 0 end +
 	  case when cga.clId is not null then 1 else 0 end as specificity
 from
 	collection_grant_acl cga
-  left join collection_grant cg on cga.grantId = cg.grantId
+	left join collection_grant cg on cga.grantId = cg.grantId
 	left join collection_label_asset_map cla on cga.clId = cla.clId
-  left join collection_label cl on cla.clId = cl.clId
-	inner join stig_asset_map sa on (
-	  case when cga.assetId is not null 
+	left join collection_label cl on cla.clId = cl.clId
+	${joins}`
+  const ruleCoversSa = `case when cga.assetId is not null 
 		then cga.assetId = sa.assetId 
 		else true
 	  end and 
@@ -952,10 +962,32 @@ from
 	  case when cga.clId is not null 
 		then cla.assetId = sa.assetId
 		else true
-	  end)
+	  end`
+  return `${select}
+	inner join stig_asset_map sa on (
+	  sa.assetId = coalesce(cga.assetId, cla.assetId) and
+	  ${ruleCoversSa})
 	inner join enabled_asset a on sa.assetId = a.assetId and cg.collectionId = a.collectionId
 where
 	cga.grantId in (${inClause})
+	and (cga.assetId is not null or cga.clId is not null)
+union all
+${select}
+	inner join enabled_asset a on cg.collectionId = a.collectionId
+	inner join stig_asset_map sa on (
+	  sa.assetId = a.assetId and
+	  ${ruleCoversSa})
+where
+	cga.grantId in (${inClause})
+	and cga.assetId is null
+	and cga.clId is null`
+}
+
+module.exports.cteAclEffective = function ({grantIds = [], includeColumnCollectionId = true, inClauseTable = 'cteGrantees', inClauseColumn = 'grantIds', inClauseUserId = ''}) {
+  const inClause = grantIds.length ? '?' : `select jt.grantId from ${inClauseTable} left join json_table (${inClauseTable}.${inClauseColumn}, '$[*]' COLUMNS (grantId INT PATH '$')) jt on true${inClauseUserId ? ` where ${inClauseTable}.userId = ${inClauseUserId}` : ''}`
+  const columns = ['sa.saId', 'cga.access']
+  if (includeColumnCollectionId) columns.unshift('a.collectionId')
+  const sql = `cteAclRules as (${_this.sqlAclRules({columns, inClause})}
 ),
 cteAclRulesRanked as (
     select /*+ NO_MERGE() */ ${includeColumnCollectionId ? ' collectionId,' : ''}
@@ -966,7 +998,8 @@ cteAclRulesRanked as (
 		cteAclRules),
 cteAclEffective as (select${includeColumnCollectionId ? ' collectionId,' : ''} saId, access from cteAclRulesRanked where rn = 1 and access != 'none')`
 
-  const sqlFormatted = mysql.format(sql, [grantIds])
+  // inClause appears once in each branch of cteAclRules
+  const sqlFormatted = mysql.format(sql, [grantIds, grantIds])
   return sqlFormatted
 }
 
