@@ -681,14 +681,29 @@ exports.insertManualBenchmark = async function (b, clobber, svcStatus = {}) {
       // Stats
       hrstart = process.hrtime()
       await dbUtils.updateDefaultRev(connection, { benchmarkId })
-      // The assignments are read again, on another connection, because this
-      // transaction cannot see an assignment committed after its own first read.
-      // Such an assignment had its stats calculated against the previous default
-      // revision. One that commits after this read was held up by the current_rev
-      // and default_rev locks taken above, so its stats are calculated against the
-      // new one.
-      const [committedAssignments] = await dbUtils.pool.query(`SELECT saId FROM stig_asset_map WHERE benchmarkId = ? ORDER BY saId`, [benchmarkId])
-      await dbUtils.updateStatsBySaIds(connection, committedAssignments.map(row => row.saId))
+      // Stats are calculated from the rules of a Collection's default revision, so
+      // the import changes them only where the default revision is now the one just
+      // imported: Collections pinned to it, and unpinned Collections when it is the
+      // current revision. A pin survives the import because the revId of a
+      // revision is derived from its benchmarkId, version and release. Elsewhere the
+      // default revision and its rules are as they were, and recalculating would
+      // only hold the locks longer.
+      const [affected] = await connection.query(`SELECT collectionId FROM default_rev WHERE benchmarkId = ? and revId = ?`, [benchmarkId, dml.revision.binds.revId])
+      if (affected.length) {
+        // The assignments are read again, on another connection, because this
+        // transaction cannot see an assignment committed after its own first read.
+        // Such an assignment had its stats calculated against the previous default
+        // revision. One that commits after this read was held up by the current_rev
+        // and default_rev locks taken above, so its stats are calculated against the
+        // new one.
+        const [committedAssignments] = await dbUtils.pool.query(`
+          SELECT sa.saId
+          FROM stig_asset_map sa
+            inner join asset a on a.assetId = sa.assetId
+          WHERE sa.benchmarkId = ? and a.collectionId IN ?
+          ORDER BY sa.saId`, [benchmarkId, [affected.map(row => row.collectionId)]])
+        await dbUtils.updateStatsBySaIds(connection, committedAssignments.map(row => row.saId))
+      }
       hrend = process.hrtime(hrstart)
       stats.statistics = `${hrend[0]}s  ${hrend[1] / 1000000}ms`
 
