@@ -1564,11 +1564,13 @@ exports.attachAssetsToStig = async function(collectionId, benchmarkId, assetIds,
       // the STIG might now be assigned, or no longer be assigned, in the Collection
       await dbUtils.syncDefaultRevs(connection, {collectionId, benchmarkIds: [benchmarkId]})
 
-      // Stats are updated by saId so the update locks only the benchmarkId's
-      // assignments in this Collection.
-      if (requestedAssetIds.size > 0) {
-        const [current] = await connection.query(`SELECT saId FROM stig_asset_map WHERE benchmarkId = ? and assetId IN ?`, [benchmarkId, [[...requestedAssetIds]]])
-        await dbUtils.updateStatsBySaIds(connection, current.map(row => row.saId))
+      // Only the added assignments need stats. This request does not change the
+      // Reviews or the default revision that the stats of the existing assignments
+      // were calculated from. Stats are updated by saId so the update locks only
+      // those assignments.
+      if (addedAssetIds.length > 0) {
+        const [added] = await connection.query(`SELECT saId FROM stig_asset_map WHERE benchmarkId = ? and assetId IN ?`, [benchmarkId, [addedAssetIds]])
+        await dbUtils.updateStatsBySaIds(connection, added.map(row => row.saId))
       }
 
       // Commit the changes

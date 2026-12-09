@@ -1725,6 +1725,7 @@ exports.writeStigPropsByCollectionStig = async function ({collectionId, benchmar
       await connection.query('START TRANSACTION')
       // Locks are taken in the order used by the other writers of these tables:
       // stig_asset_map, then collection_rev_map, then default_rev.
+      let addedAssetIds = []
       if (assetIds) {
         // The benchmarkId's assignments in the Collection are read without locks, then
         // deleted and inserted by their unique key (benchmarkId, assetId). A delete
@@ -1743,7 +1744,7 @@ exports.writeStigPropsByCollectionStig = async function ({collectionId, benchmar
             await connection.query(`DELETE FROM stig_asset_map WHERE benchmarkId = ? and assetId = ?`, [benchmarkId, assetId])
           }
         }
-        const addedAssetIds = [...requestedAssetIds].filter(assetId => !assignedAssetIds.has(assetId))
+        addedAssetIds = [...requestedAssetIds].filter(assetId => !assignedAssetIds.has(assetId))
         if (addedAssetIds.length) {
           const binds = addedAssetIds.map(assetId => [benchmarkId, assetId])
           await connection.query(`INSERT IGNORE INTO stig_asset_map (benchmarkId, assetId) VALUES ?`, [binds])
@@ -1763,9 +1764,15 @@ exports.writeStigPropsByCollectionStig = async function ({collectionId, benchmar
 
       // adds the default_rev record if the STIG is now assigned, removes it if not
       await dbUtils.syncDefaultRevs(connection, {collectionId, benchmarkIds: [benchmarkId]})
+      let defaultRevisionChanged = false
       if (defaultRevisionStr) {
         // syncDefaultRevs leaves an existing default_rev record as it is, so a
-        // changed or removed revision pin is applied to it here
+        // changed or removed revision pin is applied to it here. The record is read
+        // with a lock first: a locking read returns its latest committed revId, which
+        // is the one the stored stats were calculated from. A plain read could return
+        // an older one.
+        const sqlRevId = `SELECT revId FROM default_rev WHERE collectionId = ? and benchmarkId = ?`
+        const [[before]] = await connection.query(`${sqlRevId} FOR UPDATE`, [collectionId, benchmarkId])
         await connection.query(`
           UPDATE default_rev dr
             inner join current_rev cr on cr.benchmarkId = dr.benchmarkId
@@ -1775,16 +1782,26 @@ exports.writeStigPropsByCollectionStig = async function ({collectionId, benchmar
             dr.revisionPinned = crm.revId is not null
           WHERE
             dr.collectionId = ? and dr.benchmarkId = ?`, [collectionId, benchmarkId])
+        const [[after]] = await connection.query(sqlRevId, [collectionId, benchmarkId])
+        defaultRevisionChanged = before?.revId !== after?.revId
       }
 
-      // Stats are updated by saId so the update locks only the benchmarkId's
-      // assignments in this Collection.
-      const [current] = await connection.query(`
-        SELECT sa.saId
-        FROM stig_asset_map sa
-          inner join enabled_asset a on sa.assetId = a.assetId
-        WHERE a.collectionId = ? and sa.benchmarkId = ?`, [collectionId, benchmarkId])
-      await dbUtils.updateStatsBySaIds(connection, current.map(row => row.saId))
+      // Stats are calculated from the rules of the default revision. If that changed,
+      // every assignment of the STIG in the Collection is recalculated. Otherwise
+      // only the added assignments need stats. Stats are updated by saId so the
+      // update locks only those assignments.
+      let statsTargets = []
+      if (defaultRevisionChanged) {
+        ;[statsTargets] = await connection.query(`
+          SELECT sa.saId
+          FROM stig_asset_map sa
+            inner join enabled_asset a on sa.assetId = a.assetId
+          WHERE a.collectionId = ? and sa.benchmarkId = ?`, [collectionId, benchmarkId])
+      }
+      else if (addedAssetIds.length) {
+        ;[statsTargets] = await connection.query(`SELECT saId FROM stig_asset_map WHERE benchmarkId = ? and assetId IN ?`, [benchmarkId, [addedAssetIds]])
+      }
+      await dbUtils.updateStatsBySaIds(connection, statsTargets.map(row => row.saId))
       await connection.commit()
     }  
   }
