@@ -570,6 +570,26 @@ module.exports.updateStatsBySaIds = async function (connection, saIds) {
   }
 }
 
+/**
+ * Deletes review_history records by primary key.
+ *
+ * The delete is a join driven by the historyIds, so each record is found by key and
+ * only those records are locked. With WHERE historyId IN (list) the optimizer
+ * scans the whole table once the list is long, and the delete then locks every
+ * record in review_history until commit.
+ * @param {PoolConnection} connection - The transaction connection.
+ * @param {Array<string|number>} historyIds
+ */
+module.exports.deleteReviewHistoryByIds = async function (connection, historyIds) {
+  if (!connection) { throw new Error ('Connection required')}
+  if (!historyIds.length) return
+  await connection.query(`
+    DELETE rh
+    FROM
+      JSON_TABLE(?, '$[*]' COLUMNS (historyId BIGINT UNSIGNED PATH '$')) ids
+      straight_join review_history rh on rh.historyId = ids.historyId`, [JSON.stringify(historyIds)])
+}
+
 module.exports.uuidToSqlString  = function (uuid) {
   return {
     toSqlString: function () {
