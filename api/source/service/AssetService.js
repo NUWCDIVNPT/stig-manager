@@ -76,7 +76,10 @@ exports.queryAssets = async function ({projections = [], filter = {}, grant = {}
           left join default_rev drStatusStats on (saStatusStats.benchmarkId = drStatusStats.benchmarkId and aStatusStats.collectionId = drStatusStats.collectionId)
           left join revision rStatusStats on drStatusStats.revId = rStatusStats.revId
         where
-          FIND_IN_SET(saStatusStats.saId, GROUP_CONCAT(sa.saId))
+          -- FIND_IN_SET cannot use an index, so the assetId predicate limits the subquery to the rows of this Asset.
+          -- It must stay an aggregate. A plain a.assetId here returns wrong stats when cteAclEffective is joined.
+          saStatusStats.assetId = MIN(sa.assetId)
+          and FIND_IN_SET(saStatusStats.saId, GROUP_CONCAT(sa.saId))
         ) as "statusStats"`)
     }
 
