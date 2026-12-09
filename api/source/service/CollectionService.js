@@ -2266,12 +2266,20 @@ exports.exportToCollection = async function ({srcCollectionId, dstCollectionId, 
           left join enabled_asset a on (t_arg.assetName = a.name and a.collectionId = @dstCollectionId)
           left join stig_asset_map sa on (t_arg.benchmarkId collate utf8mb4_0900_as_cs = sa.benchmarkId and a.assetId = sa.assetId)`
       },
-      deleteDefaultRev: {
-        query: `DELETE FROM default_rev where collectionId = @dstCollectionId`,
-        runningText: "Preparing Assets"
-      },
+      // Adds the default_rev records that are missing for the exported STIGs. The
+      // destination's existing records are not rewritten: that would hold exclusive
+      // locks on them for the whole export and block Review posts to the destination.
       insertDefaultRev: {
-        query: `INSERT INTO default_rev(collectionId, benchmarkId, revId, revisionPinned) SELECT collectionId, benchmarkId, revId, revisionPinned FROM v_default_rev where collectionId = @dstCollectionId`,
+        query: `INSERT IGNORE INTO default_rev (collectionId, benchmarkId, revId, revisionPinned)
+        select
+          @dstCollectionId,
+          cr.benchmarkId,
+          coalesce(crm.revId, cr.revId),
+          crm.revId is not null
+        from
+          (select distinct benchmarkId collate utf8mb4_0900_as_cs as benchmarkId from t_arg) arg
+          inner join current_rev cr on cr.benchmarkId = arg.benchmarkId
+          left join collection_rev_map crm on (crm.collectionId = @dstCollectionId and crm.benchmarkId = cr.benchmarkId)`,
         finishText: 'Created Asset/STIG maps',
         runningText: "Preparing Assets"
       },
@@ -2360,12 +2368,12 @@ exports.exportToCollection = async function ({srcCollectionId, dstCollectionId, 
             review_history rh
             inner join t_incoming_review r using (reviewId)
           )
-        delete review_history
-        FROM 
-           review_history
-           left join historyRecs on review_history.historyId = historyRecs.historyId 
-        WHERE 
-           historyRecs.rowNum > ((select historyMax from t_collection_setting) - 1)`,
+        select
+          historyRecs.historyId
+        from
+          historyRecs
+        where
+          historyRecs.rowNum > ((select historyMax from t_collection_setting) - 1)`,
            runningText: `Preparing reviews`,
            finishText: `Preparing reviews`
       },
@@ -2428,8 +2436,8 @@ exports.exportToCollection = async function ({srcCollectionId, dstCollectionId, 
     await connection.query('set @srcCollectionId = ?, @dstCollectionId = ?, @userId = ?, @json = ?',
     [parseInt(srcCollectionId), parseInt(dstCollectionId), parseInt(userObject.userId), JSON.stringify(assetStigArguments)])
     const prepQueries = ['dropArg', 'createArg', 'dropCollectionSetting', 'createCollectionSetting', 'dropSrcReviewId', 'createSrcReviewId']
-    const assetQueries = ['insertAsset', 'dropAssetIdMap', 'createAssetIdMap', 'insertStigAssetMap', 'deleteDefaultRev', 'insertDefaultRev']
-    const reviewExportQueries = ['pruneHistory', 'insertHistory', 'upsertReview']
+    const assetQueries = ['insertAsset', 'dropAssetIdMap', 'createAssetIdMap', 'insertStigAssetMap', 'insertDefaultRev']
+    const reviewExportQueries = ['insertHistory', 'upsertReview']
     const counts = {
       assetsCreated: 0,
       stigsMapped: 0,
@@ -2438,6 +2446,8 @@ exports.exportToCollection = async function ({srcCollectionId, dstCollectionId, 
     }
 
     async function transaction () {
+      // a deadlock retry repeats the transaction, so the counts start over
+      counts.assetsCreated = counts.stigsMapped = counts.reviewsInserted = counts.reviewsUpdated = 0
       progressJson = {
         stage: 'prepare',
         stepCount: prepQueries.length,
@@ -2492,6 +2502,12 @@ exports.exportToCollection = async function ({srcCollectionId, dstCollectionId, 
           const [count] = await connection.query(sql.countIncomingReview.query)
           counts.reviewsInserted += count[0].inserted
           counts.reviewsUpdated += count[0].updated
+          // The history records to prune are read without locks and deleted by primary
+          // key. Pruning in one statement holds gap locks on review_history until the
+          // export commits, and Review posts to the destination wait on them or
+          // deadlock when they insert history.
+          const [prunable] = await connection.query(sql.pruneHistory.query)
+          await dbUtils.deleteReviewHistoryByIds(connection, prunable.map(row => row.historyId))
           for (const query of reviewExportQueries) {
             await connection.query(sql[query].query)
           }
