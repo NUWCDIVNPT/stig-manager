@@ -536,6 +536,23 @@ module.exports.updateStatsAssetStig = async function(connection, {
 
 }
 
+/**
+ * Updates the stats of every STIG assigned to an Asset.
+ *
+ * The assignments are read first and the update is scoped to their saIds.
+ * Scoping the update by assetId would make it range-scan stig_asset_map and
+ * hold gap locks that block other Assets' assignments from being inserted.
+ * @param {PoolConnection} connection - The transaction connection.
+ * @param {string|number} assetId
+ */
+module.exports.updateStatsByAsset = async function (connection, assetId) {
+  if (!connection) { throw new Error ('Connection required')}
+  const [assignments] = await connection.query(`SELECT saId FROM stig_asset_map WHERE assetId = ?`, [assetId])
+  if (assignments.length) {
+    await _this.updateStatsAssetStig(connection, {saIds: assignments.map(row => row.saId)})
+  }
+}
+
 module.exports.uuidToSqlString  = function (uuid) {
   return {
     toSqlString: function () {
@@ -830,6 +847,107 @@ module.exports.pruneCollectionRevMap = async function (connection, {collectionId
   }
   const sql = `delete crm from collection_rev_map crm where ${predicates.join(' and ')}`
   await (connection ?? _this.pool).query(sql, binds)
+}
+
+/**
+ * Adds the default_rev records that are missing for benchmarkIds assigned to an
+ * enabled Asset in a Collection. Call it after creating STIG assignments.
+ *
+ * Creating an assignment cannot change an existing default_rev record, so existing
+ * records are only read. A shared lock keeps a concurrent transaction from deleting
+ * them until this transaction commits. Missing records are calculated as
+ * v_default_rev does, without reading stig_asset_map: the caller has just created
+ * an assignment, and reading that table inside an INSERT would lock the
+ * assignments of other Assets.
+ * @param {PoolConnection} connection - The transaction connection.
+ * @param {Object} params
+ * @param {string|number} params.collectionId
+ * @param {string[]} params.benchmarkIds
+ */
+module.exports.addDefaultRevs = async function (connection, {collectionId, benchmarkIds}) {
+  if (!connection) { throw new Error ('Connection required')}
+  if (!benchmarkIds?.length) return
+  const sqlExisting = `SELECT benchmarkId FROM default_rev WHERE collectionId = ? AND benchmarkId IN ?`
+  const sqlInsert = `
+    INSERT IGNORE INTO default_rev (collectionId, benchmarkId, revId, revisionPinned)
+    SELECT
+      ?,
+      cr.benchmarkId,
+      coalesce(crm.revId, cr.revId),
+      crm.revId is not null
+    FROM
+      current_rev cr
+      left join collection_rev_map crm on (crm.collectionId = ? and crm.benchmarkId = cr.benchmarkId)
+    WHERE
+      cr.benchmarkId IN ?`
+  const insertMissing = async (existing) => {
+    const existingSet = new Set(existing.map(row => row.benchmarkId))
+    const missing = benchmarkIds.filter(benchmarkId => !existingSet.has(benchmarkId))
+    if (missing.length) {
+      await connection.query(sqlInsert, [collectionId, collectionId, [missing]])
+    }
+  }
+  // Records that look missing are inserted before any locking read. A locking read
+  // of a missing record holds a gap lock, and concurrent transactions that each
+  // hold one deadlock when they insert.
+  const [unlocked] = await connection.query(sqlExisting, [collectionId, [benchmarkIds]])
+  await insertMissing(unlocked)
+  // The locking read then finds the records and locks only them. It also catches
+  // a record that was deleted after the unlocked read.
+  const [locked] = await connection.query(`${sqlExisting} FOR SHARE`, [collectionId, [benchmarkIds]])
+  await insertMissing(locked)
+}
+
+/**
+ * Brings the default_rev and collection_rev_map records for the given benchmarkIds
+ * in line with the STIG assignments of a Collection. Call it after removing STIG
+ * assignments, or after an operation that might have added or removed them.
+ *
+ * For each benchmarkId that is still assigned to an enabled Asset in the Collection,
+ * a missing default_rev record is added. For each that is no longer assigned, the
+ * default_rev record and any revision pin are deleted.
+ *
+ * The assignment check is a locking read that stops at the first assignment found.
+ * It reads stig_asset_map before default_rev is written, the same order used when
+ * assignments are created, so the two do not deadlock each other. Its locks also
+ * keep an assignment from being created in the Collection until this transaction
+ * commits.
+ * @param {PoolConnection} connection - The transaction connection.
+ * @param {Object} params
+ * @param {string|number} params.collectionId
+ * @param {string[]} params.benchmarkIds
+ */
+module.exports.syncDefaultRevs = async function (connection, {collectionId, benchmarkIds}) {
+  if (!connection) { throw new Error ('Connection required')}
+  // The join order is fixed so the check reads only the Collection's assets. Left to
+  // the optimizer it can read the benchmarkId's assignments in every Collection.
+  const sqlIsAssigned = `
+    SELECT 1
+    FROM
+      asset a FORCE INDEX (INDEX_COLLECTIONID)
+      straight_join stig_asset_map sa on sa.assetId = a.assetId
+    WHERE
+      a.collectionId = ? and a.state = 'enabled' and sa.benchmarkId = ?
+    LIMIT 1
+    FOR SHARE`
+  const assigned = []
+  for (const benchmarkId of new Set(benchmarkIds ?? [])) {
+    // The first check skips records locked by other transactions, so it never
+    // waits. An assignment it finds is committed, which settles the question. Only
+    // when it finds none does the second check wait on the locked records.
+    let [rows] = await connection.query(`${sqlIsAssigned} SKIP LOCKED`, [collectionId, benchmarkId])
+    if (!rows.length) {
+      ;[rows] = await connection.query(sqlIsAssigned, [collectionId, benchmarkId])
+    }
+    if (rows.length) {
+      assigned.push(benchmarkId)
+    }
+    else {
+      await connection.query(`DELETE FROM collection_rev_map WHERE collectionId = ? and benchmarkId = ?`, [collectionId, benchmarkId])
+      await connection.query(`DELETE FROM default_rev WHERE collectionId = ? and benchmarkId = ?`, [collectionId, benchmarkId])
+    }
+  }
+  await _this.addDefaultRevs(connection, {collectionId, benchmarkIds: assigned})
 }
 
 module.exports.updateDefaultRev = async function (connection, {collectionId, collectionIds, benchmarkId}) {
