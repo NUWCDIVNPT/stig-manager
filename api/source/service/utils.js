@@ -9,6 +9,7 @@ const semverGte = require('semver/functions/gte')
 const semverCoerce = require('semver/functions/coerce')
 const Importer = require('./migrations/lib/mysql-import.js')
 const state = require('../utils/state')
+const SmError = require('../utils/error')
 const minMySqlVersion = '8.4.0'
 const testedMySqlSeries = '8.4'
 let _this = this
@@ -633,6 +634,24 @@ module.exports.WRITE_ACTION = {
   UPDATE: 2
 }
 
+/**
+ * Converts a lock error that ends a request into an error that is returned to
+ * the client as 503 with a Retry-After header. That is a deadlock lost on every
+ * retry, or a lock wait that timed out, which is not retried because the request
+ * has already waited innodb_lock_wait_timeout.
+ *
+ * The failed transaction made no changes. Repeating the request is safe for
+ * operations that run a single transaction; cloneCollection runs two, so a 503
+ * from its second transaction leaves the committed clone disabled with its name
+ * taken. Other errors are returned unchanged.
+ */
+function lockContentionError (e, statusObj) {
+  if (e?.code !== 'ER_LOCK_DEADLOCK' && e?.code !== 'ER_LOCK_WAIT_TIMEOUT') return e
+  const type = e.code === 'ER_LOCK_DEADLOCK' ? 'deadlockRetries' : 'lockWaitTimeout'
+  logger.writeError('mysql', type, { retries: statusObj.retries, message: e.message, sql: e.sql?.slice(0, 1000) })
+  return new SmError.LockContentionError()
+}
+
 module.exports.retryOnDeadlock = async function (fn, statusObj = {}) {
   const retryFunction = async function (bail) {
     try {
@@ -646,15 +665,20 @@ module.exports.retryOnDeadlock = async function (fn, statusObj = {}) {
     }
   }
   statusObj.retries = 0
-  return await retry(retryFunction, {
-    retries: 15,
-    factor: 1,
-    minTimeout: 200,
-    maxTimeout: 200,
-    onRetry: () => {
-      ++statusObj.retries
-    }
-  })
+  try {
+    return await retry(retryFunction, {
+      retries: 15,
+      factor: 1,
+      minTimeout: 200,
+      maxTimeout: 200,
+      onRetry: () => {
+        ++statusObj.retries
+      }
+    })
+  }
+  catch (e) {
+    throw lockContentionError(e, statusObj)
+  }
 }
 
 module.exports.retryOnDeadlock2 = async function ({ transactionFn, statusObj = {}, beforeReleaseFn, afterRollbackFn}) {
@@ -693,6 +717,9 @@ module.exports.retryOnDeadlock2 = async function ({ transactionFn, statusObj = {
         ++statusObj.retries
       }
     })
+  }
+  catch (e) {
+    throw lockContentionError(e, statusObj)
   }
   finally {
     try {
