@@ -535,7 +535,6 @@ exports.addOrUpdateCollection = async function(writeAction, collectionId, body, 
         }
         else if (writeAction !== dbUtils.WRITE_ACTION.CREATE) {
           await connection.query(`DELETE FROM collection_grant WHERE collectionId = ?`, [collectionId])
-          await connection.query(`DELETE FROM collection_grant_group WHERE collectionId = ?`, [collectionId]) 
         }
       }
 
