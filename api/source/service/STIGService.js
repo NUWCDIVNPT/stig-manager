@@ -479,6 +479,64 @@ exports.queryRules = async function ( ruleId, inProjection ) {
 }
 
 
+/**
+ * Deletes the check_content, fix_text and rule_version_check_digest records that
+ * no revision references. Call it after deleting a revision.
+ *
+ * A single DELETE ... WHERE NOT IN (subquery) examines every row of its table and
+ * keeps each one locked until commit. On rule_version_check_digest that blocks the
+ * stats update of every Review write. Instead, the candidates are read without
+ * locks and the delete is a join driven by their keys, so each record is found by
+ * key and only the deleted records are locked. A delete with WHERE key IN (list)
+ * does not guarantee that: the optimizer can scan the table for a long list.
+ *
+ * Each delete checks again that its candidates are unreferenced, this time with a
+ * locking read. Without that check, a revision imported by a concurrent request
+ * after the candidates were read would lose the content it shares with them.
+ * @param {PoolConnection} connection - The transaction connection.
+ * @param {Object} [options]
+ * @param {boolean} [options.ruleVersionCheckDigest=true] - false leaves rule_version_check_digest alone
+ */
+async function deleteUnreferencedRuleContent (connection, {ruleVersionCheckDigest = true} = {}) {
+  const cleanups = [
+    {
+      sqlCandidates: `SELECT hex(digest) AS id FROM check_content WHERE digest NOT IN (select checkDigest from rev_group_rule_map)`,
+      sqlDelete: `DELETE cc
+        FROM
+          JSON_TABLE(?, '$[*]' COLUMNS (digest CHAR(64) PATH '$')) ids
+          straight_join check_content cc on cc.digest = UNHEX(ids.digest)
+        WHERE
+          cc.digest NOT IN (select checkDigest from rev_group_rule_map)`
+    },
+    {
+      sqlCandidates: `SELECT hex(digest) AS id FROM fix_text WHERE digest NOT IN (select fixDigest from rev_group_rule_map)`,
+      sqlDelete: `DELETE ft
+        FROM
+          JSON_TABLE(?, '$[*]' COLUMNS (digest CHAR(64) PATH '$')) ids
+          straight_join fix_text ft on ft.digest = UNHEX(ids.digest)
+        WHERE
+          ft.digest NOT IN (select fixDigest from rev_group_rule_map)`
+    }
+  ]
+  if (ruleVersionCheckDigest) {
+    cleanups.push({
+      sqlCandidates: `SELECT ruleId AS id FROM rule_version_check_digest WHERE ruleId NOT IN (select ruleId from rev_group_rule_map)`,
+      sqlDelete: `DELETE rvcd
+        FROM
+          JSON_TABLE(?, '$[*]' COLUMNS (ruleId VARCHAR(255) COLLATE utf8mb4_0900_ai_ci PATH '$')) ids
+          straight_join rule_version_check_digest rvcd on rvcd.ruleId = ids.ruleId
+        WHERE
+          rvcd.ruleId NOT IN (select ruleId from rev_group_rule_map)`
+    })
+  }
+  for (const {sqlCandidates, sqlDelete} of cleanups) {
+    const [candidates] = await connection.query(sqlCandidates)
+    if (candidates.length) {
+      await connection.query(sqlDelete, [JSON.stringify(candidates.map(row => row.id))])
+    }
+  }
+}
+
 exports.insertManualBenchmark = async function (b, clobber, svcStatus = {}) {
 
   let connection
@@ -514,19 +572,34 @@ exports.insertManualBenchmark = async function (b, clobber, svcStatus = {}) {
 
     async function transaction() {
       let result, hrstart, hrend, action = 'inserted'
+      const benchmarkId = dml.stig.binds.benchmarkId
       await connection.query('START TRANSACTION')
+
+      // The benchmark's STIG assignments are locked first, by primary key. Review and
+      // Asset writes lock stig_asset_map before they read default_rev and
+      // rule_version_check_digest, which this transaction goes on to write. Taking
+      // stig_asset_map first makes those writes wait for the import instead of
+      // deadlocking with it. The assignments are read without locks. The locking
+      // read is a join driven by their saIds, so it finds each record by primary key
+      // and locks only that record. Locking them with WHERE benchmarkId = ?, or with
+      // WHERE saId IN (list) when the optimizer chooses to scan, also locks the gaps
+      // that new assignments are inserted into.
+      const [assignments] = await connection.query(`SELECT saId FROM stig_asset_map WHERE benchmarkId = ? ORDER BY saId`, [benchmarkId])
+      if (assignments.length) {
+        await connection.query(`
+          SELECT sa.saId
+          FROM
+            JSON_TABLE(?, '$[*]' COLUMNS (saId INT PATH '$')) ids
+            straight_join stig_asset_map sa on sa.saId = ids.saId
+          FOR UPDATE OF sa`, [JSON.stringify(assignments.map(row => row.saId))])
+      }
 
       // purge any exitsing records for this revision so we can replace
       if (gExistingRevision) {
         hrstart = process.hrtime()
         await connection.query('DELETE FROM revision WHERE revId = ?', [gExistingRevision])
-        const cleanupDml = [
-          "DELETE FROM check_content WHERE digest NOT IN (select checkDigest from rev_group_rule_map)",
-          "DELETE FROM fix_text WHERE digest NOT IN (select digest from rev_group_rule_map)"
-        ]
-        for (const query of cleanupDml) {
-          await connection.query(query)
-        }
+        // rule_version_check_digest is left to the upsert below
+        await deleteUnreferencedRuleContent(connection, {ruleVersionCheckDigest: false})
         hrend = process.hrtime(hrstart)
         stats.delRev = `${hrend[0]}s  ${hrend[1] / 1000000}ms`
         action = 'replaced'
@@ -600,19 +673,22 @@ exports.insertManualBenchmark = async function (b, clobber, svcStatus = {}) {
           v_current_rev
         WHERE
           v_current_rev.benchmarkId = ?`
-      await connection.query(sqlDeleteCurrentRev, [dml.stig.binds.benchmarkId])
-      await connection.query(sqlUpdateCurrentRev, [dml.stig.binds.benchmarkId])
+      await connection.query(sqlDeleteCurrentRev, [benchmarkId])
+      await connection.query(sqlUpdateCurrentRev, [benchmarkId])
       hrend = process.hrtime(hrstart)
       stats.current_rev = `${hrend[0]}s  ${hrend[1] / 1000000}ms`
 
       // Stats
       hrstart = process.hrtime()
-      await dbUtils.updateDefaultRev(connection, {
-        benchmarkId: dml.stig.binds.benchmarkId
-      })
-      await dbUtils.updateStatsAssetStig(connection, {
-        benchmarkId: dml.stig.binds.benchmarkId
-      })
+      await dbUtils.updateDefaultRev(connection, { benchmarkId })
+      // The assignments are read again, on another connection, because this
+      // transaction cannot see an assignment committed after its own first read.
+      // Such an assignment had its stats calculated against the previous default
+      // revision. One that commits after this read was held up by the current_rev
+      // and default_rev locks taken above, so its stats are calculated against the
+      // new one.
+      const [committedAssignments] = await dbUtils.pool.query(`SELECT saId FROM stig_asset_map WHERE benchmarkId = ? ORDER BY saId`, [benchmarkId])
+      await dbUtils.updateStatsBySaIds(connection, committedAssignments.map(row => row.saId))
       hrend = process.hrtime(hrstart)
       stats.statistics = `${hrend[0]}s  ${hrend[1] / 1000000}ms`
 
@@ -873,14 +949,11 @@ STR_TO_DATE(:benchmarkDateSql, '%Y-%m-%d'),
  **/
 exports.deleteRevisionByString = async function(benchmarkId, revisionStr, svcStatus = {}) {
 
-  let dmls = [
+  const dmls = [
     "DELETE from collection_rev_map where revId = (SELECT revId FROM revision WHERE benchmarkId = :benchmarkId and `version` = :version and `release` = :release)",
-    "DELETE FROM revision WHERE benchmarkId = :benchmarkId and `version` = :version and `release` = :release",
-    "DELETE FROM check_content WHERE digest NOT IN (select checkDigest from rev_group_rule_map)",
-    "DELETE FROM fix_text WHERE digest NOT IN (select fixDigest from rev_group_rule_map)",
-    "DELETE FROM rule_version_check_digest WHERE ruleId NOT IN (select DISTINCT ruleId from rev_group_rule_map)"
-]
-  let currentRevDmls = [
+    "DELETE FROM revision WHERE benchmarkId = :benchmarkId and `version` = :version and `release` = :release"
+  ]
+  const currentRevDmls = [
     "DELETE from current_rev where benchmarkId = :benchmarkId",
     `INSERT INTO current_rev (
         revId,
@@ -922,7 +995,10 @@ exports.deleteRevisionByString = async function(benchmarkId, revisionStr, svcSta
         v_current_rev
       WHERE
         v_current_rev.benchmarkId = :benchmarkId`,
-    "DELETE FROM stig WHERE benchmarkId NOT IN (select benchmarkId FROM current_rev)"
+    // Scoped to this benchmarkId, the only one that can have lost its last revision.
+    // Unscoped, the delete locks every stig record, and each new STIG assignment
+    // needs a shared lock on its stig record.
+    "DELETE FROM stig WHERE benchmarkId = :benchmarkId AND benchmarkId NOT IN (select benchmarkId FROM current_rev)"
   ]
 
   let connection;
@@ -947,13 +1023,16 @@ exports.deleteRevisionByString = async function(benchmarkId, revisionStr, svcSta
       const [drRows] = await connection.query({sql: 'SELECT collectionId FROM default_rev WHERE benchmarkId = :benchmarkId and revId = :revId', namedPlaceholders: true}, binds)
       const wasDefaultRev = !!drRows.length
 
+      for (const sql of dmls) {
+        await connection.query({sql, namedPlaceholders: true}, binds)
+      }
+      await deleteUnreferencedRuleContent(connection)
+
       // re-materialize current_rev if we're deleting the current revision
       if (wasCurrentRev) {
-        dmls = dmls.concat(currentRevDmls)
-      }
-  
-      for (const sql of dmls) {
-       await connection.query({sql, namedPlaceholders: true}, binds)
+        for (const sql of currentRevDmls) {
+          await connection.query({sql, namedPlaceholders: true}, binds)
+        }
       }
 
       // re-calculate review statistics and repopulate default_rev from view if we've affected default_rev
@@ -990,14 +1069,11 @@ exports.deleteRevisionByString = async function(benchmarkId, revisionStr, svcSta
  **/
 exports.deleteStigById = async function(benchmarkId, userObject, svcStatus = {}) {
 
-  let dmls = [
+  const dmls = [
     "DELETE from stig where benchmarkId = :benchmarkId",
     "DELETE from current_rev where benchmarkId = :benchmarkId",
     "DELETE from collection_rev_map where benchmarkId = :benchmarkId",
-    "DELETE from default_rev where benchmarkId = :benchmarkId",
-    "DELETE FROM check_content WHERE digest NOT IN (select checkDigest from rev_group_rule_map)",
-    "DELETE FROM fix_text WHERE digest NOT IN (select fixDigest from rev_group_rule_map)",
-    "DELETE FROM rule_version_check_digest WHERE ruleId NOT IN (select DISTINCT ruleId from rev_group_rule_map)"
+    "DELETE from default_rev where benchmarkId = :benchmarkId"
   ]
 
   let connection;
@@ -1020,9 +1096,10 @@ exports.deleteStigById = async function(benchmarkId, userObject, svcStatus = {})
       for (const sql of dmls) {
         await connection.query({sql, namedPlaceholders: true}, binds)
       }
-   
-      await dbUtils.updateStatsAssetStig( connection, {benchmarkId})
-   
+      await deleteUnreferencedRuleContent(connection)
+      // No stats update: deleting the stig record cascaded to every stig_asset_map
+      // record of the benchmarkId.
+
       await connection.commit()  
     }
     await dbUtils.retryOnDeadlock(transaction, svcStatus)
