@@ -34,6 +34,12 @@ const executeRequest = async (url, method, token, body = null) => {
   }
 }
 
+// GET returning the raw body text, for non-JSON responses such as CSV
+const executeRequestText = async (url, token) => {
+  const response = await fetch(url, { headers: { Authorization: `Bearer ${token}` } })
+  return { status: response.status, body: await response.text() }
+}
+
 /**
  * Generic function to output metrics data to a JSON file
  * @param {string} testCaseName - The test case name
@@ -295,7 +301,8 @@ const importReview = async (collectionId, assetId, ruleId = "SV-106179r1_rule") 
   return res.json()
 }
 
-const uploadTestStig = async (filename) => {
+// uploadName sets the filename the API sees, e.g. a CUI_ prefix marks the revision CUI
+const uploadTestStig = async (filename, uploadName = filename) => {
 
   const __filename = fileURLToPath(import.meta.url)
   const __dirname = dirname(__filename)
@@ -307,7 +314,7 @@ const uploadTestStig = async (filename) => {
   const blob = new Blob([fileContent], { type: 'text/xml' })
 
   const formData = new FormData()
-  formData.append('importFile', blob, filename)
+  formData.append('importFile', blob, uploadName)
 
 
   const response = await fetch(`${baseUrl}/stigs?elevate=true&clobber=true`, {
@@ -758,6 +765,7 @@ export {
   deleteStigByRevision,
   getUUIDSubString,
   executeRequest,
+  executeRequestText,
   outputMetricsToJSON,
   wait,
 }
