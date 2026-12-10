@@ -57,7 +57,7 @@ async function write (level, component, type, data) {
 }
 
 // Base64 decoding
-const atob = (data) => Buffer.from(data, 'base64').toString('ascii')
+const atob = (data) => Buffer.from(data, 'base64').toString('utf8')
 
 // Request headers, other than authorization, whose values are credentials. When sent, they are logged as true.
 const maskedHeaders = ['cookie', 'proxy-authorization']
@@ -74,8 +74,12 @@ function sanitizeHeaders () {
     if (config.log.mode !== 'combined') {
       const payload = authorization.match(/^Bearer [[A-Za-z0-9-_=]+\.([[A-Za-z0-9-_=]+?)\./)?.[1]
       if (payload) {
-        headers.accessToken = JSON.parse(atob(payload))
-      } 
+        // A payload that does not decode must not prevent the log entry from being written
+        try {
+          headers.accessToken = JSON.parse(atob(payload))
+        }
+        catch {}
+      }
     }
   }
   else {
