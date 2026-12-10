@@ -1438,18 +1438,25 @@ exports.getHighestMarkingByRevisions = async function (stigRevisions) {
     return 'U'
   }
   
-  const revisionCriteria = stigRevisions.map(() => {
-    return `(r.benchmarkId = ? AND r.revisionStr = ?)`
+  // 'latest' matches the revision that current_rev holds for the benchmarkId
+  const revisionCriteria = stigRevisions.map(({revisionStr}) => {
+    return revisionStr === 'latest' ? `(r.benchmarkId = ? AND cr.revId IS NOT NULL)` : `(r.benchmarkId = ? AND r.revisionStr = ?)`
   }).join(' OR ')
   
   const binds = []
   for (const {benchmarkId, revisionStr} of stigRevisions) {
-    binds.push(benchmarkId, revisionStr)
+    if (revisionStr === 'latest') {
+      binds.push(benchmarkId)
+    }
+    else {
+      binds.push(benchmarkId, revisionStr)
+    }
   }
   
   const sql = `
     SELECT r.marking 
     FROM revision r 
+    LEFT JOIN current_rev cr ON r.revId = cr.revId
     WHERE (${revisionCriteria}) AND r.marking IS NOT NULL
     ORDER BY r.marking ASC
     LIMIT 1
