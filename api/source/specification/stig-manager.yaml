@@ -220,21 +220,41 @@ paths:
           enum:
             - ckl
             - cklb
+            - json
+      - name: projection
+        in: query
+        description: Additional fields to include in JSON checklist responses.
+        schema:
+          type: array
+          items:
+            type: string
+            enum:
+              - rule
+              - detail
+              - comment
+        style: form
+        explode: true
     get:
       tags:
         - Asset
-      summary: Return a multi-STIG CKL for an Asset and its mapped STIGs
+      summary: Return a multi-STIG CKL(B) file, or JSON checklist rows, for an Asset and its mapped STIGs
+      description: |
+        All formats use the Collection's default revision of each requested STIG.
+
+        The `json` format returns one row per Rule, including Rules without a Review. Each row carries its `benchmarkId`, `revisionStr` and the requester's `access` to that Asset/STIG.
       operationId: getChecklistByAsset
       responses:
         '200':
-          description: Review response
+          description: A CKL, CKLB, or JSON array of Checklist rows
           content:
             application/xml:
               schema:
                 $ref: '#/components/schemas/ChecklistCkl'
             application/json:
               schema:
-                $ref: '#/components/schemas/ChecklistCklb'
+                oneOf:
+                  - $ref: '#/components/schemas/ChecklistAsset'
+                  - $ref: '#/components/schemas/ChecklistCklb'
         default:
           description: unexpected error
           content:
@@ -6327,6 +6347,52 @@ components:
           type: string
         system:
           type: string
+    ChecklistAsset:
+      type: array
+      items:
+        additionalProperties: false
+        type: object
+        properties:
+          access:
+            $ref: '#/components/schemas/AclRuleAccess'
+          assetId:
+            $ref: '#/components/schemas/AssetId'
+          autoResult:
+            type: boolean
+          benchmarkId:
+            $ref: '#/components/schemas/BenchmarkId'
+          comment:
+            $ref: '#/components/schemas/CommentaryStringNullable'
+          detail:
+            $ref: '#/components/schemas/CommentaryStringNullable'
+          groupId:
+            $ref: '#/components/schemas/GroupId'
+          groupTitle:
+            $ref: '#/components/schemas/GroupTitle'
+          result:
+            $ref: '#/components/schemas/ChecklistResult'
+          resultEngine:
+            $ref: '#/components/schemas/ResultEngine'
+          revisionStr:
+            $ref: '#/components/schemas/RevisionStr'
+          rule:
+            $ref: '#/components/schemas/RuleProjected'
+          ruleId:
+            $ref: '#/components/schemas/RuleId'
+          ruleTitle:
+            $ref: '#/components/schemas/RuleTitle'
+          severity:
+            $ref: '#/components/schemas/RuleSeverity'
+          status:
+            $ref: '#/components/schemas/ChecklistStatus'
+          statusTs:
+            $ref: '#/components/schemas/StringDateTimeNullable'
+          touchTs:
+            $ref: '#/components/schemas/StringDateTimeNullable'
+          ts:
+            $ref: '#/components/schemas/StringDateTimeNullable'
+          version:
+            $ref: '#/components/schemas/VersionString'
     ChecklistAssetStig:
       type: array
       items:

@@ -189,102 +189,108 @@ exports.queryAssets = async function ({projections = [], filter = {}, grant = {}
   return (rows)
 }
 
+// Shared by queryChecklist and queryChecklistByAsset; expects aliases rgr, rev, review, result, status.
+function checklistColumns (projections = []) {
+  const columns = [
+    'CAST(:assetId as char) as "assetId"',
+    'rgr.ruleId',
+    'rgr.title as "ruleTitle"',
+    'rgr.version',
+    'rgr.groupId',
+    'rgr.groupTitle',
+    'rgr.severity',
+    `result.api as "result"`,
+    `CASE WHEN review.resultEngine = 0 THEN NULL ELSE review.resultEngine END as resultEngine`,
+    `review.autoResult`,
+    `status.api as "status"`,
+    `review.statusTs`,
+    `review.ts`,
+    `review.touchTs`
+  ]
+  if (projections.includes('rule')) {
+    columns.push(`json_object(
+      'ruleId', rgr.ruleId,
+      'severity', rgr.severity,
+      'title', rgr.title,
+      'version', rgr.version,
+      'groupId', rgr.groupId,
+      'groupTitle', rgr.groupTitle,
+      'detail', json_object(
+        'weight', rgr.weight,
+        'vulnDiscussion', rgr.vulnDiscussion,
+        'falsePositives', rgr.falsePositives,
+        'falseNegatives', rgr.falseNegatives,
+        'documentable', rgr.documentable,
+        'mitigations', rgr.mitigations,
+        'severityOverrideGuidance', rgr.severityOverrideGuidance,
+        'potentialImpacts', rgr.potentialImpacts,
+        'thirdPartyTools', rgr.thirdPartyTools,
+        'mitigationControl', rgr.mitigationControl,
+        'responsibility', rgr.responsibility
+      ),
+      'ccis', coalesce(
+        (
+          select json_arrayagg(json_object(
+            'cci', rgrcc.cci,
+            'apAcronym', cci.apAcronym,
+            'definition', cci.definition,
+            'control', crm.parentControl
+          ))
+          from rev_group_rule_cci_map rgrcc
+          inner join cci using (cci)
+          left join cci_reference_map crm using (cci)
+          where rgrcc.rgrId = rgr.rgrId
+        ),
+        json_array()
+      ),
+      'check', json_object(
+        'system', rgr.checkSystem,
+        'content', (
+          select cc.content
+          from check_content cc
+          where cc.digest = rgr.checkDigest
+          limit 1
+        )
+      ),
+      'fix', json_object(
+        'fixref', rgr.fixref,
+        'text', (
+          select ft.text
+          from fix_text ft
+          where ft.digest = rgr.fixDigest
+          limit 1
+        )
+      ),
+      'ruleIds', coalesce(
+        (
+          select json_arrayagg(rvcd2.ruleId)
+          from rule_version_check_digest rvcd2
+          where rvcd2.version = rgr.version
+            and rvcd2.checkDigest = rgr.checkDigest
+        ),
+        json_array()
+      ),
+      'stigs', json_array(
+        json_object(
+          'benchmarkId', rev.benchmarkId,
+          'revisionStr', concat('V', rev.version, 'R', rev.release)
+        )
+      )
+    ) as rule`)
+  }
+  if (projections.includes('detail')) {
+    columns.push('review.detail as "detail"')
+  }
+  if (projections.includes('comment')) {
+    columns.push('review.comment as "comment"')
+  }
+  return columns
+}
+
 exports.queryChecklist = async function (inPredicates, projections = []) {
   let connection
   try {
-    const columns = [
-      'CAST(:assetId as char) as "assetId"',
-      'rgr.ruleId',
-      'rgr.title as "ruleTitle"',
-      'rgr.version',
-      'rgr.groupId',
-      'rgr.groupTitle',
-      'rgr.severity',
-      `result.api as "result"`,
-      `CASE WHEN review.resultEngine = 0 THEN NULL ELSE review.resultEngine END as resultEngine`,
-      `review.autoResult`,
-      `status.api as "status"`,
-      `review.statusTs`,
-      `review.ts`,
-      `review.touchTs`
-    ]
-    if (projections.includes('rule')) {
-      columns.push(`json_object(
-        'ruleId', rgr.ruleId,
-        'severity', rgr.severity,
-        'title', rgr.title,
-        'version', rgr.version,
-        'groupId', rgr.groupId,
-        'groupTitle', rgr.groupTitle,
-        'detail', json_object(
-          'weight', rgr.weight,
-          'vulnDiscussion', rgr.vulnDiscussion,
-          'falsePositives', rgr.falsePositives,
-          'falseNegatives', rgr.falseNegatives,
-          'documentable', rgr.documentable,
-          'mitigations', rgr.mitigations,
-          'severityOverrideGuidance', rgr.severityOverrideGuidance,
-          'potentialImpacts', rgr.potentialImpacts,
-          'thirdPartyTools', rgr.thirdPartyTools,
-          'mitigationControl', rgr.mitigationControl,
-          'responsibility', rgr.responsibility
-        ),
-        'ccis', coalesce(
-          (
-            select json_arrayagg(json_object(
-              'cci', rgrcc.cci,
-              'apAcronym', cci.apAcronym,
-              'definition', cci.definition,
-              'control', crm.parentControl
-            ))
-            from rev_group_rule_cci_map rgrcc
-            inner join cci using (cci)
-            left join cci_reference_map crm using (cci)
-            where rgrcc.rgrId = rgr.rgrId
-          ),
-          json_array()
-        ),
-        'check', json_object(
-          'system', rgr.checkSystem,
-          'content', (
-            select cc.content
-            from check_content cc
-            where cc.digest = rgr.checkDigest
-            limit 1
-          )
-        ),
-        'fix', json_object(
-          'fixref', rgr.fixref,
-          'text', (
-            select ft.text
-            from fix_text ft
-            where ft.digest = rgr.fixDigest
-            limit 1
-          )
-        ),
-        'ruleIds', coalesce(
-          (
-            select json_arrayagg(rvcd2.ruleId)
-            from rule_version_check_digest rvcd2
-            where rvcd2.version = rgr.version
-              and rvcd2.checkDigest = rgr.checkDigest
-          ),
-          json_array()
-        ),
-        'stigs', json_array(
-          json_object(
-            'benchmarkId', rev.benchmarkId,
-            'revisionStr', concat('V', rev.version, 'R', rev.release)
-          )
-        )
-      ) as rule`)
-    }
-    if (projections.includes('detail')) {
-      columns.push('review.detail as "detail"')
-    }
-    if (projections.includes('comment')) {
-      columns.push('review.comment as "comment"')
-    }
+    const columns = checklistColumns(projections)
     const joins = [
       'current_rev rev',
       'left join rev_group_rule_map rgr using (revId)',
@@ -333,6 +339,37 @@ exports.queryChecklist = async function (inPredicates, projections = []) {
       await connection.release()
     }
   }
+}
+
+exports.queryChecklistByAsset = async function ({assetId, benchmarkIds, grant}, projections = []) {
+  const columns = [
+    ...checklistColumns(projections),
+    'rev.benchmarkId',
+    'rev.revisionStr',
+    `coalesce(cae.access, 'rw') as "access"`
+  ]
+  const ctes = [dbUtils.cteAclEffective({grantIds: grant.grantIds})]
+  const joins = [
+    'enabled_asset a',
+    'inner join stig_asset_map sa on a.assetId = sa.assetId',
+    `${grant.roleId === 1 ? 'inner' : 'left'} join cteAclEffective cae on sa.saId = cae.saId`,
+    'inner join default_rev dr on (sa.benchmarkId = dr.benchmarkId and a.collectionId = dr.collectionId)',
+    'inner join revision rev on dr.revId = rev.revId',
+    'inner join rev_group_rule_map rgr on rev.revId = rgr.revId',
+    'left join rule_version_check_digest rvcd on rgr.ruleId = rvcd.ruleId',
+    'left join review on (rvcd.version = review.version and rvcd.checkDigest = review.checkDigest and review.assetId = a.assetId)',
+    'left join result on review.resultId = result.resultId',
+    'left join status on review.statusId = status.statusId'
+  ]
+  const predicates = {
+    statements: ['a.assetId = :assetId', 'sa.benchmarkId IN (:benchmarkIds)'],
+    binds: {assetId, benchmarkIds}
+  }
+  const orderBy = ['rev.benchmarkId', 'substring(rgr.groupId from 3) + 0']
+
+  const sql = dbUtils.makeQueryString({ctes, columns, joins, predicates, orderBy})
+  const [rows] = await dbUtils.pool.query({sql, namedPlaceholders: true}, predicates.binds)
+  return rows
 }
 
 // The cklWebOrDatabase metadata value is the sole web/db determination, compared
