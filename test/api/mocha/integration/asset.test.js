@@ -87,5 +87,17 @@ describe(`GET - getChecklistByAssetStig - /assets/{assetId}/checklists/{benchmar
       const regex = /^inline; filename="U_TxxxxxEST_&bsol;slash&colon;colon\.\.x2-VPN_SRG_TEST-V1R1/
       expect(res.headers['content-disposition'], "Content-Disposition is set with expected filename").to.match(regex)
     })
+    it('Return the multi-STIG ckl for Asset with reserved chars', async function () {
+      const res = await utils.executeRequest(`${config.baseUrl}/assets/${createdAssetId}/checklists?format=ckl`, 'GET', user.token)
+      expect(res.status).to.eql(200)
+      const regex = /^inline; filename="U_TxxxxxEST_&bsol;slash&colon;colon\.\.x2_\d{4}-\d{2}-\d{2}T\d{4}Z\.ckl"/
+      expect(res.headers['content-disposition'], "Content-Disposition is set with expected filename").to.match(regex)
+    })
+    it('Return the multi-STIG cklB for Asset with reserved chars', async function () {
+      const res = await utils.executeRequest(`${config.baseUrl}/assets/${createdAssetId}/checklists?format=cklb`, 'GET', user.token)
+      expect(res.status).to.eql(200)
+      const regex = /^inline; filename="U_TxxxxxEST_&bsol;slash&colon;colon\.\.x2_\d{4}-\d{2}-\d{2}T\d{4}Z\.cklb"/
+      expect(res.headers['content-disposition'], "Content-Disposition is set with expected filename").to.match(regex)
+    })
   })
 })
