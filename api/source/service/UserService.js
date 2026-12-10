@@ -230,7 +230,9 @@ exports.addOrUpdateUser = async function (writeAction, userId, body, projection,
     await dbUtils.retryOnDeadlock(transaction, svcStatus)
   }
   catch (err) {
-    await connection.rollback()
+    if (typeof connection !== 'undefined') {
+      await connection.rollback()
+    }
     throw err
   }
   finally {

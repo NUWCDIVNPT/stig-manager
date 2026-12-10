@@ -535,7 +535,6 @@ exports.addOrUpdateCollection = async function(writeAction, collectionId, body, 
         }
         else if (writeAction !== dbUtils.WRITE_ACTION.CREATE) {
           await connection.query(`DELETE FROM collection_grant WHERE collectionId = ?`, [collectionId])
-          await connection.query(`DELETE FROM collection_grant_group WHERE collectionId = ?`, [collectionId]) 
         }
       }
 
@@ -1519,15 +1518,20 @@ exports.putAssetsByCollectionLabelId = async function (collectionId, labelId, as
       const [clIdRows] = await connection.query( sqlGetClId, [ labelId ] )
       const clId = clIdRows[0].clId
   
-      let sqlDelete = `
-      DELETE FROM 
-        collection_label_asset_map
-      WHERE 
-        clId = ?`
-      if (assetIds.length > 0) {
-        sqlDelete += ' and assetId NOT IN ?'
-      }  
-      await connection.query( sqlDelete, [ clId, [assetIds] ] )
+      // The label's mappings are read without locks and the removed ones deleted by
+      // primary key. A delete ranged on clId holds gap locks that block Asset
+      // creation from mapping the label. The delete is a join driven by the claIds
+      // so that each record is found by key and only those records are locked.
+      const [mappings] = await connection.query(`SELECT claId, assetId FROM collection_label_asset_map WHERE clId = ?`, [clId])
+      const requestedAssetIds = new Set(assetIds.map(String))
+      const removedClaIds = mappings.filter(row => !requestedAssetIds.has(String(row.assetId))).map(row => row.claId)
+      if (removedClaIds.length > 0) {
+        await connection.query(`
+          DELETE cla
+          FROM
+            JSON_TABLE(?, '$[*]' COLUMNS (claId INT PATH '$')) ids
+            straight_join collection_label_asset_map cla on cla.claId = ids.claId`, [JSON.stringify(removedClaIds)])
+      }
       // Push any bind values
       const binds = []
       for (const assetId of assetIds) {
