@@ -16,6 +16,7 @@ function expectedMarking (classification, stigMarking) {
 }
 
 const archiveBody = [{ assetId, stigs: [{ benchmarkId, revisionStr }] }]
+const archiveLatestBody = [{ assetId, stigs: [{ benchmarkId, revisionStr: 'latest' }] }]
 const downloads = [
   { name: 'single-STIG ckl', path: `/assets/${assetId}/checklists/${benchmarkId}/${revisionStr}?format=ckl` },
   { name: 'single-STIG cklb', path: `/assets/${assetId}/checklists/${benchmarkId}/${revisionStr}?format=cklb` },
@@ -25,6 +26,9 @@ const downloads = [
   { name: 'ckl archive', path: `/collections/${collectionId}/archive/ckl`, method: 'POST', body: archiveBody },
   { name: 'cklb archive', path: `/collections/${collectionId}/archive/cklb`, method: 'POST', body: archiveBody },
   { name: 'xccdf archive', path: `/collections/${collectionId}/archive/xccdf`, method: 'POST', body: archiveBody },
+  { name: 'ckl archive, latest revision', path: `/collections/${collectionId}/archive/ckl`, method: 'POST', body: archiveLatestBody },
+  { name: 'cklb archive, latest revision', path: `/collections/${collectionId}/archive/cklb`, method: 'POST', body: archiveLatestBody },
+  { name: 'xccdf archive, latest revision', path: `/collections/${collectionId}/archive/xccdf`, method: 'POST', body: archiveLatestBody },
 ]
 
 describe('Checklist download markings - filename prefix', function () {
