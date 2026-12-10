@@ -59,8 +59,16 @@ async function write (level, component, type, data) {
 // Base64 decoding
 const atob = (data) => Buffer.from(data, 'base64').toString('ascii')
 
+// Request headers, other than authorization, whose values are credentials. When sent, they are logged as true.
+const maskedHeaders = ['cookie', 'proxy-authorization']
+
 function sanitizeHeaders () {
   let {authorization, ...headers} = this
+  for (const name of maskedHeaders) {
+    if (headers[name] !== undefined) {
+      headers[name] = true
+    }
+  }
   if (authorization !== undefined) {
     headers.authorization = true
     if (config.log.mode !== 'combined') {
@@ -190,11 +198,14 @@ function requestLogger (req, res, next) {
   next()
 }
 
+// Environment variables whose values are secrets and are masked wherever the environment is serialized
+const maskedEnvVars = ['STIGMAN_DB_PASSWORD', 'STIGMAN_API_TLS_KEY_PASSPHRASE']
+
 function serializeEnvironment () {
   let env = {}
   for (const [key, value] of Object.entries(process.env)) {
     if (/^(NODE|STIGMAN)_/.test(key)) {
-      env[key] = key === 'STIGMAN_DB_PASSWORD' ? '*' : value
+      env[key] = maskedEnvVars.includes(key) ? '*' : value
     }
   }
   return env
@@ -329,6 +340,7 @@ module.exports = {
   sanitizeHeaders, 
   serializeRequest,
   serializeEnvironment,
+  maskedEnvVars,
   writeError, 
   writeWarn, 
   writeInfo, 

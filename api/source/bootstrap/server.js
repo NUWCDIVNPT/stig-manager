@@ -50,7 +50,7 @@ async function startServer(app, startTime) {
   server.on('upgrade', (request) => {
     logger.writeInfo('server', 'upgrade-request', { 
       url: request.url,
-      headers: request.headers,
+      headers: { ...request.headers, toJSON: logger.sanitizeHeaders },
       remoteAddress: request.socket.remoteAddress
     })
   })

@@ -73,7 +73,12 @@ const config = {
         tls: {
             key_file: process.env.STIGMAN_API_TLS_KEY_FILE,
             key_passphrase: process.env.STIGMAN_API_TLS_KEY_PASSPHRASE,
-            cert_file: process.env.STIGMAN_API_TLS_CERT_FILE
+            cert_file: process.env.STIGMAN_API_TLS_CERT_FILE,
+            toJSON: function () {
+                let {key_passphrase, ...props} = this
+                props.key_passphrase = !!key_passphrase
+                return props
+            }
         }
     },
     database: {

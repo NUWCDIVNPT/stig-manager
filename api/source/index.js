@@ -36,7 +36,7 @@ async function run() {
     await startServer(app, startTime)
   }
   catch (err) {
-    logger.writeError(err.message)
+    logger.writeError('app', 'startup', {message: 'Application failed to start', error: serializeError(err)})
     state.setState('fail')
   }
 }
