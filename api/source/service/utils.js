@@ -202,6 +202,20 @@ function getPoolConfig() {
 }
 
 /**
+ * Returns a copy of the pool configuration for logging.
+ * The password and the TLS private key are reported only as set or not set.
+ * @param {Object} poolConfig - The pool configuration object.
+ * @returns {Object} The copy to log.
+ */
+function serializePoolConfig({password, ssl, ...props}) {
+  props.password = !!password
+  if (ssl) {
+    props.ssl = { ...ssl, key: !!ssl.key }
+  }
+  return props
+}
+
+/**
  * Patches the pool to emit a 'remove' event when a connection is removed.
  * @param {Object} promisePool - The mysql2 PromisePool object.
  */
@@ -287,7 +301,7 @@ module.exports.initializeDatabase = async function () {
   try {
     // Create the connection pool
     const poolConfig = getPoolConfig()
-    logger.writeDebug('mysql', 'poolConfig', { ...poolConfig })
+    logger.writeDebug('mysql', 'poolConfig', serializePoolConfig(poolConfig))
 
     _this.pool = mysql.createPool(poolConfig)
     attachPoolEventHandlers(_this.pool)

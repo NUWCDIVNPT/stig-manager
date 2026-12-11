@@ -1017,7 +1017,7 @@ exports.getAppInfo = async function(options = {}) {
     const environment = {}
     for (const [key, value] of Object.entries(environmentVariables)) {
       if (/^(NODE|STIGMAN)_/.test(key)) {
-        environment[key] = key === 'STIGMAN_DB_PASSWORD' ? '***' : value
+        environment[key] = logger.maskedEnvVars.includes(key) ? '***' : value
       }
     }
     const {platform, arch, nodejsVersion, cpus, osMachine, osName, osRelease} = header
