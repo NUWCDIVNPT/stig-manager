@@ -208,6 +208,31 @@ describe('PUT - Collection', function () {
         })
       })
 
+      describe('replaceCollection - /collections/{collectionId} - empty grants', function () {
+
+        after(async function () {
+          // the request removes every grant, which the tests that follow rely on
+          await utils.loadAppData()
+        })
+
+        it('Replace a Collection, send an empty grants array',async function () {
+
+          const putRequest = {
+            name: "TestPutCollectionEmptyGrants",
+            grants: []
+          }
+          const res = await utils.executeRequest(`${config.baseUrl}/collections/${reference.testCollection.collectionId}?projection=grants&projection=owners`, 'PUT', iteration.token, putRequest)
+
+          if(distinct.canModifyOwnerGrants === false){
+              expect(res.status).to.eql(403)
+              return
+          }
+          expect(res.status).to.eql(200)
+          expect(res.body.grants).to.eql([])
+          expect(res.body.owners).to.eql([])
+        })
+      })
+
       describe('putCollectionMetadata - /collections/{collectionId}/metadata', function () {
 
         it('Set all metadata of a Collection',async function () {
