@@ -1,3 +1,19 @@
+1.6.21
+-------
+
+Changes:
+
+  - (UI) clientV2: Grids now remember their search, filters, and sort for the session, and active filters are easier to see.
+  - (UI) clientV2: Added default sorts and more sortable columns.
+  - (API) Masked additional secrets in log entries and the App Info report.
+  - (API) Setting the assets of a label no longer blocks concurrent asset creation.
+  - (API) Fixed updating a collection with an empty ``grants`` array failing.
+  - (API) Minor fixes to STIG import cleanup, error handling, and request logging.
+  - (API/UI) Added classification markings to metrics CSV exports, clientV2 asset CSV exports, and multi-STIG CKLB filenames. Checklist downloads that include a FOUO STIG are now marked ``CUI``.
+  - (UI/Docs) Compressed screenshots to reduce release archive size.
+  - (Tests) Added tests for export markings, log secret masking, and empty collection grants.
+  - (Dependencies) Updated ``@nuwcdivnpt/stig-manager-client-modules`` to v1.6.10 and other dependencies.
+
 1.6.20
 -------
 
