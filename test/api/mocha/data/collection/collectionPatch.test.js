@@ -147,6 +147,26 @@ describe('PATCH - Collection', function () {
             expect(res.status).to.eql(403)
           })
         })
+        describe('updateCollection - /collections/{collectionId} - empty grants', function () {
+
+          after(async function () {
+            // the request removes every grant, including the one the beforeEach reset relies on
+            await utils.loadAppData()
+          })
+
+          it('Patch test collection, send an empty grants array',async function () {
+
+            const res = await utils.executeRequest(`${config.baseUrl}/collections/${reference.testCollection.collectionId}?projection=grants&projection=owners`, 'PATCH', iteration.token, {grants: []})
+
+            if(distinct.canModifyOwnerGrants === false){
+                expect(res.status).to.eql(403)
+                return
+            }
+            expect(res.status).to.eql(200)
+            expect(res.body.grants).to.eql([])
+            expect(res.body.owners).to.eql([])
+          })
+        })
         describe('patchCollectionLabelById - /collections/{collectionId}/labels/{labelId}', function () {
 
           it('Patch test collection label, change color, description and name ',async function () {
