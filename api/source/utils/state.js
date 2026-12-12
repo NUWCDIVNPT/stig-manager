@@ -1,5 +1,6 @@
 const EventEmitter = require('events')
 const logger = require('./logger')
+const { serializeError } = require('./serializeError')
 
 /**
  * Represents the state of the API.
