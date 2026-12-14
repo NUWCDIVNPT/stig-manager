@@ -281,6 +281,13 @@ BEGIN
     CALL task_output('warn', 'no retention Task is assigned to any Job; snapshot storage will grow without bound');
   END IF;
 
+  -- READ COMMITTED makes the INSERT ... SELECT below a consistent read of the
+  -- live tables. Under the server's REPEATABLE READ it would take shared
+  -- next-key locks on every stig_asset_map, asset and collection row it scans
+  -- and hold them until COMMIT, stalling review and Asset writes for the
+  -- length of the capture. The rollups still agree with the fine grain: they
+  -- read only the rows this transaction inserted, which it always sees.
+  SET TRANSACTION ISOLATION LEVEL READ COMMITTED;
   START TRANSACTION;
 
   -- Fine-grain rows per (Collection, Asset, STIG)
