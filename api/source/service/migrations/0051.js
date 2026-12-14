@@ -548,7 +548,8 @@ BEGIN
   DROP TEMPORARY TABLE IF EXISTS t_thin_doomed;
 END`,
 
-  // delete_disabled() with metrics snapshot cleanup added
+  // delete_disabled() with metrics snapshot cleanup added, before the
+  // collection rows it is keyed on are deleted
   `DROP PROCEDURE IF EXISTS delete_disabled`,
 
   `CREATE PROCEDURE delete_disabled()
@@ -638,19 +639,10 @@ BEGIN
     END IF;
     drop temporary table if exists t_assetIds;
 
-    SET v_curMinId = 1;
-    SET v_curMaxId = v_curMinId + v_incrementValue;
-    IF v_numCollectionIds > 0 THEN
-      CALL task_output('info', concat('deleting ', v_numCollectionIds, ' collections'));
-      REPEAT
-        delete from collection where collectionId IN (
-            select collectionId from t_collectionIds where seq >= v_curMinId and seq < v_curMaxId
-          );
-        SET v_curMinId = v_curMinId + v_incrementValue;
-        SET v_curMaxId = v_curMaxId + v_incrementValue;
-      UNTIL ROW_COUNT() = 0 END REPEAT;
-    END IF;
-
+    -- Snapshots go before the collection rows: the disabled collection rows
+    -- are how this task finds the Collections to purge, so a run interrupted
+    -- here leaves them in place and the next run finishes the purge instead
+    -- of orphaning the snapshot rows.
     IF v_numCollectionIds > 0 THEN
       CALL task_output('info', concat('deleting metrics snapshots for ', v_numCollectionIds, ' Collections'));
       -- The fine-grain tier can hold millions of rows for one Collection, so
@@ -669,6 +661,19 @@ BEGIN
         WHERE collectionId IN (SELECT collectionId FROM t_collectionIds);
       DELETE FROM metrics_snapshot_collection
         WHERE collectionId IN (SELECT collectionId FROM t_collectionIds);
+    END IF;
+
+    SET v_curMinId = 1;
+    SET v_curMaxId = v_curMinId + v_incrementValue;
+    IF v_numCollectionIds > 0 THEN
+      CALL task_output('info', concat('deleting ', v_numCollectionIds, ' collections'));
+      REPEAT
+        delete from collection where collectionId IN (
+            select collectionId from t_collectionIds where seq >= v_curMinId and seq < v_curMaxId
+          );
+        SET v_curMinId = v_curMinId + v_incrementValue;
+        SET v_curMaxId = v_curMaxId + v_incrementValue;
+      UNTIL ROW_COUNT() = 0 END REPEAT;
     END IF;
 
     drop temporary table if exists t_collectionIds;

@@ -489,12 +489,25 @@ describe('Metrics Snapshots', function () {
       // Run delete_disabled — it also deletes the collection row itself, so
       // the snapshot read API can no longer address the Collection and the
       // removal is asserted against the tables.
-      await runTask('WipeDeletedObjects')
+      const runId = await runTask('WipeDeletedObjects')
 
       expect(await countSnapshotRows(pool, 'metrics_snapshot_collection', TEST_COLLECTION_ID))
         .to.equal(0, 'metrics_snapshot_collection rows should be removed')
+      expect(await countSnapshotRows(pool, 'metrics_snapshot_stig', TEST_COLLECTION_ID))
+        .to.equal(0, 'metrics_snapshot_stig rows should be removed')
       expect(await countSnapshotRows(pool, 'metrics_snapshot_stig_asset', TEST_COLLECTION_ID))
         .to.equal(0, 'metrics_snapshot_stig_asset rows should be removed')
+
+      // The disabled collection rows are how the task finds the Collections
+      // to purge, so the snapshots must go first: a run interrupted between
+      // the two steps then retries the purge rather than orphaning the rows
+      // run output is listed newest first; reverse it into run order
+      const messages = (await getRunOutputMessages(runId)).reverse()
+      const purgeAt = messages.findIndex(m => /^deleting metrics snapshots for \d+ Collections$/.test(m))
+      const collectionsAt = messages.findIndex(m => /^deleting \d+ collections$/.test(m))
+      expect(purgeAt, 'output should report the snapshot purge').to.be.at.least(0)
+      expect(collectionsAt, 'output should report the collection delete').to.be.at.least(0)
+      expect(purgeAt, 'snapshots are purged before the collection rows are deleted').to.be.lessThan(collectionsAt)
       // The collection itself is deleted by delete_disabled; loadAppData in block E restores DB state
     })
   })
