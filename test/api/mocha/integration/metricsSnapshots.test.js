@@ -51,6 +51,24 @@ function isoWeekKey (date) {
   return `${d.getFullYear()}-W${week}`
 }
 
+/** The captures metrics_snapshots_retain (daily 60 / weekly 180 / total 366)
+ *  keeps out of one Collection's captures, ascending: everything newer than
+ *  the daily horizon, the last capture of each ISO week or month in the weekly
+ *  zone, the last capture of each month in the monthly zone. Keepers are the
+ *  max capture of each period among the Collection's own captures. */
+function expectedRetainSurvivors (ats) {
+  const weekKeepers = new Set(groupMax(ats, at => isoWeekKey(new Date(at.replace(' ', 'T')))))
+  const monthKeepers = new Set(groupMax(ats, at => at.slice(0, 7)))
+  const dailyCutoff = daysAgoAt6(60).slice(0, 10) + ' 00:00:00'
+  const weeklyCutoff = daysAgoAt6(180).slice(0, 10) + ' 00:00:00'
+  const totalCutoff = daysAgoAt6(366).slice(0, 10) + ' 00:00:00'
+  return ats.filter(at =>
+    at < totalCutoff ? false
+      : at >= dailyCutoff ? true
+        : at >= weeklyCutoff ? (weekKeepers.has(at) || monthKeepers.has(at)) : monthKeepers.has(at)
+  ).sort()
+}
+
 /** The maximum value of each group: [maxOfGroup1, maxOfGroup2, ...] */
 function groupMax (values, keyFn) {
   const maxByKey = new Map()
@@ -326,16 +344,8 @@ describe('Metrics Snapshots', function () {
 
       // Expected survivors, replicating the SP rule: keepers are the max
       // seeded capture of each ISO week / calendar month
-      const weekKeepers = new Set(groupMax(seededAts, at => isoWeekKey(new Date(at.replace(' ', 'T')))))
-      const monthKeepers = new Set(groupMax(seededAts, at => at.slice(0, 7)))
-      const dailyCutoff = daysAgoAt6(60).slice(0, 10) + ' 00:00:00'
-      const weeklyCutoff = daysAgoAt6(180).slice(0, 10) + ' 00:00:00'
+      const expected = expectedRetainSurvivors(seededAts)
       const totalCutoff = daysAgoAt6(366).slice(0, 10) + ' 00:00:00'
-      const expected = seededAts.filter(at =>
-        at < totalCutoff ? false
-          : at >= dailyCutoff ? true
-            : at >= weeklyCutoff ? (weekKeepers.has(at) || monthKeepers.has(at)) : monthKeepers.has(at)
-      ).sort()
       const expired = seededAts.filter(at => at < totalCutoff).length
       expect(expired, 'seed layout should produce expired captures').to.be.greaterThan(0)
 
@@ -348,8 +358,49 @@ describe('Metrics Snapshots', function () {
       const messages = await getRunOutputMessages(runId)
       const removed = seededAts.length - expected.length
       expect(removed - expired, 'seed layout should produce something to thin').to.be.greaterThan(0)
-      expect(messages.some(m => new RegExp(`removed ${removed} captures \\(${expired} past the retention horizon\\):`).test(m)),
+      expect(messages.some(m => new RegExp(`removed ${removed} Collection captures from ${removed} capture times \\(${expired} past the retention horizon\\):`).test(m)),
         `output should report removing ${removed} captures, ${expired} expired`).to.be.true
+    })
+
+    it('chooses keepers per Collection, so a Collection whose captures stop keeps its own last capture of each period', async function () {
+      await clearSnapshots(pool)
+      const OTHER_COLLECTION_ID = reference.scrapCollection.collectionId
+
+      // Collection 21 is captured daily across the weekly zone. The other
+      // Collection is captured on the same days until it stops (opted out, say)
+      // partway through an ISO week, so its last capture of that week is
+      // earlier than Collection 21's. The stop day is the first one from 100
+      // days back that is not a Sunday (a Monday-Saturday day always has a
+      // later day in its ISO week) and not the last day of a month (whose
+      // capture Collection 21 also keeps, as its monthly keeper).
+      const allDays = Array.from({ length: 40 }, (_, i) => 80 + i)
+      const stopDay = [100, 101, 102].find(n =>
+        new Date(daysAgoAt6(n).replace(' ', 'T')).getDay() !== 0 &&
+        daysAgoAt6(n).slice(0, 7) === daysAgoAt6(n - 1).slice(0, 7))
+      const ats21 = allDays.map(daysAgoAt6)
+      const atsOther = allDays.filter(n => n >= stopDay).map(daysAgoAt6)
+      const benchmarks = [{ benchmarkId: 'VPN_SRG_TEST', revisionStr: 'V1R1' }]
+      await seedTiers({ collectionId: TEST_COLLECTION_ID, days: ats21, benchmarks, assetIds: [TEST_ASSET_ID] })
+      await seedTiers({ collectionId: OTHER_COLLECTION_ID, days: atsOther, benchmarks, assetIds: [TEST_ASSET_ID] })
+
+      await runTask('RetainMetricsSnapshots')
+
+      const expected21 = expectedRetainSurvivors(ats21)
+      const expectedOther = expectedRetainSurvivors(atsOther)
+      // The layout has to exercise the rule: the other Collection's last
+      // capture is a keeper for it but not for Collection 21
+      const stopAt = daysAgoAt6(stopDay)
+      expect(expectedOther, 'stop-day capture is the other Collection\'s week keeper').to.include(stopAt)
+      expect(expected21, 'stop-day capture is not Collection 21\'s keeper').to.not.include(stopAt)
+
+      for (const table of SNAPSHOT_TABLES) {
+        for (const [collectionId, expected] of [[TEST_COLLECTION_ID, expected21], [OTHER_COLLECTION_ID, expectedOther]]) {
+          const [rows] = await pool.query(
+            `SELECT DISTINCT DATE_FORMAT(snapshotAt, '%Y-%m-%d %H:%i:%s') AS at FROM ${table}
+             WHERE collectionId = ? ORDER BY at`, [collectionId])
+          expect(rows.map(r => r.at), `${table}, Collection ${collectionId}`).to.deep.equal(expected)
+        }
+      }
     })
 
     it('is idempotent: a second run removes nothing', async function () {

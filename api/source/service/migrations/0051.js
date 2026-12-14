@@ -393,11 +393,14 @@ END`,
   // the monthly keeper once it ages past the weekly horizon, so a month-end
   // capture that is not also a week-end is never lost); between the weekly
   // and total horizons only the last capture of each month survives. Keepers
-  // match the read path bucket rule (MAX snapshotAt per period), so weekly
-  // and monthly charts are identical before and after thinning. Every snapshot table is pruned by
-  // the same snapshotAt set to preserve cross-tier parity and drill-down.
-  // Deletes run one capture at a time against the snapshotAt indexes, so a
-  // run that has fallen behind still progresses in bounded steps.
+  // are chosen per Collection by the read path's bucket rule (MAX snapshotAt
+  // per Collection and period), so a Collection's weekly and monthly charts
+  // are identical before and after thinning even when its captures stop
+  // early (opted out, disabled) while other Collections' captures go on.
+  // Every snapshot table is pruned by the same (collectionId, snapshotAt) set
+  // to preserve cross-tier parity and drill-down. Deletes run one capture
+  // time at a time against the snapshotAt indexes, so a run that has fallen
+  // behind still progresses in bounded steps.
   `DROP PROCEDURE IF EXISTS metrics_snapshots_retain`,
 
   `CREATE PROCEDURE metrics_snapshots_retain(
@@ -414,6 +417,7 @@ BEGIN
   DECLARE v_total_cutoff DATETIME;
   DECLARE v_doomed INT DEFAULT 0;
   DECLARE v_expired INT DEFAULT 0;
+  DECLARE v_times INT DEFAULT 0;
   DECLARE v_seq INT DEFAULT 1;
   DECLARE v_at DATETIME;
   DECLARE v_rows_mssa BIGINT DEFAULT 0;
@@ -462,57 +466,85 @@ BEGIN
   SET v_weekly_cutoff = DATE(UTC_TIMESTAMP() - INTERVAL v_weekly DAY);
   SET v_total_cutoff  = DATE(UTC_TIMESTAMP() - INTERVAL v_total DAY);
 
-  -- Collect doomed capture timestamps from the collection tier, which records
-  -- every capture across all tables: every capture past the total horizon
-  -- plus the non-keeper captures of the weekly and monthly zones
+  -- Collect the doomed (Collection, capture) pairs from the collection tier,
+  -- which records every capture of every Collection across all tables: each
+  -- capture past the total horizon plus the non-keeper captures of the
+  -- weekly and monthly zones, with keepers chosen within each Collection
   DROP TEMPORARY TABLE IF EXISTS t_thin_doomed;
   CREATE TEMPORARY TABLE t_thin_doomed (
+    collectionId INT NOT NULL,
+    at           DATETIME NOT NULL,
+    PRIMARY KEY (at, collectionId)
+  );
+  INSERT INTO t_thin_doomed (collectionId, at)
+    SELECT s.collectionId, s.snapshotAt
+    FROM metrics_snapshot_collection s
+      LEFT JOIN (
+        SELECT collectionId, MAX(snapshotAt) AS keeperAt FROM metrics_snapshot_collection
+        GROUP BY collectionId, YEARWEEK(snapshotAt, 3)
+      ) wk ON wk.collectionId = s.collectionId AND wk.keeperAt = s.snapshotAt
+      LEFT JOIN (
+        SELECT collectionId, MAX(snapshotAt) AS keeperAt FROM metrics_snapshot_collection
+        GROUP BY collectionId, EXTRACT(YEAR_MONTH FROM snapshotAt)
+      ) mo ON mo.collectionId = s.collectionId AND mo.keeperAt = s.snapshotAt
+    WHERE s.snapshotAt < v_daily_cutoff
+      AND (s.snapshotAt < v_total_cutoff
+        OR (s.snapshotAt >= v_weekly_cutoff AND wk.keeperAt IS NULL AND mo.keeperAt IS NULL)
+        OR (s.snapshotAt <  v_weekly_cutoff AND mo.keeperAt IS NULL));
+  SELECT COUNT(*) INTO v_doomed FROM t_thin_doomed;
+  SELECT COUNT(*) INTO v_expired FROM t_thin_doomed WHERE at < v_total_cutoff;
+
+  -- The distinct capture times among the doomed pairs drive the delete loop
+  DROP TEMPORARY TABLE IF EXISTS t_thin_doomed_at;
+  CREATE TEMPORARY TABLE t_thin_doomed_at (
     seq INT AUTO_INCREMENT PRIMARY KEY,
     at  DATETIME NOT NULL
   );
-  INSERT INTO t_thin_doomed (at)
-    SELECT s.snapshotAt
-    FROM (
-        SELECT DISTINCT snapshotAt FROM metrics_snapshot_collection
-        WHERE snapshotAt < v_daily_cutoff
-      ) s
-      LEFT JOIN (
-        SELECT MAX(snapshotAt) AS keeperAt FROM metrics_snapshot_collection
-        GROUP BY YEARWEEK(snapshotAt, 3)
-      ) wk ON wk.keeperAt = s.snapshotAt
-      LEFT JOIN (
-        SELECT MAX(snapshotAt) AS keeperAt FROM metrics_snapshot_collection
-        GROUP BY EXTRACT(YEAR_MONTH FROM snapshotAt)
-      ) mo ON mo.keeperAt = s.snapshotAt
-    WHERE s.snapshotAt < v_total_cutoff
-       OR (s.snapshotAt >= v_weekly_cutoff AND wk.keeperAt IS NULL AND mo.keeperAt IS NULL)
-       OR (s.snapshotAt <  v_weekly_cutoff AND mo.keeperAt IS NULL)
-    ORDER BY s.snapshotAt;
-  SELECT COUNT(*) INTO v_doomed FROM t_thin_doomed;
-  SELECT COUNT(*) INTO v_expired FROM t_thin_doomed WHERE at < v_total_cutoff;
+  INSERT INTO t_thin_doomed_at (at)
+    SELECT DISTINCT at FROM t_thin_doomed ORDER BY at;
+  SELECT COUNT(*) INTO v_times FROM t_thin_doomed_at;
 
   IF v_doomed = 0 THEN
     CALL task_output('info', 'no captures eligible for removal');
   ELSE
-    CALL task_output('info', concat('removing ', v_doomed, ' captures (',
+    CALL task_output('info', concat('removing ', v_doomed,
+      ' Collection captures from ', v_times, ' capture times (',
       v_expired, ' past the retention horizon)'));
-    WHILE v_seq <= v_doomed DO
-      SELECT at INTO v_at FROM t_thin_doomed WHERE seq = v_seq;
+    WHILE v_seq <= v_times DO
+      SELECT at INTO v_at FROM t_thin_doomed_at WHERE seq = v_seq;
+      -- Each delete reads one capture time through its snapshotAt index and
+      -- removes only the rows of the Collections doomed at that time. The
+      -- hints hold that plan: left to itself the optimizer drives from the
+      -- doomed list into a collectionId-leading index, which reads every
+      -- capture a Collection has ever had for each capture time removed.
       -- Fine grain first and the collection tier last: the collection tier is
       -- the capture record above, so an interrupted run recomputes correctly
-      DELETE FROM metrics_snapshot_stig_asset WHERE snapshotAt = v_at;
+      DELETE /*+ JOIN_ORDER(mssa, d) INDEX(mssa ix_mssa_snapshotAt) */ mssa
+        FROM metrics_snapshot_stig_asset mssa
+        INNER JOIN t_thin_doomed d
+          ON d.at = mssa.snapshotAt AND d.collectionId = mssa.collectionId
+        WHERE mssa.snapshotAt = v_at;
       SET v_rows_mssa = v_rows_mssa + ROW_COUNT();
-      DELETE FROM metrics_snapshot_stig WHERE snapshotAt = v_at;
+      DELETE /*+ JOIN_ORDER(mss, d) INDEX(mss ix_mss_snapshotAt) */ mss
+        FROM metrics_snapshot_stig mss
+        INNER JOIN t_thin_doomed d
+          ON d.at = mss.snapshotAt AND d.collectionId = mss.collectionId
+        WHERE mss.snapshotAt = v_at;
       SET v_rows_mss = v_rows_mss + ROW_COUNT();
-      DELETE FROM metrics_snapshot_collection WHERE snapshotAt = v_at;
+      DELETE msc FROM metrics_snapshot_collection msc
+        INNER JOIN t_thin_doomed d
+          ON d.at = msc.snapshotAt AND d.collectionId = msc.collectionId
+        WHERE msc.snapshotAt = v_at;
       SET v_rows_msc = v_rows_msc + ROW_COUNT();
       SET v_seq = v_seq + 1;
     END WHILE;
-    CALL task_output('info', concat('removed ', v_doomed, ' captures (',
+    CALL task_output('info', concat('removed ', v_doomed,
+      ' Collection captures from ', v_times, ' capture times (',
       v_expired, ' past the retention horizon): ',
       v_rows_mssa, ' Asset by STIG rows, ', v_rows_mss, ' STIG rows, ',
       v_rows_msc, ' Collection rows'));
   END IF;
+  DROP TEMPORARY TABLE IF EXISTS t_thin_doomed_at;
   DROP TEMPORARY TABLE IF EXISTS t_thin_doomed;
 END`,
 
