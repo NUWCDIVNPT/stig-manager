@@ -539,7 +539,7 @@ async function deleteUnreferencedRuleContent (connection, {ruleVersionCheckDiges
 
 exports.insertManualBenchmark = async function (b, clobber, svcStatus = {}) {
 
-  let connection
+  let connection, readConnection
   try {
     const stats = {}
     let totalstart = process.hrtime() 
@@ -569,6 +569,13 @@ exports.insertManualBenchmark = async function (b, clobber, svcStatus = {}) {
       await connection.query(ddl[tempTable].drop)
       await connection.query(ddl[tempTable].create)
     }
+
+    // The transaction reads committed assignments on a second connection just before
+    // it updates stats. That connection is taken from the pool now. Once the
+    // transaction holds its locks, the requests waiting on them can hold every other
+    // connection in the pool, and a request for one would wait behind them until they
+    // time out.
+    readConnection = await dbUtils.pool.getConnection()
 
     async function transaction() {
       let result, hrstart, hrend, action = 'inserted'
@@ -690,13 +697,13 @@ exports.insertManualBenchmark = async function (b, clobber, svcStatus = {}) {
       // only hold the locks longer.
       const [affected] = await connection.query(`SELECT collectionId FROM default_rev WHERE benchmarkId = ? and revId = ?`, [benchmarkId, dml.revision.binds.revId])
       if (affected.length) {
-        // The assignments are read again, on another connection, because this
+        // The assignments are read again, on the second connection, because this
         // transaction cannot see an assignment committed after its own first read.
         // Such an assignment had its stats calculated against the previous default
         // revision. One that commits after this read was held up by the current_rev
         // and default_rev locks taken above, so its stats are calculated against the
         // new one.
-        const [committedAssignments] = await dbUtils.pool.query(`
+        const [committedAssignments] = await readConnection.query(`
           SELECT sa.saId
           FROM stig_asset_map sa
             inner join asset a on a.assetId = sa.assetId
@@ -727,6 +734,9 @@ exports.insertManualBenchmark = async function (b, clobber, svcStatus = {}) {
     throw err
   }
   finally {
+    if (typeof readConnection !== 'undefined') {
+      await readConnection.release()
+    }
     if (typeof connection !== 'undefined') {
       await connection.release()
     }

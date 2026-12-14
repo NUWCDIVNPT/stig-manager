@@ -475,7 +475,10 @@ from
   from
     validated_reviews vr
   where
-    error is null and reviewId is null 
+    error is null and reviewId is null
+    and not exists (
+      select 1 from review r
+      where r.assetId = vr.assetId and r.version = vr.version and r.checkDigest = vr.checkDigest)
   `
   const sqlUpdateReviews = `
   update
@@ -515,6 +518,7 @@ from
     if (counts[0].failedValidations) {
       ;[validationErrors] = await connection.query('select CAST(assetId AS CHAR) as assetId, ruleId, error from validated_reviews where error is not null LIMIT 50')
     }
+    let inserted = 0
     async function transaction () {
       await connection.query('START TRANSACTION')
 
@@ -530,7 +534,14 @@ from
         await connection.query(sqlUpdateReviews) 
       }
       if (counts[0].inserts) {
-        await connection.query(sqlInsertReviews) 
+        // Validation ran before this transaction, so another request might since have
+        // inserted a Review that validation planned as an insert. The table has no
+        // unique key to refuse a second one, so the insert leaves out a Review that
+        // now exists. Its NOT EXISTS is a locking read: it waits for an uncommitted
+        // insert of the same Review and then sees it. Two requests that insert the
+        // same Review at once deadlock, and the one that is retried leaves it out.
+        const [resultInsert] = await connection.query(sqlInsertReviews)
+        inserted = resultInsert.affectedRows
       }
       // The written reviews are resolved with a snapshot read to the saIds whose
       // stats they affect (through each benchmark's default revision), so the
@@ -557,7 +568,7 @@ from
     if (dryRun) {
       return {willInsert: counts[0].inserts, willUpdate: counts[0].updates, willFailValidation: counts[0].failedValidations, validationErrors}
     }
-    return {inserted: counts[0].inserts, updated: counts[0].updates, failedValidation: counts[0].failedValidations, validationErrors}
+    return {inserted, updated: counts[0].updates, failedValidation: counts[0].failedValidations, validationErrors}
   }
   catch (err) {
     if (typeof connection !== 'undefined') {
@@ -1312,6 +1323,15 @@ from
 where
   error is null and reviewId is null 
 `
+  const sqlInsertedSinceValidation = `
+select
+  vr.ruleId
+from
+  tt_validated_review vr
+  inner join review r on (r.assetId = vr.assetId and r.version = vr.version and r.checkDigest = vr.checkDigest)
+where
+  vr.error is null and vr.reviewId is null
+`
   try {
     connection = await dbUtils.pool.getConnection()
     
@@ -1332,11 +1352,24 @@ where
       ;[validationErrors] = await connection.query('select ruleId, error as reason from tt_validated_review where error is not null LIMIT 50')
     }
 
+    let inserted = 0
     async function transaction () {
       await connection.query('START TRANSACTION')
       // Locking the asset record serializes Review writes for the Asset. Concurrent
       // posts for one Asset otherwise deadlock each other when they update its stats.
       await connection.query(`SELECT assetId FROM asset WHERE assetId = @assetId FOR UPDATE`)
+      // Validation ran before this transaction, so another request might since have
+      // inserted a Review that validation planned as an insert. The table has no
+      // unique key to refuse a second one, so those Reviews are found here and left
+      // out of the insert. A request that inserted a Review for this Asset had
+      // committed before the Asset lock was granted, and this is the first plain read
+      // of the transaction, so it sees that Review. The check is not a NOT EXISTS on
+      // the insert because there it is a locking read, and the gap locks it holds on
+      // review deadlock concurrent posts to other Assets.
+      let insertedSinceValidation = []
+      if (counts[0].inserts) {
+        ;[insertedSinceValidation] = await connection.query(sqlInsertedSinceValidation)
+      }
       if (counts[0].updates) {
         // The history records to prune are read without locks and deleted by primary key.
         // Pruning in one statement holds gap locks on review_history that deadlock
@@ -1349,7 +1382,10 @@ where
         await connection.query(sqlUpdateReviews) 
       }
       if (counts[0].inserts) {
-        await connection.query(sqlInsertReviews) 
+        const [resultInsert] = insertedSinceValidation.length
+          ? await connection.query(`${sqlInsertReviews} and ruleId not in ?`, [[insertedSinceValidation.map(row => row.ruleId)]])
+          : await connection.query(sqlInsertReviews)
+        inserted = resultInsert.affectedRows
       }
       await dbUtils.updateStatsByAsset(connection, assetId)
       await connection.commit()
@@ -1360,7 +1396,7 @@ where
       rejected: validationErrors,
       affected: {
         updated: counts[0].updates,
-        inserted: counts[0].inserts
+        inserted
       }
     }
   }
