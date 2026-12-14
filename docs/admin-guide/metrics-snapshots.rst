@@ -10,6 +10,44 @@ access, because snapshots always aggregate the whole Collection).
 This page is for administrators who want to adjust the capture schedule,
 control which Collections are included, and manage retention.
 
+.. _metrics-snapshots-default-on:
+
+Enabled by default on install and upgrade
+-----------------------------------------
+
+.. important::
+   Installing or upgrading to a release with this feature turns snapshot
+   capture on for every enabled Collection, with no action by an
+   administrator. Review this section before upgrading if you need to control
+   when capture starts or how much storage it uses.
+
+The database migration that adds this feature also:
+
+- creates the **Metrics Snapshots** Job and schedules it to run every day at
+  03:00, database server time. The first run is at 03:00 on the day after the
+  migration runs.
+- includes every enabled Collection. Capture is opt-out: a Collection is
+  captured unless its ``metricsSnapshotsEnabled`` setting is turned off, and
+  existing Collections do not have the setting, so they are all included.
+
+Each run records a snapshot of every included Collection and then applies
+retention, so snapshot storage grows for about a year and then levels off.
+See `Storage sizing`_ to estimate the size for your deployment.
+
+If you do not want capture to start on its own, do one of the following before
+03:00 on the day after the upgrade:
+
+- **Turn capture off for the whole deployment.** In **Service Jobs**, edit
+  **Metrics Snapshots** and disable its event. This also stops retention,
+  because both tasks run in the same Job. Snapshots already recorded stay in
+  the database. Enable the event again to resume.
+- **Exclude particular Collections.** Turn off the Collection's
+  **Capture metrics snapshots for this Collection** setting, as described in
+  `Excluding a Collection`_. Other Collections are still captured.
+
+The schedule is also created on a new installation, so a new deployment starts
+recording snapshots the night after it is installed.
+
 Capturing snapshots
 -------------------
 
@@ -54,8 +92,11 @@ history. For 60 days every capture is kept; from 60 to 180 days the last
 capture of each week is kept, and so is the last capture of each month (it is
 the monthly keeper once it ages further); from 180 to 366 days only the last
 capture of each month is kept; beyond 366 days captures are removed entirely.
-Because the Timeline's weekly and monthly resolutions already plot the last
-capture of each period, thinning does not change those charts.
+The weekly and monthly keepers are chosen separately for each Collection, from
+that Collection's own captures. Because the Timeline's weekly and monthly
+resolutions already plot each Collection's last capture of each period,
+thinning does not change those charts, even for a Collection that stopped
+being captured partway through a week or month.
 
 Retention runs after every capture as the second task of the **Metrics
 Snapshots** Job, so a nightly schedule thins at most one day of captures per
