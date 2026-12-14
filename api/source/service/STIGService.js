@@ -522,7 +522,7 @@ exports.insertManualBenchmark = async function (b, clobber, svcStatus = {}) {
         await connection.query('DELETE FROM revision WHERE revId = ?', [gExistingRevision])
         const cleanupDml = [
           "DELETE FROM check_content WHERE digest NOT IN (select checkDigest from rev_group_rule_map)",
-          "DELETE FROM fix_text WHERE digest NOT IN (select digest from rev_group_rule_map)"
+          "DELETE FROM fix_text WHERE digest NOT IN (select fixDigest from rev_group_rule_map)"
         ]
         for (const query of cleanupDml) {
           await connection.query(query)
