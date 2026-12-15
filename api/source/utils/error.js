@@ -60,6 +60,15 @@ class InternalError extends SmError {
   }
 }
 
+class LockContentionError extends SmError {
+  constructor(detail) {
+    super('The database could not complete the request because of concurrent activity. Retry the request.')
+    this.status = 503
+    this.detail = detail
+    this.headers = { 'Retry-After': '1' }
+  }
+}
+
 class OIDCProviderError extends SmError {
   constructor(detail) {
     super('OIDC Provider is unreachable, unable to validate token.')
@@ -156,6 +165,7 @@ module.exports = {
   ClientError,
   UnprocessableError,
   OIDCProviderError,
+  LockContentionError,
   SigningKeyNotFoundError,
   NoTokenError,
   OutOfScopeError,
