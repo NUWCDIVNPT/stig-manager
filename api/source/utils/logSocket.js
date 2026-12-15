@@ -120,7 +120,8 @@ class LogSession {
     }
       if (msgObj.type === 'authorize' && (typeof msgObj.data?.token === 'string')) {
         const loggedMessage = this.deepClone(msgObj);
-        loggedMessage.data.token = this.decodeToken(msgObj.data.token) || loggedMessage.data.token;
+        // Log the claims of the token. A token that does not decode is logged only as present.
+        loggedMessage.data.token = this.decodeToken(msgObj.data.token) || true;
         logger.writeInfo(component, 'message-receive', { sessionId: this.sessionId, ...loggedMessage });
       } else {
         logger.writeInfo(component, 'message-receive', { sessionId: this.sessionId, ...msgObj });
