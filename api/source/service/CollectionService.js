@@ -1761,6 +1761,34 @@ exports.writeStigPropsByCollectionStig = async function ({collectionId, benchmar
   
     async function transaction () {
       await connection.query('START TRANSACTION')
+      // Locks are taken in the order used by the other writers of these tables:
+      // stig_asset_map, then collection_rev_map, then default_rev.
+      let addedAssetIds = []
+      if (assetIds) {
+        // The benchmarkId's assignments in the Collection are read without locks, then
+        // deleted and inserted by their unique key (benchmarkId, assetId). A delete
+        // that joins asset to find them can range over the benchmarkId's assignments
+        // in every Collection, or over every assignment in this Collection, and
+        // holds gap locks that block assignments from being created.
+        const [assignments] = await connection.query(`
+          SELECT sa.assetId
+          FROM stig_asset_map sa
+            inner join enabled_asset a on sa.assetId = a.assetId
+          WHERE a.collectionId = ? and sa.benchmarkId = ?`, [collectionId, benchmarkId])
+        const assignedAssetIds = new Set(assignments.map(row => String(row.assetId)))
+        const requestedAssetIds = new Set(assetIds.map(String))
+        for (const assetId of assignedAssetIds) {
+          if (!requestedAssetIds.has(assetId)) {
+            await connection.query(`DELETE FROM stig_asset_map WHERE benchmarkId = ? and assetId = ?`, [benchmarkId, assetId])
+          }
+        }
+        addedAssetIds = [...requestedAssetIds].filter(assetId => !assignedAssetIds.has(assetId))
+        if (addedAssetIds.length) {
+          const binds = addedAssetIds.map(assetId => [benchmarkId, assetId])
+          await connection.query(`INSERT IGNORE INTO stig_asset_map (benchmarkId, assetId) VALUES ?`, [binds])
+        }
+      }
+
       if (defaultRevisionStr === 'latest' || assetIds?.length === 0) {
         await connection.query('DELETE FROM collection_rev_map WHERE collectionId = ? and benchmarkId = ?', [collectionId, benchmarkId])
       }
@@ -1770,28 +1798,48 @@ exports.writeStigPropsByCollectionStig = async function ({collectionId, benchmar
           await connection.query(`INSERT INTO collection_rev_map (collectionId, benchmarkId, revId)
           VALUES (?, ?, ?) AS new ON DUPLICATE KEY UPDATE revId = new.revId`, [collectionId, benchmarkId, revisions[0].revId])
         }
-      }  
-      if (assetIds) {
-        let sqlDeleteStigAsset = `
-        DELETE stig_asset_map FROM 
-          stig_asset_map
-          left join enabled_asset a on stig_asset_map.assetId = a.assetId
-        WHERE
-          a.collectionId = ?
-          and stig_asset_map.benchmarkId = ?${assetIds.length > 0 ? ' and stig_asset_map.assetId NOT IN ?': ''}`
-        
-        // DELETE from stig_asset_map, which will cascade into user_stig_aset_map
-        await connection.query( sqlDeleteStigAsset, [ collectionId, benchmarkId, [assetIds] ] )
-        
-        if (assetIds.length) {
-          const binds = assetIds.map( assetId => [benchmarkId, assetId])
-          // INSERT into stig_asset_map
-          const sqlInsertBenchmarks = `INSERT IGNORE INTO stig_asset_map (benchmarkId, assetId) VALUES ?`
-          await connection.query(sqlInsertBenchmarks, [ binds ])
-        }
       }
-      await dbUtils.updateDefaultRev(connection, {collectionId, benchmarkId})
-      await dbUtils.updateStatsAssetStig(connection, {collectionId, benchmarkId})
+
+      // adds the default_rev record if the STIG is now assigned, removes it if not
+      await dbUtils.syncDefaultRevs(connection, {collectionId, benchmarkIds: [benchmarkId]})
+      let defaultRevisionChanged = false
+      if (defaultRevisionStr) {
+        // syncDefaultRevs leaves an existing default_rev record as it is, so a
+        // changed or removed revision pin is applied to it here. The record is read
+        // with a lock first: a locking read returns its latest committed revId, which
+        // is the one the stored stats were calculated from. A plain read could return
+        // an older one.
+        const sqlRevId = `SELECT revId FROM default_rev WHERE collectionId = ? and benchmarkId = ?`
+        const [[before]] = await connection.query(`${sqlRevId} FOR UPDATE`, [collectionId, benchmarkId])
+        await connection.query(`
+          UPDATE default_rev dr
+            inner join current_rev cr on cr.benchmarkId = dr.benchmarkId
+            left join collection_rev_map crm on (crm.collectionId = dr.collectionId and crm.benchmarkId = dr.benchmarkId)
+          SET
+            dr.revId = coalesce(crm.revId, cr.revId),
+            dr.revisionPinned = crm.revId is not null
+          WHERE
+            dr.collectionId = ? and dr.benchmarkId = ?`, [collectionId, benchmarkId])
+        const [[after]] = await connection.query(sqlRevId, [collectionId, benchmarkId])
+        defaultRevisionChanged = before?.revId !== after?.revId
+      }
+
+      // Stats are calculated from the rules of the default revision. If that changed,
+      // every assignment of the STIG in the Collection is recalculated. Otherwise
+      // only the added assignments need stats. Stats are updated by saId so the
+      // update locks only those assignments.
+      let statsTargets = []
+      if (defaultRevisionChanged) {
+        ;[statsTargets] = await connection.query(`
+          SELECT sa.saId
+          FROM stig_asset_map sa
+            inner join enabled_asset a on sa.assetId = a.assetId
+          WHERE a.collectionId = ? and sa.benchmarkId = ?`, [collectionId, benchmarkId])
+      }
+      else if (addedAssetIds.length) {
+        ;[statsTargets] = await connection.query(`SELECT saId FROM stig_asset_map WHERE benchmarkId = ? and assetId IN ?`, [benchmarkId, [addedAssetIds]])
+      }
+      await dbUtils.updateStatsBySaIds(connection, statsTargets.map(row => row.saId))
       await connection.commit()
     }  
   }
@@ -2273,12 +2321,20 @@ exports.exportToCollection = async function ({srcCollectionId, dstCollectionId, 
           left join enabled_asset a on (t_arg.assetName = a.name and a.collectionId = @dstCollectionId)
           left join stig_asset_map sa on (t_arg.benchmarkId collate utf8mb4_0900_as_cs = sa.benchmarkId and a.assetId = sa.assetId)`
       },
-      deleteDefaultRev: {
-        query: `DELETE FROM default_rev where collectionId = @dstCollectionId`,
-        runningText: "Preparing Assets"
-      },
+      // Adds the default_rev records that are missing for the exported STIGs. The
+      // destination's existing records are not rewritten: that would hold exclusive
+      // locks on them for the whole export and block Review posts to the destination.
       insertDefaultRev: {
-        query: `INSERT INTO default_rev(collectionId, benchmarkId, revId, revisionPinned) SELECT collectionId, benchmarkId, revId, revisionPinned FROM v_default_rev where collectionId = @dstCollectionId`,
+        query: `INSERT IGNORE INTO default_rev (collectionId, benchmarkId, revId, revisionPinned)
+        select
+          @dstCollectionId,
+          cr.benchmarkId,
+          coalesce(crm.revId, cr.revId),
+          crm.revId is not null
+        from
+          (select distinct benchmarkId collate utf8mb4_0900_as_cs as benchmarkId from t_arg) arg
+          inner join current_rev cr on cr.benchmarkId = arg.benchmarkId
+          left join collection_rev_map crm on (crm.collectionId = @dstCollectionId and crm.benchmarkId = cr.benchmarkId)`,
         finishText: 'Created Asset/STIG maps',
         runningText: "Preparing Assets"
       },
@@ -2367,12 +2423,12 @@ exports.exportToCollection = async function ({srcCollectionId, dstCollectionId, 
             review_history rh
             inner join t_incoming_review r using (reviewId)
           )
-        delete review_history
-        FROM 
-           review_history
-           left join historyRecs on review_history.historyId = historyRecs.historyId 
-        WHERE 
-           historyRecs.rowNum > ((select historyMax from t_collection_setting) - 1)`,
+        select
+          historyRecs.historyId
+        from
+          historyRecs
+        where
+          historyRecs.rowNum > ((select historyMax from t_collection_setting) - 1)`,
            runningText: `Preparing reviews`,
            finishText: `Preparing reviews`
       },
@@ -2435,8 +2491,8 @@ exports.exportToCollection = async function ({srcCollectionId, dstCollectionId, 
     await connection.query('set @srcCollectionId = ?, @dstCollectionId = ?, @userId = ?, @json = ?',
     [parseInt(srcCollectionId), parseInt(dstCollectionId), parseInt(userObject.userId), JSON.stringify(assetStigArguments)])
     const prepQueries = ['dropArg', 'createArg', 'dropCollectionSetting', 'createCollectionSetting', 'dropSrcReviewId', 'createSrcReviewId']
-    const assetQueries = ['insertAsset', 'dropAssetIdMap', 'createAssetIdMap', 'insertStigAssetMap', 'deleteDefaultRev', 'insertDefaultRev']
-    const reviewExportQueries = ['pruneHistory', 'insertHistory', 'upsertReview']
+    const assetQueries = ['insertAsset', 'dropAssetIdMap', 'createAssetIdMap', 'insertStigAssetMap', 'insertDefaultRev']
+    const reviewExportQueries = ['insertHistory', 'upsertReview']
     const counts = {
       assetsCreated: 0,
       stigsMapped: 0,
@@ -2445,6 +2501,8 @@ exports.exportToCollection = async function ({srcCollectionId, dstCollectionId, 
     }
 
     async function transaction () {
+      // a deadlock retry repeats the transaction, so the counts start over
+      counts.assetsCreated = counts.stigsMapped = counts.reviewsInserted = counts.reviewsUpdated = 0
       progressJson = {
         stage: 'prepare',
         stepCount: prepQueries.length,
@@ -2499,6 +2557,12 @@ exports.exportToCollection = async function ({srcCollectionId, dstCollectionId, 
           const [count] = await connection.query(sql.countIncomingReview.query)
           counts.reviewsInserted += count[0].inserted
           counts.reviewsUpdated += count[0].updated
+          // The history records to prune are read without locks and deleted by primary
+          // key. Pruning in one statement holds gap locks on review_history until the
+          // export commits, and Review posts to the destination wait on them or
+          // deadlock when they insert history.
+          const [prunable] = await connection.query(sql.pruneHistory.query)
+          await dbUtils.deleteReviewHistoryByIds(connection, prunable.map(row => row.historyId))
           for (const query of reviewExportQueries) {
             await connection.query(sql[query].query)
           }
