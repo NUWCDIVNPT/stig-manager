@@ -289,7 +289,7 @@ module.exports.getChecklistByAsset = async function (req, res, next) {
 
     const dateString = escape.filenameComponentFromDate()
     if (format === 'cklb') {
-      writer.writeInlineFile(res, JSON.stringify(response.cklb), `${response.assetName}_${dateString}.cklb`, 'application/json') 
+      writer.writeInlineFile(res, JSON.stringify(response.cklb), `${response.marking}_${response.assetName}_${dateString}.cklb`, 'application/json')
     }
     else if (format === 'ckl') {
       const builder = new XMLBuilder({
@@ -379,7 +379,7 @@ module.exports.attachAssetsToStig = async function attachAssetsToStig (req, res,
     let collection = await CollectionService.getCollection( collectionId, ['assets'], false, req.userObject)
     let collectionAssets = collection.assets.map( a => a.assetId)
     if (assetIds.every( a => collectionAssets.includes(a))) {
-      await AssetService.attachAssetsToStig( collectionId, benchmarkId, assetIds )
+      await AssetService.attachAssetsToStig( collectionId, benchmarkId, assetIds, res.svcStatus )
       let response = await AssetService.getAssetsByStig({collectionId, benchmarkId, projections, grant})
       res.json(response)
     }
