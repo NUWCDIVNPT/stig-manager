@@ -169,9 +169,13 @@ const chartOptions = computed(() => {
       x: {
         type: 'time',
         time: {
+          // Snapshots are captured at most once a day, so never let auto-tick
+          // generation drop below day steps. Without this a short range (7d)
+          // ticks every few hours and once-a-day captures read as several
+          // points a day. The tooltip keeps the exact capture time.
+          minUnit: 'day',
           tooltipFormat: 'PP HH:mm',
           displayFormats: {
-            hour: 'MMM d HH:mm',
             day: 'MMM d',
             week: 'MMM d',
             month: 'MMM yyyy',
