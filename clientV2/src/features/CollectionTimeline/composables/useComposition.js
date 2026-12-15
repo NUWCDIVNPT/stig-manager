@@ -13,13 +13,13 @@ import { latestOf, toPoint } from '../lib/seriesRows.js'
 // up from the floor and the empty space above them (up to 100%) IS the
 // unassessed remainder, so completion reads as the fill rising toward the top.
 // It still appears in the legend (with its share) via `legendOnly`, where
-// a quiet grey swatch stands in for that unfilled space. Bottom-of-stack first.
+// the dashboard's Unassessed fill stands in for that unfilled space. Bottom-of-stack first.
 const COMPOSITION_BANDS = [
   { label: 'Accepted', color: 'var(--metrics-status-chart-accepted)', note: 'Final stage in the review workflow', val: r => Number(r.accepted || 0) },
   { label: 'Submitted', color: 'var(--metrics-status-chart-submitted)', note: 'Awaiting acceptance', val: r => Number(r.submitted || 0) },
   { label: 'Rejected', color: 'var(--metrics-status-chart-rejected)', note: 'Needs re-evaluation', val: r => Number(r.rejected || 0) },
   { label: 'Saved', color: 'var(--metrics-status-chart-saved)', note: 'Has a Result, not yet Submitted', val: r => Math.max(0, Number(r.assessedCount || 0) - Number(r.accepted || 0) - Number(r.submitted || 0) - Number(r.rejected || 0)) },
-  { label: 'Unassessed', color: '#71717a', legendOnly: true, note: 'No Result yet (the unfilled space above)', val: r => Math.max(0, Number(r.ruleCount || 0) - Number(r.assessedCount || 0)) },
+  { label: 'Unassessed', color: 'var(--metrics-status-chart-unassessed)', legendOnly: true, note: 'No Result yet (the unfilled space above)', val: r => Math.max(0, Number(r.ruleCount || 0) - Number(r.assessedCount || 0)) },
 ]
 
 // A band as a percent of the row rule count (total checks).

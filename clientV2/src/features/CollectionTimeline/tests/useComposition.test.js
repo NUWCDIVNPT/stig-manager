@@ -25,6 +25,11 @@ describe('useComposition', () => {
     expect(c.series.value[0].data[1].detail).toBe('50 of 200')
   })
 
+  it('gives Unassessed the same fill as the dashboard Progress card', () => {
+    const c = useComposition(ref([]))
+    expect(bandByLabel(c, 'Unassessed').color).toBe('var(--metrics-status-chart-unassessed)')
+  })
+
   it('derives Saved as the assessed remainder, floored at zero', () => {
     const c = useComposition(ref([]))
     const saved = bandByLabel(c, 'Saved')
