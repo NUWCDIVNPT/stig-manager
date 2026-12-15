@@ -56,6 +56,19 @@ const { series, totalChecks, latest, latestTip, bands } = useComposition(compute
   border-top: 1px solid var(--color-border-light);
   font-size: var(--text-md);
 }
+/* Legend below the chart: the total is one more item in the flow. */
+.chart-stack--legends-below .legend-total {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: none;
+}
+@container chart-stack (max-width: 640px) {
+  .legend-total {
+    margin-top: 0;
+    padding-top: 0;
+    border-top: none;
+  }
+}
 .legend-total-label {
   color: var(--color-text-dim);
 }

@@ -14,6 +14,7 @@ import { markRevisionChanges } from '../lib/revisionMarkers.js'
 import { groupRows, latestOf, metricValue, toPoint } from '../lib/seriesRows.js'
 import AddChartControl from './AddChartControl.vue'
 import ChartCard from './ChartCard.vue'
+import ChartStack from './ChartStack.vue'
 import MetricChartCard from './MetricChartCard.vue'
 import TimelineLineChart from './TimelineLineChart.vue'
 import TimelinePaneLayout from './TimelinePaneLayout.vue'
@@ -141,7 +142,7 @@ const totalsPrefix = computed(() => {
         No STIGs selected — check one in the panel to plot it.
       </div>
 
-      <template v-else>
+      <ChartStack v-else>
         <MetricChartCard
           v-for="chart in CHARTS"
           :key="chart.key"
@@ -179,7 +180,7 @@ const totalsPrefix = computed(() => {
           {{ totalsPrefix }}
           <span v-for="(t, i) in totals" :key="t.label">{{ t.label }} {{ t.latest }}{{ i < totals.length - 1 ? ',' : '' }}</span>
         </p>
-      </template>
+      </ChartStack>
 
       <template #panel>
         <!-- One shared control panel for every chart (they share selection). -->

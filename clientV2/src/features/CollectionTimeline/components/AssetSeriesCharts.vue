@@ -10,6 +10,7 @@ import { markRevisionChanges } from '../lib/revisionMarkers.js'
 import { formatMetricValue, groupRows, latestOf, metricLegend, metricLines } from '../lib/seriesRows.js'
 import AddChartControl from './AddChartControl.vue'
 import ChartCard from './ChartCard.vue'
+import ChartStack from './ChartStack.vue'
 import CoraChartCard from './CoraChartCard.vue'
 import MetricChartCard from './MetricChartCard.vue'
 import ProgressChartCard from './ProgressChartCard.vue'
@@ -148,7 +149,7 @@ const severityLegend = computed(() => metricLegend(assetTotals.value, SEVERITY_M
     No per-STIG data for this Asset in the selected range.
   </div>
 
-  <div v-else class="asset-charts">
+  <ChartStack v-else legends-below>
     <!-- Assessed, one line per STIG (plus the whole-Asset line in percent mode) -->
     <MetricChartCard
       :chart="ASSESSED_CHART"
@@ -185,15 +186,10 @@ const severityLegend = computed(() => metricLegend(assetTotals.value, SEVERITY_M
     />
 
     <AddChartControl :metrics="addableMetrics" @add="add" />
-  </div>
+  </ChartStack>
 </template>
 
 <style scoped>
-.asset-charts {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-}
 .empty-note {
   padding: 24px;
   text-align: center;

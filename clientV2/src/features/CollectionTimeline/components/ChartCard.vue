@@ -44,24 +44,22 @@ defineEmits(['dismiss'])
         </button>
       </div>
     </div>
-    <div class="chart-row">
-      <div class="chart-canvas">
-        <slot />
-      </div>
-      <!-- Omit the legend rail entirely when there is no legend so the chart
-           spans full width (the per-STIG view uses one shared panel). -->
-      <div v-if="legend || $slots.legend" class="legend-list" :class="{ 'legend-list--scroll': legendScroll }">
-        <slot name="legend">
-          <LegendItem
-            v-for="row in legend"
-            :key="row.key ?? row.label"
-            :color="row.color"
-            :label="row.label"
-            :count="row.count"
-            :tip="row.tip ?? TOOLTIPS.timelineLegend.latest"
-          />
-        </slot>
-      </div>
+    <div class="chart-canvas">
+      <slot />
+    </div>
+    <!-- Omit the legend rail entirely when there is no legend so the chart
+         spans full width (the per-STIG view uses one shared panel). -->
+    <div v-if="legend || $slots.legend" class="legend-list" :class="{ 'legend-list--scroll': legendScroll }">
+      <slot name="legend">
+        <LegendItem
+          v-for="row in legend"
+          :key="row.key ?? row.label"
+          :color="row.color"
+          :label="row.label"
+          :count="row.count"
+          :tip="row.tip ?? TOOLTIPS.timelineLegend.latest"
+        />
+      </slot>
     </div>
   </div>
 </template>
@@ -69,9 +67,18 @@ defineEmits(['dismiss'])
 <style scoped>
 @import '../../CollectionMetrics/components/metrics.css';
 
+/* The card spans ChartStack's chart and legend columns and lays its own chart
+   and legend on them, so they line up with the other cards'. */
+.chart-card {
+  display: grid;
+  grid-template-columns: subgrid;
+  grid-template-rows: auto 1fr;
+  gap: 10px normal;
+}
+
 /* Stack title + subtitle on the left; header actions (e.g. a mode toggle) sit
    to the right. Spacing lives on the action content so an empty slot adds none. */
-.metric-header { align-items: flex-start; }
+.metric-header { align-items: flex-start; grid-column: 1 / -1; }
 .metric-header-text {
   flex: 1;
   min-width: 0;
@@ -104,30 +111,26 @@ defineEmits(['dismiss'])
   color: var(--color-text-primary);
   background: var(--color-background-light);
 }
-.chart-row {
-  display: flex;
-  gap: 14px;
-  align-items: stretch;
-  flex: 1;
-}
 .chart-canvas {
-  flex: 1;
+  min-width: 0;
   min-height: 200px;
   background: var(--color-background-subtle);
   border-radius: 6px;
   overflow: hidden;
 }
-/* Two-column grid (chip | values). Every slotted row spans it as a subgrid,
-   so chips in a list share the widest label's width and the values line up;
-   rows carry no layout of their own. */
+/* No legend: the chart takes the legend column too. */
+.chart-canvas:last-child { grid-column: 1 / -1; }
+/* Two-column grid (chip | values), each column as wide as its content. Every
+   slotted row spans it as a subgrid, so chips in a list share the widest
+   label's width and the values line up; rows carry no layout of their own. */
 .legend-list {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, max-content) auto;
+  justify-content: start;
   align-content: start;
   row-gap: 3px;
   column-gap: 0.75rem;
-  min-width: 240px;
-  max-width: 340px;
+  min-width: 0;
 }
 .legend-list > :deep(*) {
   display: grid;
@@ -141,8 +144,32 @@ defineEmits(['dismiss'])
 .legend-list--scroll {
   max-height: 20rem;
   overflow-y: auto;
-  align-self: flex-start;
+  align-self: start;
   padding-right: 4px;
+}
+/* Legend below the chart (ChartStack's `legendsBelow`, or a narrow stack): its
+   rows flow across the card. */
+.chart-stack--legends-below .legend-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 1.25rem;
+}
+.chart-stack--legends-below .legend-list > :deep(*) {
+  display: flex;
+  gap: 0.5rem;
+  max-width: 100%;
+}
+@container chart-stack (max-width: 640px) {
+  .legend-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 1.25rem;
+  }
+  .legend-list > :deep(*) {
+    display: flex;
+    gap: 0.5rem;
+    max-width: 100%;
+  }
 }
 .metric-subtitle {
   font-size: var(--text-md);

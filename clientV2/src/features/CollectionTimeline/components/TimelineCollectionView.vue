@@ -8,6 +8,7 @@ import { chartFor, COLLECTION_METRICS, INVENTORY_METRICS, SEVERITY_METRICS } fro
 import { formatMetricValue, latestOf, metricLegend, metricLines } from '../lib/seriesRows.js'
 import AddChartControl from './AddChartControl.vue'
 import ChartCard from './ChartCard.vue'
+import ChartStack from './ChartStack.vue'
 import CoraChartCard from './CoraChartCard.vue'
 import MetricChartCard from './MetricChartCard.vue'
 import ProgressChartCard from './ProgressChartCard.vue'
@@ -46,7 +47,7 @@ const customChartsByKey = useChartsByKey(addedMetrics, (m) => {
 </script>
 
 <template>
-  <div class="timeline-views">
+  <ChartStack>
     <!-- Card 1 — Progress, as a stacked composition funnel. -->
     <ProgressChartCard :rows="series" />
 
@@ -77,13 +78,5 @@ const customChartsByKey = useChartsByKey(addedMetrics, (m) => {
     />
 
     <AddChartControl :metrics="addableMetrics" @add="add" />
-  </div>
+  </ChartStack>
 </template>
-
-<style scoped>
-.timeline-views {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-}
-</style>
