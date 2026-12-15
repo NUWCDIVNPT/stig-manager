@@ -714,6 +714,17 @@ describe(`GET - Asset`, function () {
           const res = await utils.executeRequest(`${config.baseUrl}/assets/${reference.deletedAsset.assetId}/checklists`, 'GET', iteration.token)
           expect(res.status).to.eql(403)
         })
+
+        for (const format of ['ckl', 'cklb', 'json']) {
+          it(`should return 403 for format=${format} when the Asset is not in the user's ACL`, async function () {
+            const res = await utils.executeRequest(`${config.baseUrl}/assets/${reference.testAssetNoStigs.assetId}/checklists?format=${format}`, 'GET', iteration.token)
+            if (!distinct.hasAccessToTestAssetNoStigs) {
+              expect(res.status).to.eql(403)
+              return
+            }
+            expect(res.status).to.eql(format === 'json' ? 200 : 204)
+          })
+        }
       })
       describe(`getChecklistByAsset - /assets/{assetId}/checklists?format=json`, function () {
 
