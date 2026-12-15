@@ -765,27 +765,65 @@ exports.getFindingsByCollection = async function( {collectionId, aggregator, ben
       orderBy = ['cci.cci']
       break
   }
-  const ctes = []
+  // The rules that can be findings are the rules of the Collection's default revisions that map to
+  // at least one referenced CCI. That is a few thousand rows at most, so they are materialized once
+  // (NO_MERGE below) and each failed Review is matched to them with a single lookup on
+  // (reviewVersion, checkDigest).
+  const cteRuleBinds = [collectionId]
+  const cteRule = `cteRule as (
+  select
+    dr.benchmarkId,
+    dr.revId,
+    dr.revisionPinned,
+    rgr.rgrId,
+    rgr.groupId,
+    rgr.groupTitle,
+    rgr.groupSeverity,
+    rgr.ruleId,
+    rgr.version,
+    rgr.title,
+    rgr.severity,${projections.includes('rulesWithDiscussion') ? '\n    rgr.vulnDiscussion,' : ''}
+    rvcd.version as reviewVersion,
+    rvcd.checkDigest
+  from
+    default_rev dr
+    inner join rev_group_rule_map rgr on dr.revId = rgr.revId
+    inner join rule_version_check_digest rvcd on rgr.ruleId = rvcd.ruleId
+  where
+    dr.collectionId = ?${benchmarkId ? ' and dr.benchmarkId = ?' : ''}
+    and exists (
+      select 1 from
+        rev_group_rule_cci_map rgrcc
+        inner join cci on rgrcc.cci = cci.cci
+        inner join cci_reference_map crm on cci.cci = crm.cci
+      where rgrcc.rgrId = rgr.rgrId)
+)`
+  if (benchmarkId) cteRuleBinds.push(benchmarkId)
+
+  const ctes = [cteRule]
+  const hints = ['NO_MERGE(rgr)']
+  // STRAIGHT_JOIN fixes the join order: Assets of the Collection, their failed Reviews, the rule(s)
+  // each Review answers, then the Asset's assignment of the rule's STIG. Left to itself the optimizer
+  // underestimates the Reviews per Asset and, on large Collections, drives the join from the rules
+  // through review.idx_vcd (version, checkDigest), reading the matching Reviews of every Collection.
   const joins = [
     'enabled_collection c',
-    'inner join enabled_asset a on (c.collectionId = a.collectionId)',
-    'inner join stig_asset_map sa on a.assetId = sa.assetId',
-    'left join default_rev dr on (sa.benchmarkId = dr.benchmarkId and c.collectionId = dr.collectionId)',
-    'left join rev_group_rule_map rgr on dr.revId = rgr.revId',
-    'left join rev_group_rule_cci_map rgrcc using (rgrId)',
-    'left join rule_version_check_digest rvcd on rgr.ruleId = rvcd.ruleId',
-    // The redundant assetId IN (...) is a no-op semantically -- a.assetId = rv.assetId already
-    // constrains rv to the Collection. It exists to give the optimizer a sargable predicate on
-    // review it can cost before choosing a driver table. Without it, review is estimated at ~1.5K
-    // rows when it yields millions, so the join is driven from idx_vcd (version, checkDigest) across
-    // every Collection and filtered afterward.
-    'inner join review rv on (rvcd.version = rv.version and rvcd.checkDigest = rv.checkDigest and a.assetId = rv.assetId and rv.resultId = 4 and rv.assetId in (select assetId from enabled_asset where collectionId = ?))',
-    'inner join cci on rgrcc.cci = cci.cci',
-    'inner join cci_reference_map crm on cci.cci = crm.cci'
+    'straight_join enabled_asset a on c.collectionId = a.collectionId',
+    'straight_join review rv on (a.assetId = rv.assetId and rv.resultId = 4)',
+    'straight_join cteRule rgr on (rv.version = rgr.reviewVersion and rv.checkDigest = rgr.checkDigest)',
+    'straight_join stig_asset_map sa on (rgr.benchmarkId = sa.benchmarkId and a.assetId = sa.assetId)'
   ]
+  if (aggregator === 'cci' || projections.includes('ccis')) {
+    // Only these outputs need a row per CCI; the others rely on the exists() in cteRule
+    joins.push(
+      'straight_join rev_group_rule_cci_map rgrcc on rgr.rgrId = rgrcc.rgrId',
+      'straight_join cci on rgrcc.cci = cci.cci',
+      'straight_join cci_reference_map crm on cci.cci = crm.cci'
+    )
+  }
   if (grant.roleId === 1) {
-    ctes.push(dbUtils.cteAclEffective({grantIds: grant.grantIds}))
-    joins.push('inner join cteAclEffective cae on sa.saId = cae.saId')
+    ctes.unshift(dbUtils.cteAclEffective({grantIds: grant.grantIds}))
+    joins.push('straight_join cteAclEffective cae on sa.saId = cae.saId')
   }
 
   // Not exposed in API, used internally
@@ -815,7 +853,7 @@ exports.getFindingsByCollection = async function( {collectionId, aggregator, ben
       'name', a.name) order by a.name), ']') as json) as "assets"`)
   }
   if (projections.includes('stigs')) {
-    joins.push('left join revision on dr.revId = revision.revId')
+    joins.push('left join revision on rgr.revId = revision.revId')
     columns.push(`cast(
       concat('[', 
         coalesce (
@@ -825,7 +863,7 @@ exports.getFindingsByCollection = async function( {collectionId, aggregator, ben
                 'benchmarkId', revision.benchmarkId, 
                 'revisionStr', revision.revisionStr, 
                 'benchmarkDate', date_format(revision.benchmarkDateSql,'%Y-%m-%d'),
-                'revisionPinned', CASE WHEN dr.revisionPinned = 1 THEN CAST(true as json) ELSE CAST(false as json) END, 
+                'revisionPinned', CASE WHEN rgr.revisionPinned = 1 THEN CAST(true as json) ELSE CAST(false as json) END, 
                 'ruleCount', revision.ruleCount)
             else null end 
           order by revision.benchmarkId),
@@ -854,9 +892,9 @@ exports.getFindingsByCollection = async function( {collectionId, aggregator, ben
     statements: [
       'c.collectionId = ?'
     ],
-    // binds are positional across the whole rendered query and joins render before predicates,
-    // so the leading bind pairs with the ? in the review join above, not with c.collectionId
-    binds: [collectionId, collectionId]
+    // binds are positional across the whole rendered query and CTEs render before predicates,
+    // so the binds of cteRule come first
+    binds: [...cteRuleBinds, collectionId]
   }
   if (assetId) {
     predicates.statements.push('a.assetId = ?')
@@ -866,17 +904,13 @@ exports.getFindingsByCollection = async function( {collectionId, aggregator, ben
     predicates.statements.push('rv.statusId = ?')
     predicates.binds.push( 3 )
   }
-  if (benchmarkId) {
-    predicates.statements.push('dr.benchmarkId = ?')
-    predicates.binds.push( benchmarkId )
-  }
   if (labelIds || labelNames || labelMatch) {
     const labelFilter = dbUtils.sqlLabelAssetIds({collectionId, labelIds, labelNames, labelMatch})
     predicates.statements.push(labelFilter.statement)
     predicates.binds.push(...labelFilter.binds)
   }
 
-  const sql = dbUtils.makeQueryString({ctes, columns, joins, predicates, groupBy, orderBy, format: true})
+  const sql = dbUtils.makeQueryString({ctes, hints, columns, joins, predicates, groupBy, orderBy, format: true})
   const [rows] = await dbUtils.pool.query(sql)
   return (rows)
 }
