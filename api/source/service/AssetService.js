@@ -341,6 +341,10 @@ exports.queryChecklist = async function (inPredicates, projections = []) {
   }
 }
 
+/**
+ * Returns the checklist of each requested STIG at the Collection default revision, ordered by benchmarkId.
+ * @returns {Promise<{benchmarkId: string, revisionStr: string, access: string, checklist: Object[]}[]>}
+ */
 exports.queryChecklistByAsset = async function ({assetId, benchmarkIds, grant}, projections = []) {
   const columns = [
     ...checklistColumns(projections),
@@ -369,7 +373,13 @@ exports.queryChecklistByAsset = async function ({assetId, benchmarkIds, grant}, 
 
   const sql = dbUtils.makeQueryString({ctes, columns, joins, predicates, orderBy})
   const [rows] = await dbUtils.pool.query({sql, namedPlaceholders: true}, predicates.binds)
-  return rows
+
+  const stigs = new Map()
+  for (const {benchmarkId, revisionStr, access, ...checklistItem} of rows) {
+    if (!stigs.has(benchmarkId)) stigs.set(benchmarkId, {benchmarkId, revisionStr, access, checklist: []})
+    stigs.get(benchmarkId).checklist.push(checklistItem)
+  }
+  return [...stigs.values()]
 }
 
 // The cklWebOrDatabase metadata value is the sole web/db determination, compared
