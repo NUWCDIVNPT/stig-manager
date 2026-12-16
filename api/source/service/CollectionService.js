@@ -2640,6 +2640,34 @@ exports.setGrantByCollection = async function ({collectionId, userId, userGroupI
 }
 
 exports.getEffectiveAclByCollectionUser = async function ({collectionId, userId}) {
+  const sqlAclRules = dbUtils.sqlAclRules({
+    columns: [`	sa.saId,
+	sa.assetId,
+	sa.benchmarkId,
+    cga.grantId,
+	cga.access,
+    json_object('assetId', cast(a.assetId as char), 'name', a.name) as asset,
+    json_object(
+		'grantee', json_remove(json_object(
+			CASE WHEN ud.userId is null THEN 'x' ELSE 'userId' END, CAST(ud.userId AS CHAR),
+			CASE WHEN ud.userId is null THEN 'x' ELSE 'username' END, ud.username,
+			CASE WHEN ug.userGroupId is null THEN 'x' ELSE 'userGroupId' END, CAST(ug.userGroupId AS CHAR),
+			CASE WHEN ug.userGroupId is null THEN 'x' ELSE 'name' END, ug.name,
+            'roleId', cg.roleId
+			), '$.x'),
+		'aclRule', json_remove(json_object(
+			CASE WHEN cga.benchmarkId is null THEN 'x' ELSE 'benchmarkId' END, cga.benchmarkId,
+			CASE WHEN cga.assetId is null THEN 'x' ELSE 'asset' END, 
+			CASE WHEN cga.assetId is null THEN NULL ELSE json_object('assetId', cast(cga.assetId as char), 'name', a.name) END,
+			CASE WHEN cga.clId is null THEN 'x' ELSE 'label' END,
+			CASE WHEN cga.clId is null THEN NULL ELSE json_object('labelId', BIN_TO_UUID(cl.uuid,1), 'name', cl.name) END,
+			'access', cga.access
+		), '$.x')
+	) as aclSource`],
+    joins: `left join user_data ud on cg.userId = ud.userId
+	left join user_group ug on cg.userGroupId = ug.userGroupId`,
+    inClause: `select /*+ NO_MERGE() */ jt.grantId from cteGrantees left join json_table (cteGrantees.grantIds, '$[*]' COLUMNS (grantId INT PATH '$')) jt on true`
+  })
   const sqlSelectEffectiveGrants = `
 with cteGrantees as (
 select 
@@ -2675,59 +2703,7 @@ union
   where
     dt.rn = 1
 ),
-cteAclRules as (select 
-	sa.saId,
-	sa.assetId,
-	sa.benchmarkId,
-    cga.grantId,
-	cga.access,
-    json_object('assetId', cast(a.assetId as char), 'name', a.name) as asset,
-    json_object(
-		'grantee', json_remove(json_object(
-			CASE WHEN ud.userId is null THEN 'x' ELSE 'userId' END, CAST(ud.userId AS CHAR),
-			CASE WHEN ud.userId is null THEN 'x' ELSE 'username' END, ud.username,
-			CASE WHEN ug.userGroupId is null THEN 'x' ELSE 'userGroupId' END, CAST(ug.userGroupId AS CHAR),
-			CASE WHEN ug.userGroupId is null THEN 'x' ELSE 'name' END, ug.name,
-            'roleId', cg.roleId
-			), '$.x'),
-		'aclRule', json_remove(json_object(
-			CASE WHEN cga.benchmarkId is null THEN 'x' ELSE 'benchmarkId' END, cga.benchmarkId,
-			CASE WHEN cga.assetId is null THEN 'x' ELSE 'asset' END, 
-			CASE WHEN cga.assetId is null THEN NULL ELSE json_object('assetId', cast(cga.assetId as char), 'name', a.name) END,
-			CASE WHEN cga.clId is null THEN 'x' ELSE 'label' END,
-			CASE WHEN cga.clId is null THEN NULL ELSE json_object('labelId', BIN_TO_UUID(cl.uuid,1), 'name', cl.name) END,
-			'access', cga.access
-		), '$.x')
-	) as aclSource,
-	case when cga.benchmarkId is not null then 1 else 0 end +
-	  case when cga.assetId is not null then 1 else 0 end +
-	  case when cga.assetId is not null and cga.benchmarkId is not null then 1 else 0 end +
-	  case when cga.clId is not null then 1 else 0 end as specificity
-from
-	collection_grant_acl cga
-    left join collection_grant cg on cga.grantId = cg.grantId
-    left join user_data ud on cg.userId = ud.userId
-    left join user_group ug on cg.userGroupId = ug.userGroupId
-	left join collection_label_asset_map cla on cga.clId = cla.clId
-    left join collection_label cl on cla.clId = cl.clId
-	inner join stig_asset_map sa on (
-	  case when cga.assetId is not null 
-		then cga.assetId = sa.assetId 
-		else true
-	  end and 
-	  case when cga.benchmarkId is not null 
-		then cga.benchmarkId = sa.benchmarkId
-		else true
-	  end and
-	  case when cga.clId is not null 
-		then cla.assetId = sa.assetId
-		else true
-	  end)
-	inner join enabled_asset a on sa.assetId = a.assetId and cg.collectionId = a.collectionId
-where
-	cga.grantId in (
-		select /*+ NO_MERGE() */ jt.grantId from cteGrantees left join json_table (cteGrantees.grantIds, '$[*]' COLUMNS (grantId INT PATH '$')) jt on true
-	)
+cteAclRules as (${sqlAclRules}
 ),
 cteAclRulesRanked as (
     select /*+ NO_MERGE() */
