@@ -176,8 +176,21 @@ const defaultSortField = computed(() => {
 })
 const { sortField, sortOrder } = useGridSort(() => props.stateKey, { field: defaultSortField })
 
-// Rows in the order shown, for picking the top one
-defineExpose({ shownRows: () => dataTableRef.value?.processedData ?? processedGridData.value })
+// Rows in the order shown
+const shownRows = () => dataTableRef.value?.processedData ?? processedGridData.value
+
+// For picking the top row
+defineExpose({ shownRows })
+
+// Sorted by STIG, the last row of each STIG but the bottom one gets a stronger line under it
+function endsStig(index) {
+  if (sortField.value !== 'benchmarkId') {
+    return false
+  }
+  const rows = shownRows()
+  const next = rows[index + 1]
+  return !!next && next.benchmarkId !== rows[index]?.benchmarkId
+}
 
 const columnPt = {
   center: gridColumnPt('center'),
@@ -192,6 +205,7 @@ const dataTablePt = {
   // The first row is the one the Asset Review tour clicks to open the editor.
   // All STIGs read-only rows say so on hover and dim like Collection Review's, unless every row is read only.
   bodyRow: ({ props: { rowData }, context }) => ({
+    'class': { 'row-stig-end': endsStig(context.index) },
     'style': {
       cursor: 'pointer',
       height: 'var(--item-size)',
@@ -499,6 +513,14 @@ const dataTablePt = {
 
 :deep(.p-datatable-tbody > tr:hover) {
   background: var(--color-background-light) !important;
+}
+
+/* Under this row, not over the next, whose badges and icons sit against its top edge. The virtual scroller
+   needs every row the same height, so the thicker border takes its extra pixel from the padding
+   (!important because gridColumnPt sets it inline). */
+:deep(.p-datatable-tbody > tr.row-stig-end > td) {
+  padding-bottom: 0 !important;
+  border-bottom: 2px solid var(--color-text-dim);
 }
 
 :deep(.p-datatable-column-resize-indicator) {

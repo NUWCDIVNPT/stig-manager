@@ -90,6 +90,21 @@ describe('assetChecklistGridTable', () => {
     })
   })
 
+  describe('line between STIGs', () => {
+    const gridData = ['A', 'A', 'B', 'C'].map((benchmarkId, i) => ({ benchmarkId, ruleId: `SV-${i}` }))
+    const visibleFields = new Set(['benchmarkId', 'ruleId'])
+    const ends = () => screen.getAllByTestId('mock-row').map(row => row.classList.contains('row-stig-end'))
+
+    it('marks the last row of each STIG but the bottom one, only while sorted by STIG', async () => {
+      createWrapper({ gridData, visibleFields })
+      expect(ends()).toEqual([false, true, true, false])
+
+      screen.getByTestId('mock-sort').click()
+      await nextTick()
+      expect(ends()).toEqual([false, false, false, false])
+    })
+  })
+
   describe('empty State', () => {
     it('renders empty state message when gridData is empty', () => {
       createWrapper({ gridData: [] })
