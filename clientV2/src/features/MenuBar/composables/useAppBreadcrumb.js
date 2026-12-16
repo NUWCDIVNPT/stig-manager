@@ -248,10 +248,12 @@ export function useAppBreadcrumb() {
     }))
   }
 
-  // Asset Review's STIG picker always starts with All STIGs
+  // Asset Review's STIG picker starts with All STIGs, unless the asset has only one STIG.
+  // All STIGs itself always lists it, as the picker flags a current value missing from its options.
   const stigPickerOptions = computed(() => {
     const stigs = assetStigOptions.value.map(s => ({ ...s, label: s.benchmarkId }))
-    return assetId.value ? [{ benchmarkId: ALL_STIGS, label: 'All STIGs' }, ...stigs] : stigs
+    const hasAllStigs = assetId.value && (stigs.length !== 1 || !benchmarkId.value)
+    return hasAllStigs ? [{ benchmarkId: ALL_STIGS, label: 'All STIGs' }, ...stigs] : stigs
   })
   const stigPickerValue = computed(() => benchmarkId.value ?? ALL_STIGS)
 

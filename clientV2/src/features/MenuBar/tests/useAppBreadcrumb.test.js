@@ -138,13 +138,22 @@ describe('useAppBreadcrumb', () => {
     })
 
     it('starts the STIG picker with All STIGs', async () => {
-      fetchAssetStigs.mockResolvedValue([{ benchmarkId: 'bench-1', revisionStr: 'V1R1' }])
+      fetchAssetStigs.mockResolvedValue([{ benchmarkId: 'bench-1', revisionStr: 'V1R1' }, { benchmarkId: 'bench-2', revisionStr: 'V3R1' }])
       mockRoute({ name: 'collection-asset-review', params: assetParams, query: {} })
       const { stigPickerOptions, stigPickerValue } = useAppBreadcrumb()
       await flushPromises()
 
-      expect(stigPickerOptions.value.map(o => o.label)).toEqual(['All STIGs', 'bench-1'])
+      expect(stigPickerOptions.value.map(o => o.label)).toEqual(['All STIGs', 'bench-1', 'bench-2'])
       expect(stigPickerValue.value).toBe('bench-1')
+    })
+
+    it('leaves All STIGs out when the asset has only one STIG', async () => {
+      fetchAssetStigs.mockResolvedValue([{ benchmarkId: 'bench-1', revisionStr: 'V1R1' }])
+      mockRoute({ name: 'collection-asset-review', params: assetParams, query: {} })
+      const { stigPickerOptions } = useAppBreadcrumb()
+      await flushPromises()
+
+      expect(stigPickerOptions.value.map(o => o.label)).toEqual(['bench-1'])
     })
 
     it('opens All STIGs, dropping the STIG\'s rule', () => {
@@ -163,7 +172,8 @@ describe('useAppBreadcrumb', () => {
     describe('from All STIGs', () => {
       const allParams = { collectionId: 'coll-1', assetId: 'asset-1' }
 
-      it('shows All STIGs as the picked STIG', async () => {
+      it('shows All STIGs as the picked STIG, even with only one STIG', async () => {
+        fetchAssetStigs.mockResolvedValue([{ benchmarkId: 'bench-1', revisionStr: 'V1R1' }])
         mockRoute({ name: 'collection-asset-review-all', params: allParams, query: {} })
         const { stigPickerOptions, stigPickerValue } = useAppBreadcrumb()
         await flushPromises()
