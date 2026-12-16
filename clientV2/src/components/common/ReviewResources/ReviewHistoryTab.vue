@@ -11,8 +11,8 @@ import { getEngineDisplay, getResultDisplay } from '../../../shared/lib/checklis
 import { gridColumnPt } from '../../../shared/lib/dataTablePt.js'
 import { capitalize } from '../../../shared/lib/exportCells.js'
 import { reviewResultSortValue, statusSortValue } from '../../../shared/lib/gridSorts.js'
+import { getApplyReviewTooltip } from '../../../shared/lib/reviewButtonStates.js'
 import { rowHeightPx } from '../../../shared/lib/rowHeights.js'
-import { TOOLTIPS } from '../../../shared/lib/tooltips.js'
 import EngineBadge from '../EngineBadge.vue'
 import GridFilterButton from '../GridFilterButton.vue'
 import LongTextPopover from '../LongTextPopover.vue'
@@ -45,15 +45,11 @@ const props = defineProps({
     type: String,
     default: 'r',
   },
-  currentReview: {
-    type: Object,
-    default: null,
-  },
 })
 
 const emit = defineEmits(['apply-review'])
 
-const { ruleId, collectionId, assetId, accessMode, currentReview } = toRefs(props)
+const { ruleId, collectionId, assetId, accessMode } = toRefs(props)
 
 const reviewEditForm = inject('reviewEditForm')
 
@@ -61,9 +57,8 @@ const {
   formResult,
   formDetail,
   formComment,
+  editable,
 } = reviewEditForm
-
-const editable = computed(() => accessMode.value === 'rw' && (!currentReview.value?.status?.label || currentReview.value.status.label === 'saved' || currentReview.value.status.label === 'rejected'))
 
 const { state: fullReviewHistory, isLoading: isInternalHistoryLoading, execute: loadHistory } = useAsyncState(
   async () => {
@@ -121,15 +116,11 @@ const isAlreadyApplied = (data) => {
     && (data.comment ?? '') === formComment.value
 }
 
-const getApplyTooltip = (data) => {
-  if (!editable.value) {
-    return TOOLTIPS.applyReview.notWhileSubmitted
-  }
-  if (isAlreadyApplied(data)) {
-    return TOOLTIPS.applyReview.alreadyApplied
-  }
-  return TOOLTIPS.applyReview.apply
-}
+const getApplyTooltip = data => getApplyReviewTooltip({
+  accessMode: accessMode.value,
+  editable: editable.value,
+  alreadyApplied: isAlreadyApplied(data),
+})
 
 const dataTableRef = ref(null)
 

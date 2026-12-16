@@ -149,7 +149,6 @@ const tabPt = {
             :collection-id="collectionId"
             :asset-id="assetId"
             :access-mode="accessMode"
-            :current-review="currentReview"
             @apply-review="emit('apply-review', $event)"
           />
         </TabPanel>
@@ -165,7 +164,6 @@ const tabPt = {
             :collection-id="collectionId"
             :asset-id="assetId"
             :access-mode="accessMode"
-            :current-review="currentReview"
             @apply-review="emit('apply-review', $event)"
           />
         </TabPanel>
