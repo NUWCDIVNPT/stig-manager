@@ -176,9 +176,10 @@ const upMigration = [
 
   // INSERT IGNORE so fresh-install-via-dump (where the static seed already
   // includes these rows) does not trip the unique-name constraint.
-  // RetainMetricsSnapshots calls metrics_snapshots_retain(60, 180, 366). Task
-  // commands cannot take runtime arguments, so the horizons are fixed in the
-  // seeded command until Tasks can be parameterized.
+  // RetainMetricsSnapshots calls metrics_snapshots_retain(30, 180, 366). Task
+  // commands cannot take runtime arguments, so these default horizons are fixed
+  // in the seeded command. A Collection overrides them with its
+  // metricsSnapshotsRetention setting, which the procedure reads.
   // CaptureMetricsSnapshot carries a collectionConfig pointer so the
   // unelevated task list (Collection Manage > Tasks) includes it: its
   // per-Collection configuration is the metricsSnapshotsEnabled setting.
@@ -188,8 +189,8 @@ const upMigration = [
    'capture_metrics_snapshot()',
    '#/components/schemas/CollectionSettings/properties/metricsSnapshotsEnabled'),
   ('RetainMetricsSnapshots',
-   'Retain daily metrics snapshots for 60 days, weekly for 180 days, monthly for 366 days',
-   'metrics_snapshots_retain(60, 180, 366)', NULL)`,
+   'Retain daily metrics snapshots for 30 days, weekly for 180 days, monthly for 366 days, unless a Collection sets its own retention',
+   'metrics_snapshots_retain(30, 180, 366)', NULL)`,
   // A pre-seeded row (dump) survives the INSERT IGNORE without the pointer.
   `UPDATE task SET collectionConfig = '#/components/schemas/CollectionSettings/properties/metricsSnapshotsEnabled'
    WHERE name = 'CaptureMetricsSnapshot' AND collectionConfig IS NULL`,
@@ -202,7 +203,7 @@ const upMigration = [
   // (20-stigman-static.sql already seeds jobId 5) and safe on upgrade (where 5
   // is free); job.name is UNIQUE so a name collision de-duplicates as well.
   `INSERT IGNORE INTO job (jobId, name, description, createdBy) VALUES
-    (5, 'Metrics Snapshots', 'Capture a snapshot of metrics for all eligible Collections, then thin aging snapshots per the fixed retention horizons', NULL)`,
+    (5, 'Metrics Snapshots', 'Capture a snapshot of metrics for all eligible Collections, then thin aging snapshots per the retention horizons', NULL)`,
 
   // Wire the Job to its Tasks by name lookup -- taskIds are auto-assigned, so
   // they are never hardcoded here. A Job runs its Tasks in jtId order, so
@@ -397,6 +398,8 @@ END`,
   // per Collection and period), so a Collection's weekly and monthly charts
   // are identical before and after thinning even when its captures stop
   // early (opted out, disabled) while other Collections' captures go on.
+  // The arguments are the default horizons; a Collection's
+  // metricsSnapshotsRetention setting replaces them for that Collection.
   // Every snapshot table is pruned by the same (collectionId, snapshotAt) set
   // to preserve cross-tier parity and drill-down. Deletes run one capture
   // time at a time against the snapshotAt indexes, so a run that has fallen
@@ -412,9 +415,8 @@ BEGIN
   DECLARE v_daily INT;
   DECLARE v_weekly INT;
   DECLARE v_total INT;
-  DECLARE v_daily_cutoff DATETIME;
-  DECLARE v_weekly_cutoff DATETIME;
-  DECLARE v_total_cutoff DATETIME;
+  DECLARE v_today DATE;
+  DECLARE v_custom INT DEFAULT 0;
   DECLARE v_doomed INT DEFAULT 0;
   DECLARE v_expired INT DEFAULT 0;
   DECLARE v_times INT DEFAULT 0;
@@ -436,7 +438,7 @@ BEGIN
   -- Effective thresholds: defaults for missing values, ceilings and a floor
   -- on the hard horizon for out-of-range values, then ordering
   -- (daily <= weekly <= total) enforced last
-  SET v_daily  = IF(in_daily_days  IS NULL OR in_daily_days  <= 0, 60,  LEAST(in_daily_days, 90));
+  SET v_daily  = IF(in_daily_days  IS NULL OR in_daily_days  <= 0, 30,  LEAST(in_daily_days, 90));
   SET v_weekly = IF(in_weekly_days IS NULL OR in_weekly_days <= 0, 180, LEAST(in_weekly_days, 366));
   SET v_total  = IF(in_total_days  IS NULL OR in_total_days  <= 0, 366, LEAST(in_total_days, 1096));
   SET v_total  = GREATEST(v_total, 90);
@@ -448,7 +450,7 @@ BEGIN
     CALL task_output('warn', 'adjusted retention thresholds to the allowed ranges');
   END IF;
   CALL task_output('info', concat('retaining daily snapshots for ', v_daily,
-    ' days, weekly for ', v_weekly, ' days, monthly for ', v_total, ' days'));
+    ' days, weekly for ', v_weekly, ' days, monthly for ', v_total, ' days by default'));
 
   -- Flag ambiguous configuration: when more than one retention Task is
   -- assigned to Jobs, the shortest effective horizons govern overlapping data
@@ -460,11 +462,52 @@ BEGIN
     CALL task_output('warn', 'multiple retention Tasks are assigned to Jobs; the shortest horizons govern');
   END IF;
 
+  -- The cutoffs of each Collection that has captures: its own
+  -- metricsSnapshotsRetention setting where it has one, the defaults above
+  -- where it does not. The API validates the setting, but it is clamped here
+  -- by the same rules as the arguments so no stored value can mass-expire.
   -- Cutoffs are date boundaries so each day of captures is kept or removed
   -- as a unit (UTC days, matching snapshotAt)
-  SET v_daily_cutoff  = DATE(UTC_TIMESTAMP() - INTERVAL v_daily DAY);
-  SET v_weekly_cutoff = DATE(UTC_TIMESTAMP() - INTERVAL v_weekly DAY);
-  SET v_total_cutoff  = DATE(UTC_TIMESTAMP() - INTERVAL v_total DAY);
+  SET v_today = UTC_DATE();
+  DROP TEMPORARY TABLE IF EXISTS t_thin_cutoffs;
+  CREATE TEMPORARY TABLE t_thin_cutoffs (
+    collectionId INT NOT NULL PRIMARY KEY,
+    isCustom     TINYINT NOT NULL,
+    dailyCutoff  DATETIME NOT NULL,
+    weeklyCutoff DATETIME NOT NULL,
+    totalCutoff  DATETIME NOT NULL
+  );
+  INSERT INTO t_thin_cutoffs (collectionId, isCustom, dailyCutoff, weeklyCutoff, totalCutoff)
+    WITH configured AS (
+      SELECT s.collectionId,
+        JSON_VALUE(c.settings, '$.metricsSnapshotsRetention.dailyDays'  RETURNING SIGNED) AS dailyDays,
+        JSON_VALUE(c.settings, '$.metricsSnapshotsRetention.weeklyDays' RETURNING SIGNED) AS weeklyDays,
+        JSON_VALUE(c.settings, '$.metricsSnapshotsRetention.totalDays'  RETURNING SIGNED) AS totalDays
+      FROM (SELECT DISTINCT collectionId FROM metrics_snapshot_collection) s
+        LEFT JOIN collection c ON c.collectionId = s.collectionId
+    ),
+    ranged AS (
+      SELECT collectionId,
+        COALESCE(dailyDays, weeklyDays, totalDays) IS NOT NULL AS isCustom,
+        IF(IFNULL(dailyDays, 0)  <= 0, v_daily,  LEAST(dailyDays, 90))   AS dailyDays,
+        IF(IFNULL(weeklyDays, 0) <= 0, v_weekly, LEAST(weeklyDays, 366)) AS weeklyDays,
+        GREATEST(IF(IFNULL(totalDays, 0) <= 0, v_total, LEAST(totalDays, 1096)), 90) AS totalDays
+      FROM configured
+    ),
+    ordered AS (
+      SELECT collectionId, isCustom, dailyDays, totalDays,
+        LEAST(GREATEST(weeklyDays, dailyDays), totalDays) AS weeklyDays
+      FROM ranged
+    )
+    SELECT collectionId, isCustom,
+      v_today - INTERVAL LEAST(dailyDays, weeklyDays) DAY,
+      v_today - INTERVAL weeklyDays DAY,
+      v_today - INTERVAL totalDays DAY
+    FROM ordered;
+  SELECT COUNT(*) INTO v_custom FROM t_thin_cutoffs WHERE isCustom = 1;
+  IF v_custom > 0 THEN
+    CALL task_output('info', concat(v_custom, ' Collection(s) use their own retention setting'));
+  END IF;
 
   -- Collect the doomed (Collection, capture) pairs from the collection tier,
   -- which records every capture of every Collection across all tables: each
@@ -474,11 +517,13 @@ BEGIN
   CREATE TEMPORARY TABLE t_thin_doomed (
     collectionId INT NOT NULL,
     at           DATETIME NOT NULL,
+    isExpired    TINYINT NOT NULL,
     PRIMARY KEY (at, collectionId)
   );
-  INSERT INTO t_thin_doomed (collectionId, at)
-    SELECT s.collectionId, s.snapshotAt
+  INSERT INTO t_thin_doomed (collectionId, at, isExpired)
+    SELECT s.collectionId, s.snapshotAt, s.snapshotAt < h.totalCutoff
     FROM metrics_snapshot_collection s
+      INNER JOIN t_thin_cutoffs h ON h.collectionId = s.collectionId
       LEFT JOIN (
         SELECT collectionId, MAX(snapshotAt) AS keeperAt FROM metrics_snapshot_collection
         GROUP BY collectionId, YEARWEEK(snapshotAt, 3)
@@ -487,12 +532,12 @@ BEGIN
         SELECT collectionId, MAX(snapshotAt) AS keeperAt FROM metrics_snapshot_collection
         GROUP BY collectionId, EXTRACT(YEAR_MONTH FROM snapshotAt)
       ) mo ON mo.collectionId = s.collectionId AND mo.keeperAt = s.snapshotAt
-    WHERE s.snapshotAt < v_daily_cutoff
-      AND (s.snapshotAt < v_total_cutoff
-        OR (s.snapshotAt >= v_weekly_cutoff AND wk.keeperAt IS NULL AND mo.keeperAt IS NULL)
-        OR (s.snapshotAt <  v_weekly_cutoff AND mo.keeperAt IS NULL));
+    WHERE s.snapshotAt < h.dailyCutoff
+      AND (s.snapshotAt < h.totalCutoff
+        OR (s.snapshotAt >= h.weeklyCutoff AND wk.keeperAt IS NULL AND mo.keeperAt IS NULL)
+        OR (s.snapshotAt <  h.weeklyCutoff AND mo.keeperAt IS NULL));
   SELECT COUNT(*) INTO v_doomed FROM t_thin_doomed;
-  SELECT COUNT(*) INTO v_expired FROM t_thin_doomed WHERE at < v_total_cutoff;
+  SELECT COUNT(*) INTO v_expired FROM t_thin_doomed WHERE isExpired = 1;
 
   -- The distinct capture times among the doomed pairs drive the delete loop
   DROP TEMPORARY TABLE IF EXISTS t_thin_doomed_at;
@@ -546,6 +591,7 @@ BEGIN
   END IF;
   DROP TEMPORARY TABLE IF EXISTS t_thin_doomed_at;
   DROP TEMPORARY TABLE IF EXISTS t_thin_doomed;
+  DROP TEMPORARY TABLE IF EXISTS t_thin_cutoffs;
 END`,
 
   // delete_disabled() with metrics snapshot cleanup added, before the

@@ -15,6 +15,7 @@ import { rulesToPutPayload } from './reviewAgingLogic.js'
 import ReviewAgingRuleEditModal from './ReviewAgingRuleEditModal.vue'
 import ReviewAgingRulesTable from './ReviewAgingRulesTable.vue'
 import { formatSchedule } from './scheduleFormat.js'
+import SnapshotRetentionForm from './SnapshotRetentionForm.vue'
 import TaskOutput from './TaskOutput.vue'
 
 const props = defineProps({
@@ -68,17 +69,22 @@ const activeDescription = computed(() =>
 
 // Each task's per-Collection configuration has its own shape. Review Aging
 // keeps a rule list behind its own config endpoints and writes per-Collection
-// output. CaptureMetricsSnapshot is a single opt-out switch stored as the
-// Collection's metricsSnapshotsEnabled setting (absent means enabled); its
-// output is Job-wide, so the output button applies to Review Aging only.
+// output. CaptureMetricsSnapshot has two Collection settings: the opt-out
+// switch metricsSnapshotsEnabled (absent means enabled) and the ages in
+// metricsSnapshotsRetention (absent means the application defaults), which the
+// retention Task of the same Job reads. Its output is Job-wide, so the output
+// button applies to Review Aging only.
 const isCaptureSnapshot = computed(() => activeTask.value?.name === 'CaptureMetricsSnapshot')
 
-// The switch writes a Collection setting, which Manage may save (as in the
-// Review Settings panel), unlike the Owner-only Review Aging rules.
+// These are Collection settings, which Manage may save (as in the Review
+// Settings panel), unlike the Owner-only Review Aging rules.
 const { state: settings, performSave: saveSettings, saveStatus: settingsSaveStatus } = useCollectionSettingsSave({
   collectionId: () => props.collectionId,
   normalizeSettings: s => ({ ...s, metricsSnapshotsEnabled: s.metricsSnapshotsEnabled ?? true }),
-  buildPayload: state => ({ metricsSnapshotsEnabled: state.metricsSnapshotsEnabled }),
+  buildPayload: state => ({
+    metricsSnapshotsEnabled: state.metricsSnapshotsEnabled,
+    ...(state.metricsSnapshotsRetention && { metricsSnapshotsRetention: state.metricsSnapshotsRetention }),
+  }),
 })
 
 // CollectionView gates the Timeline tab on this setting from its own copy of
@@ -86,6 +92,11 @@ const { state: settings, performSave: saveSettings, saveStatus: settingsSaveStat
 async function saveSnapshotSetting() {
   await saveSettings()
   emit('settings-changed')
+}
+
+function saveRetention(retention) {
+  settings.value.metricsSnapshotsRetention = retention
+  return saveSnapshotSetting()
 }
 
 const ruleModalVisible = ref(false)
@@ -265,8 +276,14 @@ const showTaskOutput = () => {
             <SaveStatusBadge class="task-config-status" :status="settingsSaveStatus" />
           </div>
           <p class="task-config-desc">
-            This switch includes or excludes this Collection from each run of the Job. How long captured history is kept is set by the retention task that runs after each capture. Captured history appears in the Timeline tab, which is hidden while capture is off.
+            This switch includes or excludes this Collection from each run of the Job. Captured history appears in the Timeline tab, which is hidden while capture is off.
           </p>
+          <SnapshotRetentionForm
+            :key="props.collectionId"
+            :retention="settings.metricsSnapshotsRetention"
+            :saving="settingsSaveStatus === 'saving'"
+            @save="saveRetention"
+          />
         </div>
 
         <template v-else>

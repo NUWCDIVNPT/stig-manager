@@ -20,6 +20,15 @@ vi.mock('../../../../../shared/composables/useCurrentUser.js', () => ({
   useCurrentUser: () => ({ getCollectionRoleId: () => 4 }),
 }))
 
+vi.mock('../SnapshotRetentionForm.vue', () => ({
+  default: {
+    name: 'SnapshotRetentionForm',
+    props: ['retention', 'saving'],
+    emits: ['save'],
+    template: '<button @click="$emit(\'save\', { dailyDays: 30, weeklyDays: 90, totalDays: 180 })">save retention</button>',
+  },
+}))
+
 function stub(name) {
   return { default: { name, template: `<div class="${name}" />` } }
 }
@@ -87,6 +96,18 @@ describe('manageTasks', () => {
     const { performSave } = renderTasks([CAPTURE])
     await user.click(await screen.findByRole('switch'))
     expect(performSave).toHaveBeenCalled()
+  })
+
+  it('saves the retention with the switch setting, and sends none when none is set', async () => {
+    const user = userEvent.setup()
+    const { performSave } = renderTasks([CAPTURE])
+    await user.click(await screen.findByText('save retention'))
+    expect(performSave).toHaveBeenCalled()
+    const { buildPayload } = useCollectionSettingsSave.mock.calls[0][0]
+    const state = useCollectionSettingsSave.mock.results[0].value.state.value
+    const retention = { dailyDays: 30, weeklyDays: 90, totalDays: 180 }
+    expect(buildPayload(state)).toEqual({ metricsSnapshotsEnabled: true, metricsSnapshotsRetention: retention })
+    expect(buildPayload({ metricsSnapshotsEnabled: false })).toEqual({ metricsSnapshotsEnabled: false })
   })
 
   it('seeds the switch as on when the setting is absent', async () => {

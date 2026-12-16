@@ -60,9 +60,9 @@ so a single schedule both records snapshots and bounds their storage:
   STIG), and one row per (Asset, STIG) pair for every Collection that has
   snapshots enabled.
 - **RetainMetricsSnapshots** — runs the ``metrics_snapshots_retain()`` stored
-  procedure with fixed horizons: every capture is kept for 60 days, one per
-  week for 180 days, and one per month for 366 days. Task commands take no
-  arguments, so the horizons are fixed in the seeded task.
+  procedure with default horizons: every capture is kept for 30 days, one per
+  week for 180 days, and one per month for 366 days. A Collection can set its
+  own horizons, as described in `Retention for one Collection`_.
 
 The Job is seeded with an enabled recurring event that runs every day at
 03:00 (database server time), so capture begins the first night after the
@@ -88,7 +88,7 @@ Retention
 ---------
 
 Retention degrades snapshot granularity with age rather than truncating
-history. For 60 days every capture is kept; from 60 to 180 days the last
+history. By default, for 30 days every capture is kept; from 30 to 180 days the last
 capture of each week is kept, and so is the last capture of each month (it is
 the monthly keeper once it ages further); from 180 to 366 days only the last
 capture of each month is kept; beyond 366 days captures are removed entirely.
@@ -100,11 +100,52 @@ being captured partway through a week or month.
 
 Retention runs after every capture as the second task of the **Metrics
 Snapshots** Job, so a nightly schedule thins at most one day of captures per
-run. The horizons are not configurable: the system Job accepts no task
+run. The default horizons are not configurable: the system Job accepts no task
 changes through the API, and a task command cannot carry arguments. Assign
 exactly one retention task: when more than one is assigned to Jobs, the
 shortest horizons govern the overlapping data, and each run logs a warning to
 the Job run output.
+
+Retention for one Collection
+----------------------------
+
+A user with a Manage or Owner Grant can replace the default horizons for a
+Collection. In the Collection Manage view, open **Configuration -> Actions ->
+Tasks**, choose the **CaptureMetricsSnapshot** task, and set:
+
+.. list-table::
+   :header-rows: 1
+
+   * - Field
+     - Snapshots kept
+     - Default
+     - Allowed range
+   * - Daily
+     - Every capture
+     - 30 days
+     - 1 to 90 days
+   * - Weekly
+     - Last capture of each week
+     - 180 days
+     - 1 to 366 days
+   * - Monthly
+     - Last capture of each month
+     - 366 days
+     - 90 to 1096 days
+
+Each number is the age up to which those captures are kept, so each must be at
+least as large as the one above it. The ranges are fixed.
+
+.. warning::
+   Shortening retention permanently deletes the snapshots that fall outside it
+   the next time the **Metrics Snapshots** Job runs. Increasing retention later
+   does not bring them back.
+
+The same setting is available to API consumers as the
+``metricsSnapshotsRetention`` object of the Collection ``settings`` (keys
+``dailyDays``, ``weeklyDays`` and ``totalDays``; absent means the defaults). An
+update to the settings that omits it keeps the stored value. Retention still
+applies to a Collection that is excluded from capture.
 
 Excluding a Collection
 ----------------------
@@ -137,10 +178,11 @@ integers) and about 500 bytes across its three indexes (the unique pair key
 carries the ``benchmarkId`` string); the rollup tiers are negligible beside
 it.
 
-Retention bounds the total: a Collection carries at most ~83 retained
-captures (60 daily, then ~17 weekly and ~6 monthly keepers), so the example
-Collection's ``metrics_snapshot_stig_asset`` share stabilizes around 1.2 GB
-and a deployment of 50 such Collections around 58 GB. The seeded Job runs
+Retention bounds the total: with the default horizons a Collection carries at most ~57 retained
+captures (30 daily, then ~21 weekly and ~6 monthly keepers), so the example
+Collection's ``metrics_snapshot_stig_asset`` share stabilizes around 0.8 GB
+and a deployment of 50 such Collections around 40 GB. A Collection set to the
+longest allowed retention keeps ~154 captures, about 2.7 times as much. The seeded Job runs
 retention after every capture; if the retention task is removed from it,
 snapshot storage grows without bound.
 

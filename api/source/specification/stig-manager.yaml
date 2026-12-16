@@ -7269,6 +7269,35 @@ components:
           type: integer
       required:
         - maxReviews
+    CollectionMetricsSnapshotsRetention:
+      additionalProperties: false
+      description: >-
+        How long this Collection's metrics snapshots are kept, as ages in days. Every capture is kept up to
+        dailyDays, the last capture of each week up to weeklyDays, and the last capture of each month up to
+        totalDays. Older captures are permanently removed when the Metrics Snapshots Job runs. Values must satisfy
+        dailyDays <= weeklyDays <= totalDays. Absent means the application defaults apply. An update of the
+        Collection settings that omits it keeps the stored value.
+      type: object
+      properties:
+        dailyDays:
+          example: 30
+          maximum: 90
+          minimum: 1
+          type: integer
+        weeklyDays:
+          example: 180
+          maximum: 366
+          minimum: 1
+          type: integer
+        totalDays:
+          example: 366
+          maximum: 1096
+          minimum: 90
+          type: integer
+      required:
+        - dailyDays
+        - weeklyDays
+        - totalDays
     CollectionId:
       $ref: '#/components/schemas/StringIntId'
     CollectionImportOptions:
@@ -7418,6 +7447,8 @@ components:
         metricsSnapshotsEnabled:
           description: Include this Collection when the Metrics Snapshots Job runs. Absent is treated as true. An update that omits it keeps a stored false.
           type: boolean
+        metricsSnapshotsRetention:
+          $ref: '#/components/schemas/CollectionMetricsSnapshotsRetention'
     CollectionSettingsRequired:
       additionalProperties: false
       type: object
@@ -7433,6 +7464,8 @@ components:
         metricsSnapshotsEnabled:
           description: Include this Collection when the Metrics Snapshots Job runs. Absent is treated as true. An update that omits it keeps a stored false.
           type: boolean
+        metricsSnapshotsRetention:
+          $ref: '#/components/schemas/CollectionMetricsSnapshotsRetention'
       required:
         - fields
         - history

@@ -49,6 +49,14 @@ module.exports.defaultSettings = {
   }
 }
 
+// The OAS bounds each retention age; the order between them is checked here.
+function validateSnapshotsRetention (settings) {
+  const retention = settings?.metricsSnapshotsRetention
+  if (retention && !(retention.dailyDays <= retention.weeklyDays && retention.weeklyDays <= retention.totalDays)) {
+    throw new SmError.UnprocessableError('metricsSnapshotsRetention must satisfy dailyDays <= weeklyDays <= totalDays.')
+  }
+}
+
 module.exports.createCollection = async function createCollection (req, res, next) {
   try {
     const projection = req.query.projection
@@ -58,6 +66,7 @@ module.exports.createCollection = async function createCollection (req, res, nex
       if (elevate && (body.settings !== undefined || body.labels !== undefined || body.metadata !== undefined)) {
         throw new SmError.PrivilegeError('Elevated requests cannot set collection settings, labels, or metadata.')
       }
+      validateSnapshotsRetention(body.settings)
       if (!hasUniqueGrants(body.grants)) {
         throw new SmError.UnprocessableError('Duplicate user or user group in grant array')
       }
@@ -287,6 +296,7 @@ module.exports.replaceCollection = async function replaceCollection (req, res, n
     if (elevate && (body.settings !== undefined || body.labels !== undefined || body.metadata !== undefined)) {
       throw new SmError.PrivilegeError('Elevated requests cannot set collection settings, labels, or metadata.')
     }
+    validateSnapshotsRetention(body.settings)
     if (!hasUniqueGrants(body.grants)) {
       throw new SmError.UnprocessableError('Duplicate user in grant array')
     }
@@ -330,6 +340,7 @@ module.exports.updateCollection = async function updateCollection (req, res, nex
     if (elevate && (body.settings !== undefined || body.labels !== undefined || body.metadata !== undefined)) {
       throw new SmError.PrivilegeError('Elevated requests cannot set collection settings, labels, or metadata.')
     }
+    validateSnapshotsRetention(body.settings)
     if (body.grants) {
       if (!hasUniqueGrants(body.grants)) {
         throw new SmError.UnprocessableError('Duplicate user in grant array')

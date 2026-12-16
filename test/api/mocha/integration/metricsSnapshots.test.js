@@ -51,17 +51,17 @@ function isoWeekKey (date) {
   return `${d.getFullYear()}-W${week}`
 }
 
-/** The captures metrics_snapshots_retain (daily 60 / weekly 180 / total 366)
- *  keeps out of one Collection's captures, ascending: everything newer than
+/** The captures metrics_snapshots_retain keeps (by default daily 30 / weekly
+ *  180 / total 366) out of one Collection's captures, ascending: everything newer than
  *  the daily horizon, the last capture of each ISO week or month in the weekly
  *  zone, the last capture of each month in the monthly zone. Keepers are the
  *  max capture of each period among the Collection's own captures. */
-function expectedRetainSurvivors (ats) {
+function expectedRetainSurvivors (ats, { dailyDays, weeklyDays, totalDays } = { dailyDays: 30, weeklyDays: 180, totalDays: 366 }) {
   const weekKeepers = new Set(groupMax(ats, at => isoWeekKey(new Date(at.replace(' ', 'T')))))
   const monthKeepers = new Set(groupMax(ats, at => at.slice(0, 7)))
-  const dailyCutoff = daysAgoAt6(60).slice(0, 10) + ' 00:00:00'
-  const weeklyCutoff = daysAgoAt6(180).slice(0, 10) + ' 00:00:00'
-  const totalCutoff = daysAgoAt6(366).slice(0, 10) + ' 00:00:00'
+  const dailyCutoff = daysAgoAt6(dailyDays).slice(0, 10) + ' 00:00:00'
+  const weeklyCutoff = daysAgoAt6(weeklyDays).slice(0, 10) + ' 00:00:00'
+  const totalCutoff = daysAgoAt6(totalDays).slice(0, 10) + ' 00:00:00'
   return ats.filter(at =>
     at < totalCutoff ? false
       : at >= dailyCutoff ? true
@@ -313,7 +313,7 @@ describe('Metrics Snapshots', function () {
 
   // ==========================================================================
   // B. metrics_snapshots_retain SP (via the RetainMetricsSnapshots task:
-  //    daily 60 / weekly 180 / total 366). Removes captures past the total
+  //    daily 30 / weekly 180 / total 366). Removes captures past the total
   //    horizon and thins aging captures to weekly and monthly keepers.
   // ==========================================================================
   describe('SP metrics_snapshots_retain', function () {
@@ -323,8 +323,8 @@ describe('Metrics Snapshots', function () {
       await clearSnapshots(pool)
 
       // Daily 06:00 captures in four zones of the retention horizons:
-      //   recent (< 60 days old): kept as-is
-      //   weekly zone (60-180 days old): last capture of each ISO week survives,
+      //   recent (< 30 days old): kept as-is
+      //   weekly zone (30-180 days old): last capture of each ISO week survives,
       //     and so does the last capture of each month (the monthly keeper is
       //     kept through the weekly zone rather than lost at a month boundary)
       //   monthly zone (180-366 days old): last capture of each month survives
@@ -403,6 +403,46 @@ describe('Metrics Snapshots', function () {
       }
     })
 
+    it('applies a Collection\'s own retention to that Collection only', async function () {
+      await clearSnapshots(pool)
+      const OTHER_COLLECTION_ID = reference.scrapCollection.collectionId
+      const url = `${config.baseUrl}/collections/${TEST_COLLECTION_ID}`
+      const retention = { dailyDays: 70, weeklyDays: 100, totalDays: 700 }
+      const patched = await utils.executeRequest(url, 'PATCH', adminToken,
+        { settings: { ...requestBodies.resetTestCollection.settings, metricsSnapshotsRetention: retention } })
+      expect(patched.status).to.equal(200)
+
+      // Blocks on each side of where the two policies differ: 40-59 days is
+      // thinned only by the default daily age, 120-159 falls in the monthly
+      // zone only under the custom weekly age, and 400-439 survives only
+      // under the custom total. 720-725 is expired for both.
+      const ats = [
+        ...Array.from({ length: 20 }, (_, i) => 40 + i),
+        ...Array.from({ length: 40 }, (_, i) => 120 + i),
+        ...Array.from({ length: 40 }, (_, i) => 400 + i),
+        ...Array.from({ length: 6 }, (_, i) => 720 + i),
+      ].map(daysAgoAt6)
+      const benchmarks = [{ benchmarkId: 'VPN_SRG_TEST', revisionStr: 'V1R1' }]
+      await seedTiers({ collectionId: TEST_COLLECTION_ID, days: ats, benchmarks, assetIds: [TEST_ASSET_ID] })
+      await seedTiers({ collectionId: OTHER_COLLECTION_ID, days: ats, benchmarks, assetIds: [TEST_ASSET_ID] })
+
+      const runId = await runTask('RetainMetricsSnapshots')
+
+      const custom = expectedRetainSurvivors(ats, retention)
+      const byDefault = expectedRetainSurvivors(ats)
+      expect(custom).to.not.deep.equal(byDefault)
+      for (const table of SNAPSHOT_TABLES) {
+        for (const [collectionId, expected] of [[TEST_COLLECTION_ID, custom], [OTHER_COLLECTION_ID, byDefault]]) {
+          const [rows] = await pool.query(
+            `SELECT DISTINCT DATE_FORMAT(snapshotAt, '%Y-%m-%d %H:%i:%s') AS at FROM ${table}
+             WHERE collectionId = ? ORDER BY at`, [collectionId])
+          expect(rows.map(r => r.at), `${table}, Collection ${collectionId}`).to.deep.equal(expected)
+        }
+      }
+      const messages = await getRunOutputMessages(runId)
+      expect(messages.some(m => /^1 Collection\(s\) use their own retention setting/.test(m))).to.be.true
+    })
+
     it('is idempotent: a second run removes nothing', async function () {
       const before = await getDistinctSnapshotAts(pool, 'metrics_snapshot_collection')
 
@@ -454,6 +494,35 @@ describe('Metrics Snapshots', function () {
         { settings: { ...settingsWithoutKey, metricsSnapshotsEnabled: true } })
       expect(res.status).to.equal(200)
       expect(res.body.settings.metricsSnapshotsEnabled).to.equal(true)
+    })
+  })
+
+  describe('metricsSnapshotsRetention setting', function () {
+    const url = `${config.baseUrl}/collections/${TEST_COLLECTION_ID}`
+    const settingsWithoutKey = requestBodies.resetTestCollection.settings
+    const retention = { dailyDays: 30, weeklyDays: 90, totalDays: 180 }
+    const patchRetention = metricsSnapshotsRetention => utils.executeRequest(url, 'PATCH', adminToken,
+      { settings: { ...settingsWithoutKey, metricsSnapshotsRetention } })
+
+    it('is stored, and survives a PATCH and a PUT that omit it', async function () {
+      const stored = await patchRetention(retention)
+      expect(stored.status).to.equal(200)
+      expect(stored.body.settings.metricsSnapshotsRetention).to.deep.equal(retention)
+
+      const patched = await utils.executeRequest(url, 'PATCH', adminToken, { settings: settingsWithoutKey })
+      expect(patched.status).to.equal(200)
+      expect(patched.body.settings.metricsSnapshotsRetention).to.deep.equal(retention)
+
+      const put = await utils.putCollection(TEST_COLLECTION_ID, requestBodies.resetTestCollection)
+      expect(put.settings.metricsSnapshotsRetention).to.deep.equal(retention)
+    })
+
+    it('rejects ages out of order (422) or out of range (400)', async function () {
+      expect((await patchRetention({ ...retention, dailyDays: 80, weeklyDays: 70 })).status).to.equal(422)
+      expect((await patchRetention({ ...retention, weeklyDays: 181 })).status).to.equal(422)
+      expect((await patchRetention({ ...retention, dailyDays: 0 })).status).to.equal(400)
+      expect((await patchRetention({ ...retention, totalDays: 1097 })).status).to.equal(400)
+      expect((await patchRetention({ dailyDays: 30 })).status).to.equal(400)
     })
   })
 

@@ -447,11 +447,13 @@ exports.addOrUpdateCollection = async function(writeAction, collectionId, body, 
     const {grants, labels, ...collectionFields} = body
     // Stringify JSON values
     collectionFields.metadata = JSON.stringify(collectionFields.metadata ?? {})
-    // A settings object that omits metricsSnapshotsEnabled keeps a stored
-    // opt-out (false): clients that do not know the setting send the settings
-    // object without it, and absent means enabled, so the opt-out would
-    // otherwise be lost on their next save.
-    const snapshotSettingOmitted = collectionFields.settings?.metricsSnapshotsEnabled === undefined
+    // A settings object that omits a metrics snapshots setting keeps the stored
+    // opt-out (false) and the stored retention: clients that do not know the
+    // settings send the settings object without them, so a Collection would
+    // otherwise be opted back in, or have its history thinned to the default
+    // retention, after their next save.
+    const snapshotsEnabledOmitted = collectionFields.settings?.metricsSnapshotsEnabled === undefined
+    const snapshotsRetentionOmitted = collectionFields.settings?.metricsSnapshotsRetention === undefined
     // Merge default settings with any provided settings
     let settings = collectionFields.settings
     if( writeAction === dbUtils.WRITE_ACTION.CREATE || writeAction === dbUtils.WRITE_ACTION.REPLACE ) {
@@ -481,12 +483,20 @@ exports.addOrUpdateCollection = async function(writeAction, collectionId, body, 
         collectionId = rows.insertId
       }
       else if (writeAction === dbUtils.WRITE_ACTION.UPDATE || writeAction === dbUtils.WRITE_ACTION.REPLACE) {
-        if (settings && snapshotSettingOmitted) {
+        if (settings && (snapshotsEnabledOmitted || snapshotsRetentionOmitted)) {
           const [[stored]] = await connection.query(
-            `SELECT settings->'$.metricsSnapshotsEnabled' AS enabled FROM collection WHERE collectionId = ?`, [collectionId])
-          if (stored?.enabled === false) {
-            collectionFields.settings = JSON.stringify({...settings, metricsSnapshotsEnabled: false})
+            `SELECT
+              settings->'$.metricsSnapshotsEnabled' AS enabled,
+              settings->'$.metricsSnapshotsRetention' AS retention
+            FROM collection WHERE collectionId = ?`, [collectionId])
+          const kept = {}
+          if (snapshotsEnabledOmitted && stored?.enabled === false) {
+            kept.metricsSnapshotsEnabled = false
           }
+          if (snapshotsRetentionOmitted && stored?.retention) {
+            kept.metricsSnapshotsRetention = stored.retention
+          }
+          collectionFields.settings = JSON.stringify({...settings, ...kept})
         }
         if (Object.keys(collectionFields).length > 0) {
           // UPDATE into collections
