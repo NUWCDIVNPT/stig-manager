@@ -123,15 +123,15 @@ Tasks**, choose the **CaptureMetricsSnapshot** task, and set:
    * - Daily
      - Every capture
      - 30 days
-     - 1 to 90 days
+     - 1 to 60 days
    * - Weekly
      - Last capture of each week
      - 180 days
-     - 1 to 366 days
+     - 1 to 180 days
    * - Monthly
      - Last capture of each month
      - 366 days
-     - 90 to 1096 days
+     - 90 to 366 days
 
 Each number is the age up to which those captures are kept, so each must be at
 least as large as the one above it. The ranges are fixed.
@@ -182,7 +182,7 @@ Retention bounds the total: with the default horizons a Collection carries at mo
 captures (30 daily, then ~21 weekly and ~6 monthly keepers), so the example
 Collection's ``metrics_snapshot_stig_asset`` share stabilizes around 0.8 GB
 and a deployment of 50 such Collections around 40 GB. A Collection set to the
-longest allowed retention keeps ~154 captures, about 2.7 times as much. The seeded Job runs
+longest allowed retention keeps ~83 captures, about 1.5 times as much. The seeded Job runs
 retention after every capture; if the retention task is removed from it,
 snapshot storage grows without bound.
 

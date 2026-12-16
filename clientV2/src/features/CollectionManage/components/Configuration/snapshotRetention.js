@@ -4,9 +4,9 @@ export const DEFAULT_RETENTION = { dailyDays: 30, weeklyDays: 180, totalDays: 36
 
 // The bounds of CollectionMetricsSnapshotsRetention in the API specification.
 export const RETENTION_FIELDS = [
-  { key: 'dailyDays', label: 'Daily', min: 1, max: 90 },
-  { key: 'weeklyDays', label: 'Weekly', min: 1, max: 366 },
-  { key: 'totalDays', label: 'Monthly', min: 90, max: 1096 },
+  { key: 'dailyDays', label: 'Daily', min: 1, max: 60 },
+  { key: 'weeklyDays', label: 'Weekly', min: 1, max: 180 },
+  { key: 'totalDays', label: 'Monthly', min: 90, max: 366 },
 ]
 
 export function isSameRetention(a, b) {

@@ -7281,17 +7281,17 @@ components:
       properties:
         dailyDays:
           example: 30
-          maximum: 90
+          maximum: 60
           minimum: 1
           type: integer
         weeklyDays:
           example: 180
-          maximum: 366
+          maximum: 180
           minimum: 1
           type: integer
         totalDays:
           example: 366
-          maximum: 1096
+          maximum: 366
           minimum: 90
           type: integer
       required:

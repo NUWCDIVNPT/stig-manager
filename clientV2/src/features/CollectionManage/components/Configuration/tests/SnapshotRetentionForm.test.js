@@ -33,9 +33,9 @@ describe('snapshotRetentionForm', () => {
 
   it('saves longer retention without asking', async () => {
     const { user, setDays, emitted } = renderForm(undefined)
-    await setDays(MONTHLY, 730)
+    await setDays(DAILY, 45)
     await user.click(saveButton())
-    expect(emitted().save).toEqual([[{ dailyDays: 30, weeklyDays: 180, totalDays: 730 }]])
+    expect(emitted().save).toEqual([[{ dailyDays: 45, weeklyDays: 180, totalDays: 366 }]])
   })
 
   it('confirms before saving shorter retention', async () => {

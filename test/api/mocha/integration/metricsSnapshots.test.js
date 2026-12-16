@@ -407,20 +407,20 @@ describe('Metrics Snapshots', function () {
       await clearSnapshots(pool)
       const OTHER_COLLECTION_ID = reference.scrapCollection.collectionId
       const url = `${config.baseUrl}/collections/${TEST_COLLECTION_ID}`
-      const retention = { dailyDays: 70, weeklyDays: 100, totalDays: 700 }
+      const retention = { dailyDays: 60, weeklyDays: 100, totalDays: 250 }
       const patched = await utils.executeRequest(url, 'PATCH', adminToken,
         { settings: { ...requestBodies.resetTestCollection.settings, metricsSnapshotsRetention: retention } })
       expect(patched.status).to.equal(200)
 
-      // Blocks on each side of where the two policies differ: 40-59 days is
+      // Blocks on each side of where the two policies differ: 40-49 days is
       // thinned only by the default daily age, 120-159 falls in the monthly
-      // zone only under the custom weekly age, and 400-439 survives only
-      // under the custom total. 720-725 is expired for both.
+      // zone only under the custom weekly age, and 270-309 survives only
+      // under the default total. 400-405 is expired for both.
       const ats = [
-        ...Array.from({ length: 20 }, (_, i) => 40 + i),
+        ...Array.from({ length: 10 }, (_, i) => 40 + i),
         ...Array.from({ length: 40 }, (_, i) => 120 + i),
-        ...Array.from({ length: 40 }, (_, i) => 400 + i),
-        ...Array.from({ length: 6 }, (_, i) => 720 + i),
+        ...Array.from({ length: 40 }, (_, i) => 270 + i),
+        ...Array.from({ length: 6 }, (_, i) => 400 + i),
       ].map(daysAgoAt6)
       const benchmarks = [{ benchmarkId: 'VPN_SRG_TEST', revisionStr: 'V1R1' }]
       await seedTiers({ collectionId: TEST_COLLECTION_ID, days: ats, benchmarks, assetIds: [TEST_ASSET_ID] })
@@ -518,10 +518,12 @@ describe('Metrics Snapshots', function () {
     })
 
     it('rejects ages out of order (422) or out of range (400)', async function () {
-      expect((await patchRetention({ ...retention, dailyDays: 80, weeklyDays: 70 })).status).to.equal(422)
-      expect((await patchRetention({ ...retention, weeklyDays: 181 })).status).to.equal(422)
+      expect((await patchRetention({ ...retention, dailyDays: 50, weeklyDays: 40 })).status).to.equal(422)
+      expect((await patchRetention({ ...retention, weeklyDays: 150, totalDays: 120 })).status).to.equal(422)
       expect((await patchRetention({ ...retention, dailyDays: 0 })).status).to.equal(400)
-      expect((await patchRetention({ ...retention, totalDays: 1097 })).status).to.equal(400)
+      expect((await patchRetention({ ...retention, dailyDays: 61 })).status).to.equal(400)
+      expect((await patchRetention({ ...retention, weeklyDays: 181, totalDays: 366 })).status).to.equal(400)
+      expect((await patchRetention({ ...retention, totalDays: 367 })).status).to.equal(400)
       expect((await patchRetention({ dailyDays: 30 })).status).to.equal(400)
     })
   })

@@ -438,9 +438,9 @@ BEGIN
   -- Effective thresholds: defaults for missing values, ceilings and a floor
   -- on the hard horizon for out-of-range values, then ordering
   -- (daily <= weekly <= total) enforced last
-  SET v_daily  = IF(in_daily_days  IS NULL OR in_daily_days  <= 0, 30,  LEAST(in_daily_days, 90));
-  SET v_weekly = IF(in_weekly_days IS NULL OR in_weekly_days <= 0, 180, LEAST(in_weekly_days, 366));
-  SET v_total  = IF(in_total_days  IS NULL OR in_total_days  <= 0, 366, LEAST(in_total_days, 1096));
+  SET v_daily  = IF(in_daily_days  IS NULL OR in_daily_days  <= 0, 30,  LEAST(in_daily_days, 60));
+  SET v_weekly = IF(in_weekly_days IS NULL OR in_weekly_days <= 0, 180, LEAST(in_weekly_days, 180));
+  SET v_total  = IF(in_total_days  IS NULL OR in_total_days  <= 0, 366, LEAST(in_total_days, 366));
   SET v_total  = GREATEST(v_total, 90);
   SET v_weekly = LEAST(GREATEST(v_weekly, v_daily), v_total);
   SET v_daily  = LEAST(v_daily, v_weekly);
@@ -489,9 +489,9 @@ BEGIN
     ranged AS (
       SELECT collectionId,
         COALESCE(dailyDays, weeklyDays, totalDays) IS NOT NULL AS isCustom,
-        IF(IFNULL(dailyDays, 0)  <= 0, v_daily,  LEAST(dailyDays, 90))   AS dailyDays,
-        IF(IFNULL(weeklyDays, 0) <= 0, v_weekly, LEAST(weeklyDays, 366)) AS weeklyDays,
-        GREATEST(IF(IFNULL(totalDays, 0) <= 0, v_total, LEAST(totalDays, 1096)), 90) AS totalDays
+        IF(IFNULL(dailyDays, 0)  <= 0, v_daily,  LEAST(dailyDays, 60))   AS dailyDays,
+        IF(IFNULL(weeklyDays, 0) <= 0, v_weekly, LEAST(weeklyDays, 180)) AS weeklyDays,
+        GREATEST(IF(IFNULL(totalDays, 0) <= 0, v_total, LEAST(totalDays, 366)), 90) AS totalDays
       FROM configured
     ),
     ordered AS (
