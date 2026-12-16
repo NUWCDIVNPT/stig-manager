@@ -23,6 +23,11 @@ describe('resolveRange', () => {
     expect(resolveRange({ range: '30d' }, morning)).toEqual(resolveRange({ range: '30d' }, night))
   })
 
+  it('opens on 60 days', () => {
+    const { from } = resolveRange(DEFAULT_FILTERS, now)
+    expect(new Date(from).getTime()).toBe(startOfDayBack(60).getTime())
+  })
+
   it('falls back to the default preset for an unknown range', () => {
     const { from } = resolveRange({ range: 'bogus' }, now)
     expect(new Date(from).getTime()).toBe(startOfDayBack(RANGE_DAYS[DEFAULT_FILTERS.range]).getTime())

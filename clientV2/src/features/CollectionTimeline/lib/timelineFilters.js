@@ -29,6 +29,7 @@ export function clampCustomRange(start, end) {
 export const RANGE_PRESETS = [
   { value: '7d', label: '7d', days: 7 },
   { value: '30d', label: '30d', days: 30 },
+  { value: '60d', label: '60d', days: 60 },
   { value: '90d', label: '90d', days: 90 },
   { value: '1y', label: '1y', days: 365 },
   { value: 'custom', label: 'Custom' },
@@ -38,7 +39,7 @@ export const RANGE_PRESETS = [
 export const RANGE_DAYS = Object.fromEntries(RANGE_PRESETS.filter(p => p.days).map(p => [p.value, p.days]))
 
 export const DEFAULT_FILTERS = Object.freeze({
-  range: '90d',
+  range: '60d',
   customFrom: null,
   customTo: null,
   dimension: 'collection',
