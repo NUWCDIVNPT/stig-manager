@@ -101,8 +101,9 @@ With no `benchmarkId` in the route, `useChecklistData` calls `getChecklistByAsse
 Differences from a single STIG:
 
 - **STIG column:** comes first, shows the revision, and can be filtered by STIG.
+- **Columns:** Group is hidden by default to make room for STIG, so column choices are saved apart from the single-STIG ones.
 - **Access is per row:** the popover gets the edited row's `access`. Read-only rows show an icon and are skipped by bulk actions, whose confirm box counts them. They are also dimmed, unless the whole asset is read only.
-- **Header access badge:** describes the STIGs left after search and filters. When their access is mixed, it shows "Partly writable" with a list of them.
+- **Header access badge:** describes the STIGs left after search and filters. When their access is mixed, it shows "Partly writable" with a list of them. With no rows to describe, there is no badge.
 - **Shared reviews:** a review belongs to an asset and a check, not a STIG, so rows in different STIGs can share one, even under different rule IDs. The API lists them in the review's `ruleIds`. Saving updates all their rows, and each row keeps its own `ruleId`, `benchmarkId` and `access`.
 - **Rule content:** loads from the selected row's STIG and revision.
 - **Export:** CKL and CKLB put every STIG on the asset in one file, whatever the filters. The API has no multi-STIG XCCDF.

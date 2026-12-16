@@ -374,6 +374,13 @@ describe('assetChecklistGrid all STIGs', () => {
     expect(screen.queryByRole('button', { name: /Partly writable/ })).not.toBeInTheDocument()
   })
 
+  it('shows no access when no row is left to describe', async () => {
+    renderAll()
+    await fireEvent.input(screen.getByRole('textbox', { name: 'Search reviews' }), { target: { value: 'no-such-rule' } })
+    await waitFor(() => expect(screen.getByTestId('grid-table').textContent).toBe(''))
+    expect(screen.queryByText(/Writable|Read only|Partly writable/)).not.toBeInTheDocument()
+  })
+
   it('opens each review with its own row\'s access', async () => {
     renderAll()
     await fireEvent.click(await screen.findByTestId('open-r4'))
@@ -400,6 +407,23 @@ describe('assetChecklistGrid all STIGs', () => {
     await fireEvent.click(screen.getAllByTestId('open-r1')[1])
     expect(selectRow).toHaveBeenLastCalledWith(expect.objectContaining({ benchmarkId: 'STIG_B', ruleId: 'r1' }))
     expect(screen.getByTestId('popover-access').textContent).toBe('r')
+  })
+})
+
+describe('assetChecklistGrid access badge', () => {
+  it('waits for the checklist, since access is unknown until it loads', async () => {
+    const { rerender } = render({ accessMode: 'r', gridData: [], isChecklistLoading: true })
+    expect(screen.queryByText('Read only')).not.toBeInTheDocument()
+
+    await rerender({ accessMode: 'rw', gridData: [SAVED_COMPLETE], isChecklistLoading: false })
+    expect(screen.getByText('Writable')).toBeInTheDocument()
+  })
+
+  it('stays on a single STIG when the search matches nothing', async () => {
+    render()
+    await fireEvent.input(screen.getByRole('textbox', { name: 'Search reviews' }), { target: { value: 'no-such-rule' } })
+    await waitFor(() => expect(screen.getByTestId('grid-table').textContent).toBe(''))
+    expect(screen.getByText('Writable')).toBeInTheDocument()
   })
 })
 

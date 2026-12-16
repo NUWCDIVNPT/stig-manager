@@ -129,7 +129,15 @@ const DISPLAY_PRESETS = {
   ruleRule: { groupId: false, ruleId: true, ruleTitle: true, groupTitle: false },
 }
 
-const { selectedColumns, visibleFields: shownFields, setShown } = useColumnVisibility(TOGGLEABLE_COLUMNS, 'assetChecklistGrid.columns')
+// All STIGs hides Group by default to make room for its STIG column, so its choices are saved apart
+const toggleableColumns = computed(() => props.allStigs
+  ? TOGGLEABLE_COLUMNS.map(c => c.field === 'groupId' ? { ...c, defaultHidden: true } : c)
+  : TOGGLEABLE_COLUMNS)
+
+const { selectedColumns, visibleFields: shownFields, setShown } = useColumnVisibility(
+  toggleableColumns,
+  () => props.allStigs ? 'assetChecklistGrid.allStigs.columns' : 'assetChecklistGrid.columns',
+)
 
 const activePreset = computed(() => Object.keys(DISPLAY_PRESETS).find(key =>
   Object.entries(DISPLAY_PRESETS[key]).every(([field, shown]) => shownFields.value.has(field) === shown),
@@ -212,6 +220,9 @@ async function onConfirmBulk() {
 const stigAccess = computed(() => props.allStigs
   ? [...new Map(filteredRows.value.map(row => [row.benchmarkId, row])).values()]
   : [])
+
+// No access to show while loading, on an asset with no STIGs, or when All STIGs' search matches nothing
+const showAccess = computed(() => (props.allStigs ? stigAccess.value : gridData.value).length > 0)
 
 const isSameRow = (a, b) => !!a && !!b && checklistRowKey(a) === checklistRowKey(b)
 
@@ -419,13 +430,14 @@ function onRowClick(event) {
       v-model:selected-columns="selectedColumns"
       :hidden-search="hiddenSearch"
       :active-preset="activePreset"
-      :toggleable-columns="TOGGLEABLE_COLUMNS"
+      :toggleable-columns="toggleableColumns"
       :filter-columns="filterColumns"
       :filter-value-options="valueOptions"
       :asset="asset" :revision-info="revisionInfo" :is-loading="isLoading"
       :access-mode="accessMode"
       :all-stigs="allStigs"
       :stig-access="stigAccess"
+      :show-access="showAccess"
       :can-accept="canAccept"
       :submit-count="submitPlan.eligible.length"
       :accept-count="acceptPlan.eligible.length"

@@ -47,9 +47,9 @@ vi.mock('../../../components/common/ReviewEditPopover.vue', () => ({
   default: { name: 'ReviewEditPopover', template: '<div />' },
 }))
 
-function render() {
+function render(props = {}) {
   return renderWithProviders(AssetChecklistGrid, {
-    props: { gridData: [], selectRow: () => {}, collectionId: 'c1', assetId: 'a1' },
+    props: { gridData: [], selectRow: () => {}, collectionId: 'c1', assetId: 'a1', ...props },
   })
 }
 
@@ -110,5 +110,27 @@ describe('assetChecklistGrid columns', () => {
     expect(fields()).toContain('ruleId')
     expect(fields()).not.toContain('groupId')
     expect(active()).toBe('ruleRule')
+  })
+
+  it('hides Group by default on All STIGs, to make room for the STIG column', async () => {
+    render({ allStigs: true })
+    expect(fields()).toContain('benchmarkId')
+    expect(fields()).not.toContain('groupId')
+
+    await fireEvent.click(screen.getByText('add-group'))
+    expect(fields()).toContain('groupId')
+  })
+
+  it('keeps All STIGs column choices apart from the single-STIG ones', async () => {
+    const { rerender } = render({ allStigs: true })
+    await fireEvent.click(screen.getByText('add-group'))
+
+    await rerender({ allStigs: false })
+    await fireEvent.click(screen.getByText('hide-detail'))
+    expect(fields()).not.toContain('detail')
+
+    await rerender({ allStigs: true })
+    expect(fields()).toContain('groupId')
+    expect(fields()).toContain('detail')
   })
 })

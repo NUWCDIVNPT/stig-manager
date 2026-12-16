@@ -71,6 +71,10 @@ const props = defineProps({
     type: Boolean,
     default: false,
   },
+  showAccess: {
+    type: Boolean,
+    default: true,
+  },
   // All STIGs: [{ benchmarkId, revisionStr, access }], one per STIG shown
   stigAccess: {
     type: Array,
@@ -112,7 +116,7 @@ const stigAccessDetails = ref()
 // All STIGs where some STIGs are writable and others read only
 const isPartlyWritable = computed(() => new Set(props.stigAccess.map(s => s.access)).size > 1)
 
-// The badge describes the STIGs shown; a single STIG, or no match, has only accessMode
+// The badge describes the STIGs shown; a single STIG has only accessMode
 const shownAccess = computed(() => props.stigAccess[0]?.access ?? accessMode.value)
 
 // Matches the Checklist menu panel; the vars also recolor the arrow
@@ -286,7 +290,7 @@ function toggleChecklistMenu(event) {
           </div>
         </template>
       </div>
-      <div class="checklist-grid__header-summary">
+      <div v-if="showAccess" class="checklist-grid__header-summary">
         <button
           v-if="isPartlyWritable"
           type="button"
@@ -402,6 +406,11 @@ function toggleChecklistMenu(event) {
   justify-content: space-between;
   width: 100%;
   gap: 0.75rem;
+}
+
+/* Room for the access badge, so the header keeps its height without it */
+.checklist-grid__header-top {
+  min-height: var(--checklist-control-height);
 }
 
 .checklist-grid__header-summary,
