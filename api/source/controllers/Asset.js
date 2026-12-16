@@ -273,20 +273,22 @@ module.exports.getChecklistByAsset = async function (req, res, next) {
     const format = req.query.format //default of .ckl provided by EOV
 
     const assetResponse = await AssetService.getAsset({assetId, projections: ['stigs'], grant} )
+    // undefined when a Restricted user's ACL does not include the Asset
+    if (!assetResponse) throw new SmError.PrivilegeError()
     const availableBenchmarkIds = assetResponse.stigs.map( r => r.benchmarkId )
     const requestedBenchmarkIds = req.query.benchmarkId ?? availableBenchmarkIds
     if (!requestedBenchmarkIds.every( requestedBenchmarkId => availableBenchmarkIds.includes(requestedBenchmarkId))) {
       throw new SmError.ClientError('Asset is not mapped to all requested benchmarkIds')
     }
     if (availableBenchmarkIds.length === 0) {
-      if (format === 'json') res.json([])
+      if (format === 'json-access') res.json([])
       else res.status(204).end()
       return
     }
 
-    if (format === 'json') {
-      const rows = await AssetService.queryChecklistByAsset({assetId, benchmarkIds: requestedBenchmarkIds, grant}, req.query.projection)
-      res.json(rows)
+    if (format === 'json-access') {
+      const checklists = await AssetService.queryChecklistByAsset({assetId, benchmarkIds: requestedBenchmarkIds, grant}, req.query.projection)
+      res.json(checklists)
       return
     }
 

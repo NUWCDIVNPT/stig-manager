@@ -220,7 +220,7 @@ paths:
           enum:
             - ckl
             - cklb
-            - json
+            - json-access
       - name: projection
         in: query
         description: Additional fields to include in JSON checklist responses.
@@ -237,15 +237,15 @@ paths:
     get:
       tags:
         - Asset
-      summary: Return a multi-STIG CKL(B) file, or JSON checklist rows, for an Asset and its mapped STIGs
+      summary: Return a multi-STIG CKL(B) file, or a JSON checklist for each STIG, for an Asset and its mapped STIGs
       description: |
         All formats use the Collection's default revision of each requested STIG.
 
-        The `json` format returns one row per Rule, including Rules without a Review. Each row carries its `benchmarkId`, `revisionStr` and the requester's `access` to that Asset/STIG.
+        The `json-access` format returns an array with one item per STIG, ordered by `benchmarkId`. Each item has the STIG's `benchmarkId` and `revisionStr`, the requester's `access` to that Asset/STIG, and a `checklist` with one entry per Rule, including Rules without a Review.
       operationId: getChecklistByAsset
       responses:
         '200':
-          description: A CKL, CKLB, or JSON array of Checklist rows
+          description: A CKL, CKLB, or JSON array with one Checklist per STIG
           content:
             application/xml:
               schema:
@@ -6352,47 +6352,20 @@ components:
       items:
         additionalProperties: false
         type: object
+        required:
+          - access
+          - benchmarkId
+          - checklist
+          - revisionStr
         properties:
           access:
             $ref: '#/components/schemas/AclRuleAccess'
-          assetId:
-            $ref: '#/components/schemas/AssetId'
-          autoResult:
-            type: boolean
           benchmarkId:
             $ref: '#/components/schemas/BenchmarkId'
-          comment:
-            $ref: '#/components/schemas/CommentaryStringNullable'
-          detail:
-            $ref: '#/components/schemas/CommentaryStringNullable'
-          groupId:
-            $ref: '#/components/schemas/GroupId'
-          groupTitle:
-            $ref: '#/components/schemas/GroupTitle'
-          result:
-            $ref: '#/components/schemas/ChecklistResult'
-          resultEngine:
-            $ref: '#/components/schemas/ResultEngine'
+          checklist:
+            $ref: '#/components/schemas/ChecklistAssetStig'
           revisionStr:
             $ref: '#/components/schemas/RevisionStr'
-          rule:
-            $ref: '#/components/schemas/RuleProjected'
-          ruleId:
-            $ref: '#/components/schemas/RuleId'
-          ruleTitle:
-            $ref: '#/components/schemas/RuleTitle'
-          severity:
-            $ref: '#/components/schemas/RuleSeverity'
-          status:
-            $ref: '#/components/schemas/ChecklistStatus'
-          statusTs:
-            $ref: '#/components/schemas/StringDateTimeNullable'
-          touchTs:
-            $ref: '#/components/schemas/StringDateTimeNullable'
-          ts:
-            $ref: '#/components/schemas/StringDateTimeNullable'
-          version:
-            $ref: '#/components/schemas/VersionString'
     ChecklistAssetStig:
       type: array
       items:

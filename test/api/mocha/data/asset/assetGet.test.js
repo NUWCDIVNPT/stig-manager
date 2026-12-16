@@ -714,66 +714,71 @@ describe(`GET - Asset`, function () {
           const res = await utils.executeRequest(`${config.baseUrl}/assets/${reference.deletedAsset.assetId}/checklists`, 'GET', iteration.token)
           expect(res.status).to.eql(403)
         })
-      })
-      describe(`getChecklistByAsset - /assets/{assetId}/checklists?format=json`, function () {
 
-        // The multi-STIG rows must equal the single-STIG rows at each STIG's Collection default revision
-        async function getSingleStigRows(assetId, benchmarkId, revisionStr) {
-          const res = await utils.executeRequest(`${config.baseUrl}/assets/${assetId}/checklists/${benchmarkId}/${revisionStr}?format=json`, 'GET', iteration.token)
+        for (const format of ['ckl', 'cklb', 'json-access']) {
+          it(`should return 403 for format=${format} when the Asset is not in the user's ACL`, async function () {
+            const res = await utils.executeRequest(`${config.baseUrl}/assets/${reference.testAssetNoStigs.assetId}/checklists?format=${format}`, 'GET', iteration.token)
+            if (!distinct.hasAccessToTestAssetNoStigs) {
+              expect(res.status).to.eql(403)
+              return
+            }
+            expect(res.status).to.eql(format === 'json-access' ? 200 : 204)
+          })
+        }
+      })
+      describe(`getChecklistByAsset - /assets/{assetId}/checklists?format=json-access`, function () {
+
+        // Each item must equal the single-STIG response at that STIG's Collection default revision
+        async function getSingleStigChecklist(assetId, benchmarkId, revisionStr) {
+          const res = await utils.executeRequest(`${config.baseUrl}/assets/${assetId}/checklists/${benchmarkId}/${revisionStr}?format=json-access`, 'GET', iteration.token)
           expect(res.status).to.eql(200)
           return res.body
         }
 
-        it(`Return rows for every mapped STIG at the Collection default revision`, async function () {
-          const res = await utils.executeRequest(`${config.baseUrl}/assets/${reference.testAsset.assetId}/checklists?format=json`, 'GET', iteration.token)
+        it(`Return a checklist for every mapped STIG at the Collection default revision`, async function () {
+          const res = await utils.executeRequest(`${config.baseUrl}/assets/${reference.testAsset.assetId}/checklists?format=json-access`, 'GET', iteration.token)
           if (!distinct.hasAccessToTestAsset) {
             expect(res.status).to.eql(403)
             return
           }
           expect(res.status).to.eql(200)
-          expect(res.body).to.be.an('array').of.length(distinct.testAssetStats.ruleCount)
-
-          const benchmarkIds = [...new Set(res.body.map(r => r.benchmarkId))]
-          expect(benchmarkIds).to.eql([...distinct.testAssetStigs].sort())
+          expect(res.body.map(s => s.benchmarkId)).to.eql([...distinct.testAssetStigs].sort())
+          expect(res.body.flatMap(s => s.checklist)).to.have.lengthOf(distinct.testAssetStats.ruleCount)
 
           const assetRes = await utils.executeRequest(`${config.baseUrl}/assets/${reference.testAsset.assetId}?projection=stigs`, 'GET', iteration.token)
           for (const stig of assetRes.body.stigs) {
-            const multiRows = res.body.filter(r => r.benchmarkId === stig.benchmarkId)
-            for (const row of multiRows) {
-              expect(row.revisionStr).to.eql(stig.revisionStr)
-              expect(row.access).to.eql('rw')
-              expect(row.assetId).to.eql(reference.testAsset.assetId)
-            }
-            const singleRows = await getSingleStigRows(reference.testAsset.assetId, stig.benchmarkId, stig.revisionStr)
-            const stripped = multiRows.map(({benchmarkId, revisionStr, access, ...rest}) => rest)
-            expect(stripped).to.eql(singleRows)
+            const item = res.body.find(s => s.benchmarkId === stig.benchmarkId)
+            const {access, checklist} = await getSingleStigChecklist(reference.testAsset.assetId, stig.benchmarkId, stig.revisionStr)
+            expect(access).to.eql('rw')
+            expect(item).to.eql({benchmarkId: stig.benchmarkId, revisionStr: stig.revisionStr, access, checklist})
           }
         })
 
-        it(`Return rows for only the requested STIG with detail, comment and rule projections`, async function () {
-          const res = await utils.executeRequest(`${config.baseUrl}/assets/${reference.testAsset.assetId}/checklists?format=json&benchmarkId=${reference.benchmark}&projection=detail&projection=comment&projection=rule`, 'GET', iteration.token)
+        it(`Return a checklist for only the requested STIG with detail, comment and rule projections`, async function () {
+          const res = await utils.executeRequest(`${config.baseUrl}/assets/${reference.testAsset.assetId}/checklists?format=json-access&benchmarkId=${reference.benchmark}&projection=detail&projection=comment&projection=rule`, 'GET', iteration.token)
           if (!distinct.hasAccessToTestAsset) {
             expect(res.status).to.eql(403)
             return
           }
           expect(res.status).to.eql(200)
-          expect(res.body.every(r => r.benchmarkId === reference.benchmark)).to.eql(true)
+          expect(res.body.map(s => s.benchmarkId)).to.eql([reference.benchmark])
+          const [{revisionStr, checklist}] = res.body
 
-          const testRow = res.body.find(r => r.ruleId === reference.testCollection.ruleId)
+          const testRow = checklist.find(r => r.ruleId === reference.testCollection.ruleId)
           expect(testRow).to.exist
           expect(testRow.result).to.eql('pass')
           expect(testRow.status).to.eql('submitted')
           expect(testRow.detail).to.eql('test\nvisible to lvl1')
           expect(testRow.comment).to.eql('idk')
           expect(testRow.rule.ruleId).to.eql(reference.testCollection.ruleId)
-          expect(testRow.rule.stigs).to.eql([{benchmarkId: reference.benchmark, revisionStr: testRow.revisionStr}])
+          expect(testRow.rule.stigs).to.eql([{benchmarkId: reference.benchmark, revisionStr}])
 
-          const unreviewed = res.body.filter(r => r.result === null)
+          const unreviewed = checklist.filter(r => r.result === null)
           expect(unreviewed.length).to.be.greaterThan(0)
           expect(unreviewed.every(r => r.status === null && r.detail === null)).to.eql(true)
         })
 
-        it(`Return the pinned Collection default revision, not the latest revision, for json, cklb and ckl`, async function () {
+        it(`Return the pinned Collection default revision, not the latest revision, for json-access, cklb and ckl`, async function () {
           if (!distinct.canModifyCollection) return
           const pinUrl = `${config.baseUrl}/collections/${reference.testCollection.collectionId}/stigs/${reference.benchmark}`
           const pinRevision = reference.testCollection.pinRevision
@@ -786,10 +791,11 @@ describe(`GET - Asset`, function () {
             const pin = await utils.executeRequest(pinUrl, 'POST', iteration.token, {defaultRevisionStr: pinRevision})
             expect(pin.status).to.eql(200)
 
-            const res = await utils.executeRequest(`${config.baseUrl}/assets/${reference.testAsset.assetId}/checklists?format=json&benchmarkId=${reference.benchmark}`, 'GET', iteration.token)
+            const res = await utils.executeRequest(`${config.baseUrl}/assets/${reference.testAsset.assetId}/checklists?format=json-access&benchmarkId=${reference.benchmark}`, 'GET', iteration.token)
             expect(res.status).to.eql(200)
-            expect(res.body.length).to.eql(pin.body.ruleCount)
-            expect(res.body.every(r => r.revisionStr === pinRevision)).to.eql(true)
+            expect(res.body).to.have.lengthOf(1)
+            expect(res.body[0].revisionStr).to.eql(pinRevision)
+            expect(res.body[0].checklist).to.have.lengthOf(pin.body.ruleCount)
 
             const pinReleaseInfo = new RegExp(`^Release: ${pinRevision.split('R')[1]} `)
             const cklb = await utils.executeRequest(`${config.baseUrl}/assets/${reference.testAsset.assetId}/checklists?format=cklb&benchmarkId=${reference.benchmark}`, 'GET', iteration.token)
@@ -809,7 +815,7 @@ describe(`GET - Asset`, function () {
         })
 
         it(`Return per-STIG access for the lvl1 read-only Asset`, async function () {
-          const res = await utils.executeRequest(`${config.baseUrl}/assets/${reference.testCollection.lvl1ReadOnlyAssetId}/checklists?format=json`, 'GET', iteration.token)
+          const res = await utils.executeRequest(`${config.baseUrl}/assets/${reference.testCollection.lvl1ReadOnlyAssetId}/checklists?format=json-access`, 'GET', iteration.token)
           if (!distinct.hasAccessToTestAsset) {
             expect(res.status).to.eql(403)
             return
@@ -817,18 +823,18 @@ describe(`GET - Asset`, function () {
           expect(res.status).to.eql(200)
           expect(res.body.length).to.be.greaterThan(0)
           const expectedAccess = iteration.name === 'lvl1' ? 'r' : 'rw'
-          expect(res.body.every(r => r.access === expectedAccess)).to.eql(true)
+          expect(res.body.every(s => s.access === expectedAccess)).to.eql(true)
         })
 
         it(`Return 400 when a requested STIG is not mapped or not granted`, async function () {
-          const res = await utils.executeRequest(`${config.baseUrl}/assets/${reference.testAsset.assetId}/checklists?format=json&benchmarkId=Windows_10_STIG_TEST`, 'GET', iteration.token)
+          const res = await utils.executeRequest(`${config.baseUrl}/assets/${reference.testAsset.assetId}/checklists?format=json-access&benchmarkId=Windows_10_STIG_TEST`, 'GET', iteration.token)
           if (!distinct.hasAccessToTestAsset) {
             expect(res.status).to.eql(403)
             return
           }
           if (distinct.testAssetStigs.includes('Windows_10_STIG_TEST')) {
             expect(res.status).to.eql(200)
-            expect(res.body.every(r => r.benchmarkId === 'Windows_10_STIG_TEST')).to.eql(true)
+            expect(res.body.map(s => s.benchmarkId)).to.eql(['Windows_10_STIG_TEST'])
           }
           else {
             expect(res.status).to.eql(400)
@@ -852,11 +858,11 @@ describe(`GET - Asset`, function () {
           }
           expect(res.status).to.eql(201)
           try {
-            const res2 = await utils.executeRequest(`${config.baseUrl}/assets/${res.body.assetId}/checklists?format=json`, 'GET', iteration.token)
+            const res2 = await utils.executeRequest(`${config.baseUrl}/assets/${res.body.assetId}/checklists?format=json-access`, 'GET', iteration.token)
             expect(res2.status).to.eql(200)
             expect(res2.body).to.eql([])
 
-            const res3 = await utils.executeRequest(`${config.baseUrl}/assets/${res.body.assetId}/checklists?format=json&benchmarkId=${reference.benchmark}`, 'GET', iteration.token)
+            const res3 = await utils.executeRequest(`${config.baseUrl}/assets/${res.body.assetId}/checklists?format=json-access&benchmarkId=${reference.benchmark}`, 'GET', iteration.token)
             expect(res3.status).to.eql(400)
           }
           finally {
