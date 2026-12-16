@@ -35,7 +35,7 @@ Rows carry no FKs. Names (`collectionName`, `assetName`, `revisionStr`), `ruleCo
 
 | Layer | File |
 | --- | --- |
-| Schema, SPs, Job/Task seeding | `api/source/service/migrations/0051.js` (single migration; `sql/current` mirrors the DDL and seed rows) |
+| Schema, SPs, Job/Task seeding | `api/source/service/migrations/0052.js` (single migration; `sql/current` mirrors the DDL and seed rows) |
 | Service (queries) | `api/source/service/MetricsSnapshotsService.js` |
 | Controller (authz) | `api/source/controllers/MetricsSnapshots.js` |
 | API contract | `api/source/specification/stig-manager.yaml` (`getMetricsSnapshotsIndex` / `Collection` / `Stig` / `StigAsset`) |
@@ -46,7 +46,7 @@ Rows carry no FKs. Names (`collectionName`, `assetName`, `revisionStr`), `ruleCo
 
 ## 4. Migration and retention
 
-**`0051.js`** creates the three tables, seeds the two Tasks and the `Metrics Snapshots` Job with its ordered `job_task_map` rows, creates `capture_metrics_snapshot()` and `metrics_snapshots_retain()`, and extends `delete_disabled()` to purge snapshots of hard-deleted Collections (the fine-grain tier in 10,000-row batches per Collection, like the procedure's other deletes). It is idempotent against the `sql/current` dump (DROP IF EXISTS + CREATE, `INSERT IGNORE`, `NOT EXISTS` wiring) because the dump's `_migrations` seed ends at 0049. No down-migration.
+**`0052.js`** creates the three tables, seeds the two Tasks and the `Metrics Snapshots` Job with its ordered `job_task_map` rows, creates `capture_metrics_snapshot()` and `metrics_snapshots_retain()`, and extends `delete_disabled()` to purge snapshots of hard-deleted Collections (the fine-grain tier in 10,000-row batches per Collection, like the procedure's other deletes). It is idempotent against the `sql/current` dump (DROP IF EXISTS + CREATE, `INSERT IGNORE`, `NOT EXISTS` wiring) because the dump's `_migrations` seed ends at 0051. No down-migration.
 
 **Retention** (`metrics_snapshots_retain(daily, weekly, total)`): captures inside the daily horizon are all kept; between the daily and weekly horizons the last capture of each ISO week survives, and so does the last capture of each month (it is the monthly keeper once it ages past the weekly horizon, so a month end that is not also a week end is never lost); between the weekly and total horizons only the last capture of each month; beyond the total horizon captures are removed. The horizons are counted in UTC days, matching `snapshotAt`. The SP clamps out-of-range arguments (ceilings 90/366/1096, floor 90 on the total so a bad edit cannot mass-expire). Design points a reviewer should hold onto:
 
@@ -104,7 +104,7 @@ Flags: `--days N` (90), `--collections id,id` (all eligible), `--noise f` (0..1,
 
 ## 10. Demo database archive
 
-`stigman-mysql-timeline-demo-mysql-8.4.10-20261207-1527.tar.zst` is a MySQL 8.4.10 data directory, supplied separately from the repo (1.4 GB, 12.2 GB restored). It holds four Collections with 200 daily captures of seeded snapshot history (2026-05-21 to 2026-12-06), so every Timeline view has data at each range and resolution. The schema is at migration `0051`, with the stored procedures as they are on this branch.
+`stigman-mysql-timeline-demo-mysql-8.4.10-20261207-1527.tar.zst` is a MySQL 8.4.10 data directory, supplied separately from the repo (1.4 GB, 12.2 GB restored). It holds four Collections with 200 daily captures of seeded snapshot history (2026-05-21 to 2026-12-06), so every Timeline view has data at each range and resolution. The archive predates the renumbering of this feature's migration from `0051` to `0052`; see the step before starting the API below.
 
 sha256: `cef2c1e36851be759528836cf494bfc80bbd409c8d51b985b89421e6ee62d5d8`
 
@@ -135,6 +135,17 @@ zstd -dc stigman-mysql-timeline-demo-mysql-8.4.10-20261207-1527.tar.zst \
   | docker run --rm -i -v timeline-demo:/var/lib/mysql alpine:3.20 \
       tar -C /var/lib/mysql --numeric-owner -xpf -
 ```
+
+**Before starting the API**, record the renumbered migration. The archive ran this feature's migration as `0051.js`, which is now `0052.js`; `0051.js` is now an index change on `review`. Without this step the API runs `0052`, which drops and recreates the snapshot tables, and the seeded history is lost. Apply the index change, then record `0052.js` as already run:
+
+```bash
+docker exec stigman-mysql-timeline-demo mysql -h127.0.0.1 -ustigman -pstigman stigman -e "
+  ALTER TABLE review DROP INDEX idx_asset_vcd,
+    ADD INDEX idx_asset_vcd (assetId, version, checkDigest, resultId, statusId);
+  INSERT INTO _migrations (name) VALUES ('0052.js');"
+```
+
+Run it once. The same applies to any other database that ran this branch before the renumbering. The stored procedures stay as they were; to pick up later changes to them, run their `DROP PROCEDURE` and `CREATE PROCEDURE` statements from `0052.js` by hand.
 
 Then start the API with `STIGMAN_DB_PORT=3311`.
 

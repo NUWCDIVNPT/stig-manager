@@ -491,7 +491,7 @@ CREATE TABLE `review` (
   KEY `INDEX_RULEID` (`ruleId`),
   KEY `INDEX_STATUSID` (`statusId`),
   KEY `idx_vcd` (`version`,`checkDigest`),
-  KEY `idx_asset_vcd` (`assetId`,`version`,`checkDigest`),
+  KEY `idx_asset_vcd` (`assetId`,`version`,`checkDigest`,`resultId`,`statusId`),
   KEY `idx_reProduct` (`reProduct`),
   KEY `idx_reType` (`reType`),
   KEY `idx_reAuthority` (`reAuthority`),
@@ -2201,4 +2201,4 @@ DELIMITER ;
 /*!40101 SET COLLATION_CONNECTION=@OLD_COLLATION_CONNECTION */;
 /*!40111 SET SQL_NOTES=@OLD_SQL_NOTES */;
 
--- Dump completed on 2026-10-07  4:56:37
+-- Dump completed on 2026-12-12 23:45:12

@@ -107,6 +107,10 @@ module.exports.queryMetrics = async function ({
       columns.push( aggregation === 'unagg' ? sqlMetricsSummary : sqlMetricsSummaryAgg)
     }
   }
+  if (returnType === 'csv') {
+    const cuiRevision = aggregation === 'unagg' ? sqlCuiRevision : `max(${sqlCuiRevision})`
+    columns.push(`${cuiRevision} as cuiRevision`)
+  }
   const sql = dbUtils.makeQueryString({
     ctes,
     columns,
@@ -221,6 +225,9 @@ module.exports.queryMetaMetrics = async function ({
     else {
       columns.push(sqlMetricsSummaryAgg)
     }
+  }
+  if (returnType === 'csv') {
+    columns.push(`max(${sqlCuiRevision}) as cuiRevision`)
   }
   const sql = dbUtils.makeQueryString({
     ctes,
@@ -599,6 +606,9 @@ const baseCols = {
     'rev.ruleCount'
   ]
 }
+// CSV only: flags rows built from a CUI/FOUO revision; the controller uses it for the Marking column, then drops it
+const sqlCuiRevision = `rev.marking IN ('CUI','FOUO')`
+
 const baseColsFlat = {
   unagg: [
     'cast(a.assetId as char) as assetId',
@@ -606,7 +616,7 @@ const baseColsFlat = {
     sqlLabelsFlat,
     'rev.benchmarkId',
     'stig.title',
-    'rev.marking',
+    'rev.marking as revisionMarking',
     'rev.revisionStr',
     'CASE WHEN dr.revisionPinned = 1 THEN CAST(true as json) ELSE CAST(false as json) END as revisionPinned',
     `DATE_FORMAT(rev.benchmarkDateSql, '%Y-%m-%d') as revisionDate`,
@@ -627,7 +637,7 @@ const baseColsFlat = {
   stig: [
     'rev.benchmarkId',
     'stig.title',
-    'rev.marking',
+    'rev.marking as revisionMarking',
     'rev.revisionStr',
     'CASE WHEN dr.revisionPinned = 1 THEN CAST(true as json) ELSE CAST(false as json) END as revisionPinned',
     `DATE_FORMAT(rev.benchmarkDateSql, '%Y-%m-%d') as revisionDate`,
@@ -648,7 +658,7 @@ const baseColsFlat = {
   metaStig: [
     'rev.benchmarkId',
     'stig.title',
-    'rev.marking',
+    'rev.marking as revisionMarking',
     'rev.revisionStr',
     `DATE_FORMAT(rev.benchmarkDateSql, '%Y-%m-%d') as revisionDate`,
     'count(distinct a.collectionId) as collections',

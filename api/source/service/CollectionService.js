@@ -557,7 +557,6 @@ exports.addOrUpdateCollection = async function(writeAction, collectionId, body, 
         }
         else if (writeAction !== dbUtils.WRITE_ACTION.CREATE) {
           await connection.query(`DELETE FROM collection_grant WHERE collectionId = ?`, [collectionId])
-          await connection.query(`DELETE FROM collection_grant_group WHERE collectionId = ?`, [collectionId]) 
         }
       }
 
@@ -788,27 +787,65 @@ exports.getFindingsByCollection = async function( {collectionId, aggregator, ben
       orderBy = ['cci.cci']
       break
   }
-  const ctes = []
+  // The rules that can be findings are the rules of the Collection's default revisions that map to
+  // at least one referenced CCI. That is a few thousand rows at most, so they are materialized once
+  // (NO_MERGE below) and each failed Review is matched to them with a single lookup on
+  // (reviewVersion, checkDigest).
+  const cteRuleBinds = [collectionId]
+  const cteRule = `cteRule as (
+  select
+    dr.benchmarkId,
+    dr.revId,
+    dr.revisionPinned,
+    rgr.rgrId,
+    rgr.groupId,
+    rgr.groupTitle,
+    rgr.groupSeverity,
+    rgr.ruleId,
+    rgr.version,
+    rgr.title,
+    rgr.severity,${projections.includes('rulesWithDiscussion') ? '\n    rgr.vulnDiscussion,' : ''}
+    rvcd.version as reviewVersion,
+    rvcd.checkDigest
+  from
+    default_rev dr
+    inner join rev_group_rule_map rgr on dr.revId = rgr.revId
+    inner join rule_version_check_digest rvcd on rgr.ruleId = rvcd.ruleId
+  where
+    dr.collectionId = ?${benchmarkId ? ' and dr.benchmarkId = ?' : ''}
+    and exists (
+      select 1 from
+        rev_group_rule_cci_map rgrcc
+        inner join cci on rgrcc.cci = cci.cci
+        inner join cci_reference_map crm on cci.cci = crm.cci
+      where rgrcc.rgrId = rgr.rgrId)
+)`
+  if (benchmarkId) cteRuleBinds.push(benchmarkId)
+
+  const ctes = [cteRule]
+  const hints = ['NO_MERGE(rgr)']
+  // STRAIGHT_JOIN fixes the join order: Assets of the Collection, their failed Reviews, the rule(s)
+  // each Review answers, then the Asset's assignment of the rule's STIG. Left to itself the optimizer
+  // underestimates the Reviews per Asset and, on large Collections, drives the join from the rules
+  // through review.idx_vcd (version, checkDigest), reading the matching Reviews of every Collection.
   const joins = [
     'enabled_collection c',
-    'inner join enabled_asset a on (c.collectionId = a.collectionId)',
-    'inner join stig_asset_map sa on a.assetId = sa.assetId',
-    'left join default_rev dr on (sa.benchmarkId = dr.benchmarkId and c.collectionId = dr.collectionId)',
-    'left join rev_group_rule_map rgr on dr.revId = rgr.revId',
-    'left join rev_group_rule_cci_map rgrcc using (rgrId)',
-    'left join rule_version_check_digest rvcd on rgr.ruleId = rvcd.ruleId',
-    // The redundant assetId IN (...) is a no-op semantically -- a.assetId = rv.assetId already
-    // constrains rv to the Collection. It exists to give the optimizer a sargable predicate on
-    // review it can cost before choosing a driver table. Without it, review is estimated at ~1.5K
-    // rows when it yields millions, so the join is driven from idx_vcd (version, checkDigest) across
-    // every Collection and filtered afterward.
-    'inner join review rv on (rvcd.version = rv.version and rvcd.checkDigest = rv.checkDigest and a.assetId = rv.assetId and rv.resultId = 4 and rv.assetId in (select assetId from enabled_asset where collectionId = ?))',
-    'inner join cci on rgrcc.cci = cci.cci',
-    'inner join cci_reference_map crm on cci.cci = crm.cci'
+    'straight_join enabled_asset a on c.collectionId = a.collectionId',
+    'straight_join review rv on (a.assetId = rv.assetId and rv.resultId = 4)',
+    'straight_join cteRule rgr on (rv.version = rgr.reviewVersion and rv.checkDigest = rgr.checkDigest)',
+    'straight_join stig_asset_map sa on (rgr.benchmarkId = sa.benchmarkId and a.assetId = sa.assetId)'
   ]
+  if (aggregator === 'cci' || projections.includes('ccis')) {
+    // Only these outputs need a row per CCI; the others rely on the exists() in cteRule
+    joins.push(
+      'straight_join rev_group_rule_cci_map rgrcc on rgr.rgrId = rgrcc.rgrId',
+      'straight_join cci on rgrcc.cci = cci.cci',
+      'straight_join cci_reference_map crm on cci.cci = crm.cci'
+    )
+  }
   if (grant.roleId === 1) {
-    ctes.push(dbUtils.cteAclEffective({grantIds: grant.grantIds}))
-    joins.push('inner join cteAclEffective cae on sa.saId = cae.saId')
+    ctes.unshift(dbUtils.cteAclEffective({grantIds: grant.grantIds}))
+    joins.push('straight_join cteAclEffective cae on sa.saId = cae.saId')
   }
 
   // Not exposed in API, used internally
@@ -838,7 +875,7 @@ exports.getFindingsByCollection = async function( {collectionId, aggregator, ben
       'name', a.name) order by a.name), ']') as json) as "assets"`)
   }
   if (projections.includes('stigs')) {
-    joins.push('left join revision on dr.revId = revision.revId')
+    joins.push('left join revision on rgr.revId = revision.revId')
     columns.push(`cast(
       concat('[', 
         coalesce (
@@ -848,7 +885,7 @@ exports.getFindingsByCollection = async function( {collectionId, aggregator, ben
                 'benchmarkId', revision.benchmarkId, 
                 'revisionStr', revision.revisionStr, 
                 'benchmarkDate', date_format(revision.benchmarkDateSql,'%Y-%m-%d'),
-                'revisionPinned', CASE WHEN dr.revisionPinned = 1 THEN CAST(true as json) ELSE CAST(false as json) END, 
+                'revisionPinned', CASE WHEN rgr.revisionPinned = 1 THEN CAST(true as json) ELSE CAST(false as json) END, 
                 'ruleCount', revision.ruleCount)
             else null end 
           order by revision.benchmarkId),
@@ -877,9 +914,9 @@ exports.getFindingsByCollection = async function( {collectionId, aggregator, ben
     statements: [
       'c.collectionId = ?'
     ],
-    // binds are positional across the whole rendered query and joins render before predicates,
-    // so the leading bind pairs with the ? in the review join above, not with c.collectionId
-    binds: [collectionId, collectionId]
+    // binds are positional across the whole rendered query and CTEs render before predicates,
+    // so the binds of cteRule come first
+    binds: [...cteRuleBinds, collectionId]
   }
   if (assetId) {
     predicates.statements.push('a.assetId = ?')
@@ -889,17 +926,13 @@ exports.getFindingsByCollection = async function( {collectionId, aggregator, ben
     predicates.statements.push('rv.statusId = ?')
     predicates.binds.push( 3 )
   }
-  if (benchmarkId) {
-    predicates.statements.push('dr.benchmarkId = ?')
-    predicates.binds.push( benchmarkId )
-  }
   if (labelIds || labelNames || labelMatch) {
     const labelFilter = dbUtils.sqlLabelAssetIds({collectionId, labelIds, labelNames, labelMatch})
     predicates.statements.push(labelFilter.statement)
     predicates.binds.push(...labelFilter.binds)
   }
 
-  const sql = dbUtils.makeQueryString({ctes, columns, joins, predicates, groupBy, orderBy, format: true})
+  const sql = dbUtils.makeQueryString({ctes, hints, columns, joins, predicates, groupBy, orderBy, format: true})
   const [rows] = await dbUtils.pool.query(sql)
   return (rows)
 }
@@ -1541,15 +1574,20 @@ exports.putAssetsByCollectionLabelId = async function (collectionId, labelId, as
       const [clIdRows] = await connection.query( sqlGetClId, [ labelId ] )
       const clId = clIdRows[0].clId
   
-      let sqlDelete = `
-      DELETE FROM 
-        collection_label_asset_map
-      WHERE 
-        clId = ?`
-      if (assetIds.length > 0) {
-        sqlDelete += ' and assetId NOT IN ?'
-      }  
-      await connection.query( sqlDelete, [ clId, [assetIds] ] )
+      // The label's mappings are read without locks and the removed ones deleted by
+      // primary key. A delete ranged on clId holds gap locks that block Asset
+      // creation from mapping the label. The delete is a join driven by the claIds
+      // so that each record is found by key and only those records are locked.
+      const [mappings] = await connection.query(`SELECT claId, assetId FROM collection_label_asset_map WHERE clId = ?`, [clId])
+      const requestedAssetIds = new Set(assetIds.map(String))
+      const removedClaIds = mappings.filter(row => !requestedAssetIds.has(String(row.assetId))).map(row => row.claId)
+      if (removedClaIds.length > 0) {
+        await connection.query(`
+          DELETE cla
+          FROM
+            JSON_TABLE(?, '$[*]' COLUMNS (claId INT PATH '$')) ids
+            straight_join collection_label_asset_map cla on cla.claId = ids.claId`, [JSON.stringify(removedClaIds)])
+      }
       // Push any bind values
       const binds = []
       for (const assetId of assetIds) {
@@ -1745,6 +1783,34 @@ exports.writeStigPropsByCollectionStig = async function ({collectionId, benchmar
   
     async function transaction () {
       await connection.query('START TRANSACTION')
+      // Locks are taken in the order used by the other writers of these tables:
+      // stig_asset_map, then collection_rev_map, then default_rev.
+      let addedAssetIds = []
+      if (assetIds) {
+        // The benchmarkId's assignments in the Collection are read without locks, then
+        // deleted and inserted by their unique key (benchmarkId, assetId). A delete
+        // that joins asset to find them can range over the benchmarkId's assignments
+        // in every Collection, or over every assignment in this Collection, and
+        // holds gap locks that block assignments from being created.
+        const [assignments] = await connection.query(`
+          SELECT sa.assetId
+          FROM stig_asset_map sa
+            inner join enabled_asset a on sa.assetId = a.assetId
+          WHERE a.collectionId = ? and sa.benchmarkId = ?`, [collectionId, benchmarkId])
+        const assignedAssetIds = new Set(assignments.map(row => String(row.assetId)))
+        const requestedAssetIds = new Set(assetIds.map(String))
+        for (const assetId of assignedAssetIds) {
+          if (!requestedAssetIds.has(assetId)) {
+            await connection.query(`DELETE FROM stig_asset_map WHERE benchmarkId = ? and assetId = ?`, [benchmarkId, assetId])
+          }
+        }
+        addedAssetIds = [...requestedAssetIds].filter(assetId => !assignedAssetIds.has(assetId))
+        if (addedAssetIds.length) {
+          const binds = addedAssetIds.map(assetId => [benchmarkId, assetId])
+          await connection.query(`INSERT IGNORE INTO stig_asset_map (benchmarkId, assetId) VALUES ?`, [binds])
+        }
+      }
+
       if (defaultRevisionStr === 'latest' || assetIds?.length === 0) {
         await connection.query('DELETE FROM collection_rev_map WHERE collectionId = ? and benchmarkId = ?', [collectionId, benchmarkId])
       }
@@ -1754,28 +1820,48 @@ exports.writeStigPropsByCollectionStig = async function ({collectionId, benchmar
           await connection.query(`INSERT INTO collection_rev_map (collectionId, benchmarkId, revId)
           VALUES (?, ?, ?) AS new ON DUPLICATE KEY UPDATE revId = new.revId`, [collectionId, benchmarkId, revisions[0].revId])
         }
-      }  
-      if (assetIds) {
-        let sqlDeleteStigAsset = `
-        DELETE stig_asset_map FROM 
-          stig_asset_map
-          left join enabled_asset a on stig_asset_map.assetId = a.assetId
-        WHERE
-          a.collectionId = ?
-          and stig_asset_map.benchmarkId = ?${assetIds.length > 0 ? ' and stig_asset_map.assetId NOT IN ?': ''}`
-        
-        // DELETE from stig_asset_map, which will cascade into user_stig_aset_map
-        await connection.query( sqlDeleteStigAsset, [ collectionId, benchmarkId, [assetIds] ] )
-        
-        if (assetIds.length) {
-          const binds = assetIds.map( assetId => [benchmarkId, assetId])
-          // INSERT into stig_asset_map
-          const sqlInsertBenchmarks = `INSERT IGNORE INTO stig_asset_map (benchmarkId, assetId) VALUES ?`
-          await connection.query(sqlInsertBenchmarks, [ binds ])
-        }
       }
-      await dbUtils.updateDefaultRev(connection, {collectionId, benchmarkId})
-      await dbUtils.updateStatsAssetStig(connection, {collectionId, benchmarkId})
+
+      // adds the default_rev record if the STIG is now assigned, removes it if not
+      await dbUtils.syncDefaultRevs(connection, {collectionId, benchmarkIds: [benchmarkId]})
+      let defaultRevisionChanged = false
+      if (defaultRevisionStr) {
+        // syncDefaultRevs leaves an existing default_rev record as it is, so a
+        // changed or removed revision pin is applied to it here. The record is read
+        // with a lock first: a locking read returns its latest committed revId, which
+        // is the one the stored stats were calculated from. A plain read could return
+        // an older one.
+        const sqlRevId = `SELECT revId FROM default_rev WHERE collectionId = ? and benchmarkId = ?`
+        const [[before]] = await connection.query(`${sqlRevId} FOR UPDATE`, [collectionId, benchmarkId])
+        await connection.query(`
+          UPDATE default_rev dr
+            inner join current_rev cr on cr.benchmarkId = dr.benchmarkId
+            left join collection_rev_map crm on (crm.collectionId = dr.collectionId and crm.benchmarkId = dr.benchmarkId)
+          SET
+            dr.revId = coalesce(crm.revId, cr.revId),
+            dr.revisionPinned = crm.revId is not null
+          WHERE
+            dr.collectionId = ? and dr.benchmarkId = ?`, [collectionId, benchmarkId])
+        const [[after]] = await connection.query(sqlRevId, [collectionId, benchmarkId])
+        defaultRevisionChanged = before?.revId !== after?.revId
+      }
+
+      // Stats are calculated from the rules of the default revision. If that changed,
+      // every assignment of the STIG in the Collection is recalculated. Otherwise
+      // only the added assignments need stats. Stats are updated by saId so the
+      // update locks only those assignments.
+      let statsTargets = []
+      if (defaultRevisionChanged) {
+        ;[statsTargets] = await connection.query(`
+          SELECT sa.saId
+          FROM stig_asset_map sa
+            inner join enabled_asset a on sa.assetId = a.assetId
+          WHERE a.collectionId = ? and sa.benchmarkId = ?`, [collectionId, benchmarkId])
+      }
+      else if (addedAssetIds.length) {
+        ;[statsTargets] = await connection.query(`SELECT saId FROM stig_asset_map WHERE benchmarkId = ? and assetId IN ?`, [benchmarkId, [addedAssetIds]])
+      }
+      await dbUtils.updateStatsBySaIds(connection, statsTargets.map(row => row.saId))
       await connection.commit()
     }  
   }
@@ -2257,12 +2343,20 @@ exports.exportToCollection = async function ({srcCollectionId, dstCollectionId, 
           left join enabled_asset a on (t_arg.assetName = a.name and a.collectionId = @dstCollectionId)
           left join stig_asset_map sa on (t_arg.benchmarkId collate utf8mb4_0900_as_cs = sa.benchmarkId and a.assetId = sa.assetId)`
       },
-      deleteDefaultRev: {
-        query: `DELETE FROM default_rev where collectionId = @dstCollectionId`,
-        runningText: "Preparing Assets"
-      },
+      // Adds the default_rev records that are missing for the exported STIGs. The
+      // destination's existing records are not rewritten: that would hold exclusive
+      // locks on them for the whole export and block Review posts to the destination.
       insertDefaultRev: {
-        query: `INSERT INTO default_rev(collectionId, benchmarkId, revId, revisionPinned) SELECT collectionId, benchmarkId, revId, revisionPinned FROM v_default_rev where collectionId = @dstCollectionId`,
+        query: `INSERT IGNORE INTO default_rev (collectionId, benchmarkId, revId, revisionPinned)
+        select
+          @dstCollectionId,
+          cr.benchmarkId,
+          coalesce(crm.revId, cr.revId),
+          crm.revId is not null
+        from
+          (select distinct benchmarkId collate utf8mb4_0900_as_cs as benchmarkId from t_arg) arg
+          inner join current_rev cr on cr.benchmarkId = arg.benchmarkId
+          left join collection_rev_map crm on (crm.collectionId = @dstCollectionId and crm.benchmarkId = cr.benchmarkId)`,
         finishText: 'Created Asset/STIG maps',
         runningText: "Preparing Assets"
       },
@@ -2351,12 +2445,12 @@ exports.exportToCollection = async function ({srcCollectionId, dstCollectionId, 
             review_history rh
             inner join t_incoming_review r using (reviewId)
           )
-        delete review_history
-        FROM 
-           review_history
-           left join historyRecs on review_history.historyId = historyRecs.historyId 
-        WHERE 
-           historyRecs.rowNum > ((select historyMax from t_collection_setting) - 1)`,
+        select
+          historyRecs.historyId
+        from
+          historyRecs
+        where
+          historyRecs.rowNum > ((select historyMax from t_collection_setting) - 1)`,
            runningText: `Preparing reviews`,
            finishText: `Preparing reviews`
       },
@@ -2419,8 +2513,8 @@ exports.exportToCollection = async function ({srcCollectionId, dstCollectionId, 
     await connection.query('set @srcCollectionId = ?, @dstCollectionId = ?, @userId = ?, @json = ?',
     [parseInt(srcCollectionId), parseInt(dstCollectionId), parseInt(userObject.userId), JSON.stringify(assetStigArguments)])
     const prepQueries = ['dropArg', 'createArg', 'dropCollectionSetting', 'createCollectionSetting', 'dropSrcReviewId', 'createSrcReviewId']
-    const assetQueries = ['insertAsset', 'dropAssetIdMap', 'createAssetIdMap', 'insertStigAssetMap', 'deleteDefaultRev', 'insertDefaultRev']
-    const reviewExportQueries = ['pruneHistory', 'insertHistory', 'upsertReview']
+    const assetQueries = ['insertAsset', 'dropAssetIdMap', 'createAssetIdMap', 'insertStigAssetMap', 'insertDefaultRev']
+    const reviewExportQueries = ['insertHistory', 'upsertReview']
     const counts = {
       assetsCreated: 0,
       stigsMapped: 0,
@@ -2429,6 +2523,8 @@ exports.exportToCollection = async function ({srcCollectionId, dstCollectionId, 
     }
 
     async function transaction () {
+      // a deadlock retry repeats the transaction, so the counts start over
+      counts.assetsCreated = counts.stigsMapped = counts.reviewsInserted = counts.reviewsUpdated = 0
       progressJson = {
         stage: 'prepare',
         stepCount: prepQueries.length,
@@ -2483,6 +2579,12 @@ exports.exportToCollection = async function ({srcCollectionId, dstCollectionId, 
           const [count] = await connection.query(sql.countIncomingReview.query)
           counts.reviewsInserted += count[0].inserted
           counts.reviewsUpdated += count[0].updated
+          // The history records to prune are read without locks and deleted by primary
+          // key. Pruning in one statement holds gap locks on review_history until the
+          // export commits, and Review posts to the destination wait on them or
+          // deadlock when they insert history.
+          const [prunable] = await connection.query(sql.pruneHistory.query)
+          await dbUtils.deleteReviewHistoryByIds(connection, prunable.map(row => row.historyId))
           for (const query of reviewExportQueries) {
             await connection.query(sql[query].query)
           }
@@ -2560,6 +2662,34 @@ exports.setGrantByCollection = async function ({collectionId, userId, userGroupI
 }
 
 exports.getEffectiveAclByCollectionUser = async function ({collectionId, userId}) {
+  const sqlAclRules = dbUtils.sqlAclRules({
+    columns: [`	sa.saId,
+	sa.assetId,
+	sa.benchmarkId,
+    cga.grantId,
+	cga.access,
+    json_object('assetId', cast(a.assetId as char), 'name', a.name) as asset,
+    json_object(
+		'grantee', json_remove(json_object(
+			CASE WHEN ud.userId is null THEN 'x' ELSE 'userId' END, CAST(ud.userId AS CHAR),
+			CASE WHEN ud.userId is null THEN 'x' ELSE 'username' END, ud.username,
+			CASE WHEN ug.userGroupId is null THEN 'x' ELSE 'userGroupId' END, CAST(ug.userGroupId AS CHAR),
+			CASE WHEN ug.userGroupId is null THEN 'x' ELSE 'name' END, ug.name,
+            'roleId', cg.roleId
+			), '$.x'),
+		'aclRule', json_remove(json_object(
+			CASE WHEN cga.benchmarkId is null THEN 'x' ELSE 'benchmarkId' END, cga.benchmarkId,
+			CASE WHEN cga.assetId is null THEN 'x' ELSE 'asset' END, 
+			CASE WHEN cga.assetId is null THEN NULL ELSE json_object('assetId', cast(cga.assetId as char), 'name', a.name) END,
+			CASE WHEN cga.clId is null THEN 'x' ELSE 'label' END,
+			CASE WHEN cga.clId is null THEN NULL ELSE json_object('labelId', BIN_TO_UUID(cl.uuid,1), 'name', cl.name) END,
+			'access', cga.access
+		), '$.x')
+	) as aclSource`],
+    joins: `left join user_data ud on cg.userId = ud.userId
+	left join user_group ug on cg.userGroupId = ug.userGroupId`,
+    inClause: `select /*+ NO_MERGE() */ jt.grantId from cteGrantees left join json_table (cteGrantees.grantIds, '$[*]' COLUMNS (grantId INT PATH '$')) jt on true`
+  })
   const sqlSelectEffectiveGrants = `
 with cteGrantees as (
 select 
@@ -2595,59 +2725,7 @@ union
   where
     dt.rn = 1
 ),
-cteAclRules as (select 
-	sa.saId,
-	sa.assetId,
-	sa.benchmarkId,
-    cga.grantId,
-	cga.access,
-    json_object('assetId', cast(a.assetId as char), 'name', a.name) as asset,
-    json_object(
-		'grantee', json_remove(json_object(
-			CASE WHEN ud.userId is null THEN 'x' ELSE 'userId' END, CAST(ud.userId AS CHAR),
-			CASE WHEN ud.userId is null THEN 'x' ELSE 'username' END, ud.username,
-			CASE WHEN ug.userGroupId is null THEN 'x' ELSE 'userGroupId' END, CAST(ug.userGroupId AS CHAR),
-			CASE WHEN ug.userGroupId is null THEN 'x' ELSE 'name' END, ug.name,
-            'roleId', cg.roleId
-			), '$.x'),
-		'aclRule', json_remove(json_object(
-			CASE WHEN cga.benchmarkId is null THEN 'x' ELSE 'benchmarkId' END, cga.benchmarkId,
-			CASE WHEN cga.assetId is null THEN 'x' ELSE 'asset' END, 
-			CASE WHEN cga.assetId is null THEN NULL ELSE json_object('assetId', cast(cga.assetId as char), 'name', a.name) END,
-			CASE WHEN cga.clId is null THEN 'x' ELSE 'label' END,
-			CASE WHEN cga.clId is null THEN NULL ELSE json_object('labelId', BIN_TO_UUID(cl.uuid,1), 'name', cl.name) END,
-			'access', cga.access
-		), '$.x')
-	) as aclSource,
-	case when cga.benchmarkId is not null then 1 else 0 end +
-	  case when cga.assetId is not null then 1 else 0 end +
-	  case when cga.assetId is not null and cga.benchmarkId is not null then 1 else 0 end +
-	  case when cga.clId is not null then 1 else 0 end as specificity
-from
-	collection_grant_acl cga
-    left join collection_grant cg on cga.grantId = cg.grantId
-    left join user_data ud on cg.userId = ud.userId
-    left join user_group ug on cg.userGroupId = ug.userGroupId
-	left join collection_label_asset_map cla on cga.clId = cla.clId
-    left join collection_label cl on cla.clId = cl.clId
-	inner join stig_asset_map sa on (
-	  case when cga.assetId is not null 
-		then cga.assetId = sa.assetId 
-		else true
-	  end and 
-	  case when cga.benchmarkId is not null 
-		then cga.benchmarkId = sa.benchmarkId
-		else true
-	  end and
-	  case when cga.clId is not null 
-		then cla.assetId = sa.assetId
-		else true
-	  end)
-	inner join enabled_asset a on sa.assetId = a.assetId and cg.collectionId = a.collectionId
-where
-	cga.grantId in (
-		select /*+ NO_MERGE() */ jt.grantId from cteGrantees left join json_table (cteGrantees.grantIds, '$[*]' COLUMNS (grantId INT PATH '$')) jt on true
-	)
+cteAclRules as (${sqlAclRules}
 ),
 cteAclRulesRanked as (
     select /*+ NO_MERGE() */

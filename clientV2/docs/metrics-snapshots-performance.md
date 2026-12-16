@@ -82,7 +82,7 @@ assetId set via `dbUtils.sqlLabelAssetIds` (a semi-join, so a multi-Label
 Asset counts once) and re-aggregates the fine grain restricted to that set.
 This is the retroactive "current cohort" line as a single filtered aggregate,
 not the per-Label fan-out measured above: no join multiplies rows, and a
-cohort is a subset by definition. Migration `0051` includes
+cohort is a subset by definition. Migration `0052` includes
 `ix_mssa_collection_asset_at (collectionId, assetId, snapshotAt)` so the
 optimizer loops the materialized asset set and range-scans dates per Asset
 instead of walking the whole collectionId prefix. Without a label filter both
@@ -141,7 +141,7 @@ Three findings shape the next steps:
    cohort and takes point lookups on `ix_mssa_collection_asset_at`
    `(collectionId, assetId, snapshotAt = lastAt)`. `EXPLAIN ANALYZE` on the
    same Collection with 3 captures: 416 ms → 42 ms. The index was removed
-   from `0051` (nothing else used it, and `(collectionId, benchmarkId,
+   from `0052` (nothing else used it, and `(collectionId, benchmarkId,
    snapshotAt)` went with it: the benchmarkId-scoped cohort read already
    uses the unique key). The stigAsset and assetId-scoped stig reads bucket
    on their own pair/Asset columns and were never affected.
@@ -205,7 +205,7 @@ When the Timeline STIG view has a filter applied, pass `benchmarkId` to the endp
 
 ## Storage alternatives (beyond the current full-cross-section snapshots)
 
-- **Rollup thinning (IMPLEMENTED 2026-09-09):** `metrics_snapshots_retain(daily, weekly, total)` in `0051.js` — removes captures past the total horizon, then keeps only the last capture per ISO week (daily→weekly zone) and per month (weekly→total zone), same `snapshotAt` set across all three tables, deleted one capture at a time via the `snapshotAt` indexes (the tables are not partitioned: under thinning a month holds a single capture by the time it expires, so partition drops would reclaim almost nothing). Exposed as one fixed Task (`RetainMetricsSnapshots`, 30/180/366, seeded onto the `Metrics Snapshots` Job after Capture) since Task commands cannot take runtime arguments and a system Job accepts no task changes. SP clamps ranges and warns when more than one retention Task is mapped (shortest horizons govern). Steady state: ~57 retained cross-sections; readers unchanged — period-representative rows are exactly what weekly/monthly resolution already selects. Verified on a scratch schema: keeper selection, cross-tier set equality, idempotency, clamping.
+- **Rollup thinning (IMPLEMENTED 2026-09-09):** `metrics_snapshots_retain(daily, weekly, total)` in `0052.js` — removes captures past the total horizon, then keeps only the last capture per ISO week (daily→weekly zone) and per month (weekly→total zone), same `snapshotAt` set across all three tables, deleted one capture at a time via the `snapshotAt` indexes (the tables are not partitioned: under thinning a month holds a single capture by the time it expires, so partition drops would reclaim almost nothing). Exposed as one fixed Task (`RetainMetricsSnapshots`, 30/180/366, seeded onto the `Metrics Snapshots` Job after Capture) since Task commands cannot take runtime arguments and a system Job accepts no task changes. SP clamps ranges and warns when more than one retention Task is mapped (shortest horizons govern). Steady state: ~57 retained cross-sections; readers unchanged — period-representative rows are exactly what weekly/monthly resolution already selects. Verified on a scratch schema: keeper selection, cross-tier set equality, idempotency, clamping.
 - **Change-only capture (hold in reserve):** write a fine-grain row only when a pair's counters differ from its previous row; reconstruct with last-observation-carried-forward at read time. Plausibly a 90–95% row reduction in steady state, but it breaks the "each snapshotAt is a complete cross-section" invariant the current SQL leans on, and complicates every fine-grain reader. With pre-rolled Collection + STIG tiers, the only remaining fine-grain readers are pair-scoped, so this only becomes worth the complexity if thinning + tiers prove insufficient.
 - **Row diet (IMPLEMENTED 2026-10-30):** the 24 per-pair counter columns on the fine grain are `SMALLINT UNSIGNED` (bounded by one revision's rule count); ~48 bytes saved per ~250-byte row. The rollup tiers sum across Assets and stay `INT`. The denormalized `collectionName`/`assetName` stay — frozen history surviving renames/re-imports is a feature.
 - **Page compression** (`COMPRESSION='zlib'`) on the append-only tables shrinks disk, but the buffer pool holds uncompressed pages, so it does not relieve memory pressure much.

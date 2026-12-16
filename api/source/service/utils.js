@@ -9,6 +9,7 @@ const semverGte = require('semver/functions/gte')
 const semverCoerce = require('semver/functions/coerce')
 const Importer = require('./migrations/lib/mysql-import.js')
 const state = require('../utils/state')
+const SmError = require('../utils/error')
 const minMySqlVersion = '8.4.0'
 const testedMySqlSeries = '8.4'
 let _this = this
@@ -202,6 +203,20 @@ function getPoolConfig() {
 }
 
 /**
+ * Returns a copy of the pool configuration for logging.
+ * The password and the TLS private key are reported only as set or not set.
+ * @param {Object} poolConfig - The pool configuration object.
+ * @returns {Object} The copy to log.
+ */
+function serializePoolConfig({password, ssl, ...props}) {
+  props.password = !!password
+  if (ssl) {
+    props.ssl = { ...ssl, key: !!ssl.key }
+  }
+  return props
+}
+
+/**
  * Patches the pool to emit a 'remove' event when a connection is removed.
  * @param {Object} promisePool - The mysql2 PromisePool object.
  */
@@ -287,7 +302,7 @@ module.exports.initializeDatabase = async function () {
   try {
     // Create the connection pool
     const poolConfig = getPoolConfig()
-    logger.writeDebug('mysql', 'poolConfig', { ...poolConfig })
+    logger.writeDebug('mysql', 'poolConfig', serializePoolConfig(poolConfig))
 
     _this.pool = mysql.createPool(poolConfig)
     attachPoolEventHandlers(_this.pool)
@@ -535,6 +550,60 @@ module.exports.updateStatsAssetStig = async function(connection, {
 
 }
 
+/**
+ * Updates the stats of every STIG assigned to an Asset.
+ *
+ * The assignments are read first and the update is scoped to their saIds.
+ * Scoping the update by assetId would make it range-scan stig_asset_map and
+ * hold gap locks that block other Assets' assignments from being inserted.
+ * @param {PoolConnection} connection - The transaction connection.
+ * @param {string|number} assetId
+ */
+module.exports.updateStatsByAsset = async function (connection, assetId) {
+  if (!connection) { throw new Error ('Connection required')}
+  const [assignments] = await connection.query(`SELECT saId FROM stig_asset_map WHERE assetId = ?`, [assetId])
+  if (assignments.length) {
+    await _this.updateStatsAssetStig(connection, {saIds: assignments.map(row => row.saId)})
+  }
+}
+
+/**
+ * Updates the stats of the given stig_asset_map records, a fixed number at a time.
+ *
+ * This keeps the list of saIds in each update short. When the list is long relative
+ * to the table, the optimizer scans stig_asset_map instead of finding the records
+ * by primary key, and the update then locks every record it scans.
+ * @param {PoolConnection} connection - The transaction connection.
+ * @param {Array<string|number>} saIds
+ */
+module.exports.updateStatsBySaIds = async function (connection, saIds) {
+  if (!connection) { throw new Error ('Connection required')}
+  const chunkSize = 1000
+  for (let i = 0; i < saIds.length; i += chunkSize) {
+    await _this.updateStatsAssetStig(connection, {saIds: saIds.slice(i, i + chunkSize)})
+  }
+}
+
+/**
+ * Deletes review_history records by primary key.
+ *
+ * The delete is a join driven by the historyIds, so each record is found by key and
+ * only those records are locked. With WHERE historyId IN (list) the optimizer
+ * scans the whole table once the list is long, and the delete then locks every
+ * record in review_history until commit.
+ * @param {PoolConnection} connection - The transaction connection.
+ * @param {Array<string|number>} historyIds
+ */
+module.exports.deleteReviewHistoryByIds = async function (connection, historyIds) {
+  if (!connection) { throw new Error ('Connection required')}
+  if (!historyIds.length) return
+  await connection.query(`
+    DELETE rh
+    FROM
+      JSON_TABLE(?, '$[*]' COLUMNS (historyId BIGINT UNSIGNED PATH '$')) ids
+      straight_join review_history rh on rh.historyId = ids.historyId`, [JSON.stringify(historyIds)])
+}
+
 module.exports.uuidToSqlString  = function (uuid) {
   return {
     toSqlString: function () {
@@ -643,6 +712,24 @@ module.exports.WRITE_ACTION = {
   UPDATE: 2
 }
 
+/**
+ * Converts a lock error that ends a request into an error that is returned to
+ * the client as 503 with a Retry-After header. That is a deadlock lost on every
+ * retry, or a lock wait that timed out, which is not retried because the request
+ * has already waited innodb_lock_wait_timeout.
+ *
+ * The failed transaction made no changes. Repeating the request is safe for
+ * operations that run a single transaction; cloneCollection runs two, so a 503
+ * from its second transaction leaves the committed clone disabled with its name
+ * taken. Other errors are returned unchanged.
+ */
+function lockContentionError (e, statusObj) {
+  if (e?.code !== 'ER_LOCK_DEADLOCK' && e?.code !== 'ER_LOCK_WAIT_TIMEOUT') return e
+  const type = e.code === 'ER_LOCK_DEADLOCK' ? 'deadlockRetries' : 'lockWaitTimeout'
+  logger.writeError('mysql', type, { retries: statusObj.retries, message: e.message, sql: e.sql?.slice(0, 1000) })
+  return new SmError.LockContentionError()
+}
+
 module.exports.retryOnDeadlock = async function (fn, statusObj = {}) {
   const retryFunction = async function (bail) {
     try {
@@ -656,15 +743,20 @@ module.exports.retryOnDeadlock = async function (fn, statusObj = {}) {
     }
   }
   statusObj.retries = 0
-  return await retry(retryFunction, {
-    retries: 15,
-    factor: 1,
-    minTimeout: 200,
-    maxTimeout: 200,
-    onRetry: () => {
-      ++statusObj.retries
-    }
-  })
+  try {
+    return await retry(retryFunction, {
+      retries: 15,
+      factor: 1,
+      minTimeout: 200,
+      maxTimeout: 200,
+      onRetry: () => {
+        ++statusObj.retries
+      }
+    })
+  }
+  catch (e) {
+    throw lockContentionError(e, statusObj)
+  }
 }
 
 module.exports.retryOnDeadlock2 = async function ({ transactionFn, statusObj = {}, beforeReleaseFn, afterRollbackFn}) {
@@ -703,6 +795,9 @@ module.exports.retryOnDeadlock2 = async function ({ transactionFn, statusObj = {
         ++statusObj.retries
       }
     })
+  }
+  catch (e) {
+    throw lockContentionError(e, statusObj)
   }
   finally {
     try {
@@ -778,41 +873,104 @@ exports.createAssetValidation = async function({ assets, collectionId}) {
 }
 
 /**
- * Deletes collection_rev_map records (revision pins) for benchmarkIds that are
- * no longer assigned to an enabled Asset in their Collection.
+ * Adds the default_rev records that are missing for benchmarkIds assigned to an
+ * enabled Asset in a Collection. Call it after creating STIG assignments.
  *
- * Callers pass the Collection(s), and the benchmarkId when only one is affected,
- * whose STIG assignments they removed. The statement takes shared locks on the
- * stig_asset_map and asset records it reads, so an unscoped call locks those
- * tables for the whole instance. Scoped, it reads them only for the pins that
- * exist in the given Collection(s).
- * @param {PoolConnection} [connection] - The transaction connection.
- * @param {Object} [scope]
- * @param {string|number} [scope.collectionId]
- * @param {Array<string|number>} [scope.collectionIds]
- * @param {string} [scope.benchmarkId]
+ * Creating an assignment cannot change an existing default_rev record, so existing
+ * records are only read. A shared lock keeps a concurrent transaction from deleting
+ * them until this transaction commits. Missing records are calculated as
+ * v_default_rev does, without reading stig_asset_map: the caller has just created
+ * an assignment, and reading that table inside an INSERT would lock the
+ * assignments of other Assets.
+ * @param {PoolConnection} connection - The transaction connection.
+ * @param {Object} params
+ * @param {string|number} params.collectionId
+ * @param {string[]} params.benchmarkIds
  */
-module.exports.pruneCollectionRevMap = async function (connection, {collectionId, collectionIds, benchmarkId} = {}) {
-  const predicates = [`not exists (
-    select 1
-    from stig_asset_map sa
-      inner join enabled_asset a on sa.assetId = a.assetId
-    where a.collectionId = crm.collectionId and sa.benchmarkId = crm.benchmarkId)`]
-  const binds = []
-  if (collectionId) {
-    predicates.push('crm.collectionId = ?')
-    binds.push(collectionId)
+module.exports.addDefaultRevs = async function (connection, {collectionId, benchmarkIds}) {
+  if (!connection) { throw new Error ('Connection required')}
+  if (!benchmarkIds?.length) return
+  const sqlExisting = `SELECT benchmarkId FROM default_rev WHERE collectionId = ? AND benchmarkId IN ?`
+  const sqlInsert = `
+    INSERT IGNORE INTO default_rev (collectionId, benchmarkId, revId, revisionPinned)
+    SELECT
+      ?,
+      cr.benchmarkId,
+      coalesce(crm.revId, cr.revId),
+      crm.revId is not null
+    FROM
+      current_rev cr
+      left join collection_rev_map crm on (crm.collectionId = ? and crm.benchmarkId = cr.benchmarkId)
+    WHERE
+      cr.benchmarkId IN ?`
+  const insertMissing = async (existing) => {
+    const existingSet = new Set(existing.map(row => row.benchmarkId))
+    const missing = benchmarkIds.filter(benchmarkId => !existingSet.has(benchmarkId))
+    if (missing.length) {
+      await connection.query(sqlInsert, [collectionId, collectionId, [missing]])
+    }
   }
-  if (collectionIds?.length) {
-    predicates.push('crm.collectionId IN ?')
-    binds.push([collectionIds])
+  // Records that look missing are inserted before any locking read. A locking read
+  // of a missing record holds a gap lock, and concurrent transactions that each
+  // hold one deadlock when they insert.
+  const [unlocked] = await connection.query(sqlExisting, [collectionId, [benchmarkIds]])
+  await insertMissing(unlocked)
+  // The locking read then finds the records and locks only them. It also catches
+  // a record that was deleted after the unlocked read.
+  const [locked] = await connection.query(`${sqlExisting} FOR SHARE`, [collectionId, [benchmarkIds]])
+  await insertMissing(locked)
+}
+
+/**
+ * Brings the default_rev and collection_rev_map records for the given benchmarkIds
+ * in line with the STIG assignments of a Collection. Call it after removing STIG
+ * assignments, or after an operation that might have added or removed them.
+ *
+ * For each benchmarkId that is still assigned to an enabled Asset in the Collection,
+ * a missing default_rev record is added. For each that is no longer assigned, the
+ * default_rev record and any revision pin are deleted.
+ *
+ * The assignment check is a locking read that stops at the first assignment found.
+ * It reads stig_asset_map before default_rev is written, the same order used when
+ * assignments are created, so the two do not deadlock each other. Its locks also
+ * keep an assignment from being created in the Collection until this transaction
+ * commits.
+ * @param {PoolConnection} connection - The transaction connection.
+ * @param {Object} params
+ * @param {string|number} params.collectionId
+ * @param {string[]} params.benchmarkIds
+ */
+module.exports.syncDefaultRevs = async function (connection, {collectionId, benchmarkIds}) {
+  if (!connection) { throw new Error ('Connection required')}
+  // The join order is fixed so the check reads only the Collection's assets. Left to
+  // the optimizer it can read the benchmarkId's assignments in every Collection.
+  const sqlIsAssigned = `
+    SELECT 1
+    FROM
+      asset a FORCE INDEX (INDEX_COLLECTIONID)
+      straight_join stig_asset_map sa on sa.assetId = a.assetId
+    WHERE
+      a.collectionId = ? and a.state = 'enabled' and sa.benchmarkId = ?
+    LIMIT 1
+    FOR SHARE`
+  const assigned = []
+  for (const benchmarkId of new Set(benchmarkIds ?? [])) {
+    // The first check skips records locked by other transactions, so it never
+    // waits. An assignment it finds is committed, which settles the question. Only
+    // when it finds none does the second check wait on the locked records.
+    let [rows] = await connection.query(`${sqlIsAssigned} SKIP LOCKED`, [collectionId, benchmarkId])
+    if (!rows.length) {
+      ;[rows] = await connection.query(sqlIsAssigned, [collectionId, benchmarkId])
+    }
+    if (rows.length) {
+      assigned.push(benchmarkId)
+    }
+    else {
+      await connection.query(`DELETE FROM collection_rev_map WHERE collectionId = ? and benchmarkId = ?`, [collectionId, benchmarkId])
+      await connection.query(`DELETE FROM default_rev WHERE collectionId = ? and benchmarkId = ?`, [collectionId, benchmarkId])
+    }
   }
-  if (benchmarkId) {
-    predicates.push('crm.benchmarkId = ?')
-    binds.push(benchmarkId)
-  }
-  const sql = `delete crm from collection_rev_map crm where ${predicates.join(' and ')}`
-  await (connection ?? _this.pool).query(sql, binds)
+  await _this.addDefaultRevs(connection, {collectionId, benchmarkIds: assigned})
 }
 
 module.exports.updateDefaultRev = async function (connection, {collectionId, collectionIds, benchmarkId}) {
@@ -936,22 +1094,32 @@ where
   return returnCte ? `cteGrantees as (${sqlFormatted})` : sqlFormatted
 }
 
-module.exports.cteAclEffective = function ({grantIds = [], includeColumnCollectionId = true, inClauseTable = 'cteGrantees', inClauseColumn = 'grantIds', inClauseUserId = ''}) {
-  const inClause = grantIds.length ? '?' : `select jt.grantId from ${inClauseTable} left join json_table (${inClauseTable}.${inClauseColumn}, '$[*]' COLUMNS (grantId INT PATH '$')) jt on true${inClauseUserId ? ` where ${inClauseTable}.userId = ${inClauseUserId}` : ''}`
-  const sql = `cteAclRules as (select${includeColumnCollectionId ? ' a.collectionId,' : ''}
-	sa.saId,
-	cga.access,
+/**
+ * Returns a SELECT with one row for each assignment (stig_asset_map row) covered by each access rule of
+ * the given grants. Rules that name an Asset or a Label reach stig_asset_map through its assetId index.
+ * Rules that name neither (one STIG across the Collection, or the whole Collection) start from the
+ * Assets of the Collection. A condition wrapped in CASE cannot use an index, so the plain assetId
+ * equalities must stay.
+ * @param {Object} options
+ * @param {string[]} options.columns - select list, may reference cga, cg, cla, cl, sa, a and any alias in joins
+ * @param {string} [options.joins] - additional joins to cga or cg
+ * @param {string} options.inClause - list or subquery of grantIds; appears twice in the returned SQL
+ * @returns {string}
+ */
+module.exports.sqlAclRules = function ({columns, joins = '', inClause}) {
+  const select = `select
+	${columns.join(',\n\t')},
 	case when cga.benchmarkId is not null then 1 else 0 end +
 	  case when cga.assetId is not null then 1 else 0 end +
 	  case when cga.assetId is not null and cga.benchmarkId is not null then 1 else 0 end +
 	  case when cga.clId is not null then 1 else 0 end as specificity
 from
 	collection_grant_acl cga
-  left join collection_grant cg on cga.grantId = cg.grantId
+	left join collection_grant cg on cga.grantId = cg.grantId
 	left join collection_label_asset_map cla on cga.clId = cla.clId
-  left join collection_label cl on cla.clId = cl.clId
-	inner join stig_asset_map sa on (
-	  case when cga.assetId is not null 
+	left join collection_label cl on cla.clId = cl.clId
+	${joins}`
+  const ruleCoversSa = `case when cga.assetId is not null 
 		then cga.assetId = sa.assetId 
 		else true
 	  end and 
@@ -962,10 +1130,32 @@ from
 	  case when cga.clId is not null 
 		then cla.assetId = sa.assetId
 		else true
-	  end)
+	  end`
+  return `${select}
+	inner join stig_asset_map sa on (
+	  sa.assetId = coalesce(cga.assetId, cla.assetId) and
+	  ${ruleCoversSa})
 	inner join enabled_asset a on sa.assetId = a.assetId and cg.collectionId = a.collectionId
 where
 	cga.grantId in (${inClause})
+	and (cga.assetId is not null or cga.clId is not null)
+union all
+${select}
+	inner join enabled_asset a on cg.collectionId = a.collectionId
+	inner join stig_asset_map sa on (
+	  sa.assetId = a.assetId and
+	  ${ruleCoversSa})
+where
+	cga.grantId in (${inClause})
+	and cga.assetId is null
+	and cga.clId is null`
+}
+
+module.exports.cteAclEffective = function ({grantIds = [], includeColumnCollectionId = true, inClauseTable = 'cteGrantees', inClauseColumn = 'grantIds', inClauseUserId = ''}) {
+  const inClause = grantIds.length ? '?' : `select jt.grantId from ${inClauseTable} left join json_table (${inClauseTable}.${inClauseColumn}, '$[*]' COLUMNS (grantId INT PATH '$')) jt on true${inClauseUserId ? ` where ${inClauseTable}.userId = ${inClauseUserId}` : ''}`
+  const columns = ['sa.saId', 'cga.access']
+  if (includeColumnCollectionId) columns.unshift('a.collectionId')
+  const sql = `cteAclRules as (${_this.sqlAclRules({columns, inClause})}
 ),
 cteAclRulesRanked as (
     select /*+ NO_MERGE() */ ${includeColumnCollectionId ? ' collectionId,' : ''}
@@ -976,7 +1166,8 @@ cteAclRulesRanked as (
 		cteAclRules),
 cteAclEffective as (select${includeColumnCollectionId ? ' collectionId,' : ''} saId, access from cteAclRulesRanked where rn = 1 and access != 'none')`
 
-  const sqlFormatted = mysql.format(sql, [grantIds])
+  // inClause appears once in each branch of cteAclRules
+  const sqlFormatted = mysql.format(sql, [grantIds, grantIds])
   return sqlFormatted
 }
 
