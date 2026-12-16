@@ -84,6 +84,8 @@ describe('manageTasks', () => {
     expect(toggle).toBeChecked()
     expect(screen.getByText('Capture metrics snapshots for this Collection')).toBeInTheDocument()
     expect(screen.getByText('Every 1 day (enabled)')).toBeInTheDocument()
+    // The entry holds both Tasks' settings, so it is named for both.
+    expect(screen.getByText('CaptureMetricsSnapshot / RetainMetricsSnapshots')).toBeInTheDocument()
     // The application-wide task description reads wrong at Collection scope.
     expect(screen.getByText(/snapshot of this Collection/)).toBeInTheDocument()
     expect(screen.queryByText(CAPTURE.description)).toBeNull()

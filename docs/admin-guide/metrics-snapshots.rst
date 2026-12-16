@@ -111,7 +111,8 @@ Retention for one Collection
 
 A user with a Manage or Owner Grant can replace the default horizons for a
 Collection. In the Collection Manage view, open **Configuration -> Actions ->
-Tasks**, choose the **CaptureMetricsSnapshot** task, and set:
+Tasks**, choose the **CaptureMetricsSnapshot / RetainMetricsSnapshots**
+entry, and set:
 
 .. list-table::
    :header-rows: 1
@@ -153,7 +154,7 @@ Excluding a Collection
 Capture is opt-out: every enabled Collection is captured unless
 explicitly excluded. A user with a Manage or Owner Grant can exclude a
 Collection from the Collection Manage view: **Configuration -> Actions ->
-Tasks**, choose the **CaptureMetricsSnapshot** task (its schedule is shown
+Tasks**, choose the **CaptureMetricsSnapshot / RetainMetricsSnapshots** entry (its schedule is shown
 there), then turn off **Capture metrics snapshots for this Collection**.
 The Timeline tab is hidden for an excluded Collection.
 

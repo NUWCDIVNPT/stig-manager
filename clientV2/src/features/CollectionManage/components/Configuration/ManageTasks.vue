@@ -39,8 +39,14 @@ const { state: tasks, isLoading: tasksLoading } = useAsyncState(
   { initialState: [] },
 )
 
+// The entry that configures CaptureMetricsSnapshot also configures the
+// retention Task that follows it in the same Job, so it is named for both.
+const COLLECTION_LABELS = {
+  CaptureMetricsSnapshot: 'CaptureMetricsSnapshot / RetainMetricsSnapshots',
+}
+
 const taskOptions = computed(() => tasks.value.map(task => ({
-  label: task.name,
+  label: COLLECTION_LABELS[task.name] ?? task.name,
   value: task.taskId,
 })))
 
@@ -61,7 +67,7 @@ const activeTask = computed(() => tasks.value.find(t => t.taskId === selectedTas
 // Where one reads wrong at Collection scope, show a Collection-scoped
 // description instead.
 const COLLECTION_DESCRIPTIONS = {
-  CaptureMetricsSnapshot: 'Record a snapshot of this Collection\'s metrics, only when the application-level Metrics Snapshots Job runs on the schedule below',
+  CaptureMetricsSnapshot: 'Record a snapshot of this Collection\'s metrics, then thin its older snapshots. Both happen only when the application-level Metrics Snapshots Job runs on the schedule below',
 }
 const activeDescription = computed(() =>
   COLLECTION_DESCRIPTIONS[activeTask.value?.name] ?? activeTask.value?.description,
