@@ -5,7 +5,7 @@ import { nextTick, reactive, ref } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 
 // API Mocks
-import { fetchAsset, fetchCollection } from '../api/assetReviewApi.js'
+import { fetchAsset, fetchChecklist, fetchCollection } from '../api/assetReviewApi.js'
 
 // Composables Mocks
 import { useCurrentUser } from '../../../shared/composables/useCurrentUser.js'
@@ -19,6 +19,8 @@ import AssetReview from '../components/AssetReview.vue'
 
 vi.mock('../api/assetReviewApi.js', () => ({
   fetchAsset: vi.fn(),
+  fetchAssetChecklists: vi.fn(),
+  fetchChecklist: vi.fn(),
   fetchCollection: vi.fn(),
 }))
 
@@ -491,6 +493,27 @@ describe('assetReview.vue', () => {
       const retryBtn = screen.getByRole('button', { name: /Retry/i })
       await fireEvent.click(retryBtn)
       expect(mockLoadChecklist).toHaveBeenCalled()
+    })
+
+    // Uses the real loader, whose arguments a click event must not displace
+    it('shows the checklist again when Retry succeeds', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      const actual = await vi.importActual('../composables/useChecklistData.js')
+      useChecklistData.mockImplementation(actual.useChecklistData)
+      fetchChecklist
+        .mockRejectedValueOnce(new Error('Network Failure'))
+        .mockResolvedValueOnce({ access: 'rw', checklist: [{ ruleId: 'V-123' }] })
+
+      createWrapper()
+      await flushPromises()
+      expect(screen.getByText(/Could not load checklist: Network Failure/i)).toBeInTheDocument()
+
+      await fireEvent.click(screen.getByRole('button', { name: /Retry/i }))
+      await flushPromises()
+
+      expect(fetchChecklist).toHaveBeenCalledTimes(2)
+      expect(screen.queryByText(/Could not load checklist/i)).not.toBeInTheDocument()
+      expect(screen.getByTestId('mock-checklist-grid')).toBeInTheDocument()
     })
   })
 

@@ -192,7 +192,7 @@ onBeforeRouteUpdate((to, from) => to.path === from.path || !checklistGrid.value?
       <div v-if="checklistError" class="asset-review__checklist-error">
         <i class="pi pi-exclamation-triangle" />
         <span>Could not load checklist: {{ checklistError.message || 'Unknown error' }}</span>
-        <button class="asset-review__retry-btn" @click="loadChecklist">
+        <button class="asset-review__retry-btn" @click="loadChecklist()">
           Retry
         </button>
       </div>
