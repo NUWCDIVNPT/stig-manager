@@ -61,6 +61,9 @@ const displayLabel = computed(() => {
   return selectedOption.value ? selectedOption.value[props.optionLabel] : props.modelValue
 })
 
+// Room for 10 STIGs plus All STIGs before the list scrolls, less on a short window
+const LIST_HEIGHT = 'min(35rem, 70vh)'
+
 // Pass-through styles to override global PT inline styles
 const selectPt = computed(() => {
   const textColor = !isValidSelection.value
@@ -103,6 +106,7 @@ const selectPt = computed(() => {
     :pt-options="{ mergeProps: false }"
     class="breadcrumb-select" :class="[{ 'breadcrumb-select--picker-only': pickerOnly }]"
     panel-class="breadcrumb-select-panel"
+    :scroll-height="LIST_HEIGHT"
     filter
     @update:model-value="$emit('update:modelValue', $event)"
   >
