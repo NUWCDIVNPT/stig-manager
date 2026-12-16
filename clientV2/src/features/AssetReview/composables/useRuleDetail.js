@@ -10,17 +10,18 @@ export function useRuleDetail({ benchmarkId, revisionStr, selectedRuleId = ref(n
     error: ruleContentError,
     execute: loadRuleContent,
   } = useAsyncState(
-    ruleId => fetchRule(benchmarkId.value, revisionStr.value, ruleId),
+    ruleId => (ruleId && benchmarkId?.value && revisionStr?.value)
+      ? fetchRule(benchmarkId.value, revisionStr.value, ruleId)
+      : null,
     { immediate: false, initialState: null, onError: null },
   )
 
   // Content depends on the STIG and revision too, so the same rule id on another revision reloads;
-  // immediate so a rule restored from the URL loads without having to "change"
+  // immediate so a rule restored from the URL loads without having to "change".
+  // Loads even with nothing to fetch, which drops a rule still on its way for the last selection.
   watch([selectedRuleId, () => benchmarkId?.value, () => revisionStr?.value], ([ruleId]) => {
     ruleContent.value = null
-    if (ruleId && benchmarkId?.value && revisionStr?.value) {
-      loadRuleContent(ruleId)
-    }
+    loadRuleContent(ruleId)
   }, { immediate: true })
 
   function reloadRule() {

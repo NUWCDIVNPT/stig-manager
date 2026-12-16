@@ -77,6 +77,27 @@ describe('useRuleDetail', () => {
     expect(ruleContent.value.ruleId).toBe('SV-1')
   })
 
+  // Switching assets in All STIGs leaves no STIG until the new rows load
+  it.each([
+    ['the STIG is no longer known', ({ bId }) => { bId.value = undefined }],
+    ['the selection is cleared', ({ clearSelectedRule }) => clearSelectedRule()],
+  ])('drops a rule that arrives after %s', async (_, change) => {
+    let finish
+    fetchRule.mockReturnValueOnce(new Promise((resolve) => {
+      finish = resolve
+    }))
+    const ctx = setup({ ruleId: 'SV-1' })
+
+    change(ctx)
+    await flushPromises()
+    finish({ ruleId: 'SV-1' })
+    await flushPromises()
+
+    expect(fetchRule).toHaveBeenCalledTimes(1)
+    expect(ctx.ruleContent.value).toBeNull()
+    expect(ctx.isRuleLoading.value).toBe(false)
+  })
+
   it('clears the content when the selection is cleared', async () => {
     const { clearSelectedRule, ruleContent } = setup({ ruleId: 'SV-1' })
     await flushPromises()

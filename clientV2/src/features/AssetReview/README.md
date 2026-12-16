@@ -131,7 +131,7 @@ A save goes:
 
 After a `PUT` the popover stays open until the request finishes. If it fails, the popover shows the error and keeps the user's text.
 
-Submit All and Accept All act on the rows left after search and filters. They send one status-only batch, with a rule in two STIGs sent and counted once, then reload the checklist.
+Submit All and Accept All act on the rows left after search and filters. They send one status-only batch, with a rule in two STIGs sent and counted once (as writable if either row is), then reload the checklist.
 
 ---
 
