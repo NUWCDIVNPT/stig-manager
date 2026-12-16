@@ -10,6 +10,9 @@ import { useLabelFilterQuery } from '../../../shared/composables/useLabelFilterQ
 import { isRevisionPinnedBy } from '../../../shared/lib/checklistUtils.js'
 import { TOOLTIPS } from '../../../shared/lib/tooltips.js'
 
+// STIG picker value for Asset Review's All STIGs option; no STIG ID is empty
+const ALL_STIGS = ''
+
 /**
  * Global breadcrumb composable. Watches the active route and builds
  * a breadcrumb model array suitable for rendering in the MenuBar.
@@ -35,6 +38,7 @@ import { TOOLTIPS } from '../../../shared/lib/tooltips.js'
  * Each resolved item object structure:
  * { label: string, route?: object|string, isDropdown?: boolean, dropdownType?: string, pickerType?: string }
  */
+
 export function useAppBreadcrumb() {
   const route = useRoute()
   const router = useRouter()
@@ -59,10 +63,10 @@ export function useAppBreadcrumb() {
   const benchmarkId = computed(() => route.params.benchmarkId)
   const { selectedLabelNames, labelFilterParams } = useLabelFilterQuery()
 
-  // The STIG picker only renders on the review routes. Gate the STIG-list fetch
+  // The STIG picker only renders on routes with a STIG dropdown crumb. Gate the STIG-list fetch
   // on this so plain collection tab routes don't pull /stigs for a hidden dropdown.
   const showsStigPicker = computed(() =>
-    route.name === 'collection-benchmark-review' || route.name === 'collection-asset-review',
+    route.matched.some(r => r.meta.breadcrumbs?.some(b => b.dropdownType === 'stig')),
   )
 
   const { state: assetStigOptions, isLoading: isStigOptionsLoading, error: stigOptionsError, execute: loadAssetStigs } = useAsyncState(
@@ -224,16 +228,32 @@ export function useAppBreadcrumb() {
   // STIG and revision pickers: same review, one param changed. The view's own keys
   // (ruleId) are dropped because they belong to the old STIG or revision.
   function navigateToStig(newBenchmarkId) {
+    if (newBenchmarkId === ALL_STIGS) {
+      router.push(linkTo(router, {
+        name: 'collection-asset-review-all',
+        params: { collectionId: collectionId.value, assetId: assetId.value },
+      }))
+      return
+    }
     if (!newBenchmarkId) {
       return
     }
     const stigData = assetStigOptions.value.find(s => s.benchmarkId === newBenchmarkId)
+    // From All STIGs, a STIG opens its own Asset Review
+    const name = route.name === 'collection-asset-review-all' ? 'collection-asset-review' : route.name
     // The API always names a revision; the current one is only a fallback so the link can't lack the param
     router.push(linkTo(router, {
-      name: route.name,
+      name,
       params: { ...route.params, benchmarkId: newBenchmarkId, revisionStr: stigData?.revisionStr || route.params.revisionStr },
     }))
   }
+
+  // Asset Review's STIG picker always starts with All STIGs
+  const stigPickerOptions = computed(() => {
+    const stigs = assetStigOptions.value.map(s => ({ ...s, label: s.benchmarkId }))
+    return assetId.value ? [{ benchmarkId: ALL_STIGS, label: 'All STIGs' }, ...stigs] : stigs
+  })
+  const stigPickerValue = computed(() => benchmarkId.value ?? ALL_STIGS)
 
   // Whether a revision option is the route Collection's pinned default
   const isRevisionPinned = option => isRevisionPinnedBy(option, collectionId.value)
@@ -249,7 +269,8 @@ export function useAppBreadcrumb() {
     breadcrumbItems,
     collectionOptions,
     navigateToCollection,
-    assetStigOptions,
+    stigPickerOptions,
+    stigPickerValue,
     isStigOptionsUnavailable,
     stigInvalidTooltip,
     stigRevisionOptions,

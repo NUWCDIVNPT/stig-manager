@@ -69,6 +69,28 @@ describe('planSubmitAll', () => {
     ])
   })
 
+  it('skips read-only rows, whatever their status, and says so', () => {
+    const rows = [
+      row({ ruleId: 'r1', access: 'rw' }),
+      row({ ruleId: 'r2', access: 'r' }),
+      row({ ruleId: 'r3', access: 'r', status: 'submitted' }),
+    ]
+    const { eligible, skipLines } = planSubmitAll(rows, fieldSettings)
+    expect(eligible.map(r => r.ruleId)).toEqual(['r1'])
+    expect(skipLines).toEqual([{ label: 'read only', count: 2 }])
+  })
+
+  it('counts a rule in two STIGs once', () => {
+    const rows = [
+      row({ ruleId: 'r1', benchmarkId: 'STIG_A', access: 'rw' }),
+      row({ ruleId: 'r1', benchmarkId: 'STIG_B', access: 'rw' }),
+      row({ ruleId: 'r2', benchmarkId: 'STIG_B', access: 'rw' }),
+    ]
+    const { eligible, skipLines } = planSubmitAll(rows, fieldSettings)
+    expect(eligible.map(r => r.ruleId)).toEqual(['r1', 'r2'])
+    expect(skipLines).toEqual([])
+  })
+
   it('returns no skip lines when every row is eligible', () => {
     const { skipLines } = planSubmitAll([row({ ruleId: 'r1' })], fieldSettings)
     expect(skipLines).toEqual([])
@@ -85,6 +107,23 @@ describe('planAcceptAll', () => {
     const { eligible, skip } = planAcceptAll(rows)
     expect(eligible.map(r => r.ruleId)).toEqual(['r1'])
     expect(skip.notSubmitted).toBe(2)
+  })
+
+  it('skips read-only rows and says so', () => {
+    const { eligible, skipLines } = planAcceptAll([
+      row({ ruleId: 'r1', status: 'submitted', access: 'rw' }),
+      row({ ruleId: 'r2', status: 'submitted', access: 'r' }),
+    ])
+    expect(eligible.map(r => r.ruleId)).toEqual(['r1'])
+    expect(skipLines).toEqual([{ label: 'read only', count: 1 }])
+  })
+
+  it('counts a rule in two STIGs once', () => {
+    const { eligible } = planAcceptAll([
+      row({ ruleId: 'r1', benchmarkId: 'STIG_A', status: 'submitted' }),
+      row({ ruleId: 'r1', benchmarkId: 'STIG_B', status: 'submitted' }),
+    ])
+    expect(eligible).toHaveLength(1)
   })
 
   it('exposes a not-submitted skip line', () => {

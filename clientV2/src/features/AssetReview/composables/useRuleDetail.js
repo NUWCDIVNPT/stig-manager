@@ -1,16 +1,9 @@
-import { computed, ref, watch } from 'vue'
+import { ref, watch } from 'vue'
 import { useAsyncState } from '../../../shared/composables/useAsyncState.js'
 import { fetchRule } from '../api/assetReviewApi.js'
 
 // selectedRuleId: optional ref to hold the selection (Asset Review passes one kept in ?ruleId)
-export function useRuleDetail({ ruleLookupMap, benchmarkId, revisionStr, selectedRuleId = ref(null) }) {
-  const selectedChecklistItem = computed(() => {
-    if (!selectedRuleId.value || !ruleLookupMap.value) {
-      return null
-    }
-    return ruleLookupMap.value.get(selectedRuleId.value) ?? null
-  })
-
+export function useRuleDetail({ benchmarkId, revisionStr, selectedRuleId = ref(null) }) {
   const {
     state: ruleContent,
     isLoading: isRuleLoading,
@@ -30,11 +23,8 @@ export function useRuleDetail({ ruleLookupMap, benchmarkId, revisionStr, selecte
     }
   }, { immediate: true })
 
-  function selectRule(ruleId) {
-    if (ruleId === selectedRuleId.value) {
-      return
-    }
-    selectedRuleId.value = ruleId
+  function reloadRule() {
+    loadRuleContent(selectedRuleId.value)
   }
 
   function clearSelectedRule() {
@@ -43,11 +33,10 @@ export function useRuleDetail({ ruleLookupMap, benchmarkId, revisionStr, selecte
 
   return {
     selectedRuleId,
-    selectedChecklistItem,
     ruleContent,
     isRuleLoading,
     ruleContentError,
-    selectRule,
+    reloadRule,
     clearSelectedRule,
   }
 }

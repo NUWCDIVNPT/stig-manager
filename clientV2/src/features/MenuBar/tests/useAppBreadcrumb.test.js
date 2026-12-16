@@ -2,6 +2,7 @@ import { flushPromises } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { fetchAssetStigs } from '../../../shared/api/assetsApi.js'
 import { fetchCollectionStig, fetchCollectionStigs } from '../../../shared/api/collectionsApi.js'
 import { fetchStigRevisions } from '../../../shared/api/stigsApi.js'
 import { useCurrentUser } from '../../../shared/composables/useCurrentUser.js'
@@ -37,7 +38,7 @@ function mockRoute(overrides = {}) {
     name: 'collection-benchmark-review',
     params: { collectionId: 'coll-1', benchmarkId: 'bench-1', revisionStr: 'V1R1' },
     query: { labelName: 'label-a' },
-    matched: [],
+    matched: [{ meta: { breadcrumbs: [{ dropdownType: 'stig' }] } }],
     ...overrides,
   })
   useRoute.mockReturnValue(route)
@@ -57,6 +58,7 @@ describe('useAppBreadcrumb', () => {
       resolve: to => ({ params: to.params ?? {}, meta: {} }),
     })
     useCurrentUser.mockReturnValue({ user: ref({ collectionGrants: [] }) })
+    fetchAssetStigs.mockResolvedValue([])
     fetchCollectionStigs.mockResolvedValue([])
     fetchCollectionStig.mockResolvedValue(null)
     fetchStigRevisions.mockResolvedValue([])
@@ -134,6 +136,63 @@ describe('useAppBreadcrumb', () => {
 
       expect(mockPush).toHaveBeenCalledWith(expect.objectContaining({ query: {} }))
     })
+
+    it('starts the STIG picker with All STIGs', async () => {
+      fetchAssetStigs.mockResolvedValue([{ benchmarkId: 'bench-1', revisionStr: 'V1R1' }])
+      mockRoute({ name: 'collection-asset-review', params: assetParams, query: {} })
+      const { stigPickerOptions, stigPickerValue } = useAppBreadcrumb()
+      await flushPromises()
+
+      expect(stigPickerOptions.value.map(o => o.label)).toEqual(['All STIGs', 'bench-1'])
+      expect(stigPickerValue.value).toBe('bench-1')
+    })
+
+    it('opens All STIGs, dropping the STIG\'s rule', () => {
+      mockRoute({ name: 'collection-asset-review', params: assetParams, query: { ruleId: 'SV-1' } })
+      const { stigPickerOptions, navigateToStig } = useAppBreadcrumb()
+
+      navigateToStig(stigPickerOptions.value[0].benchmarkId)
+
+      expect(mockPush).toHaveBeenCalledWith({
+        name: 'collection-asset-review-all',
+        params: { collectionId: 'coll-1', assetId: 'asset-1' },
+        query: {},
+      })
+    })
+
+    describe('from All STIGs', () => {
+      const allParams = { collectionId: 'coll-1', assetId: 'asset-1' }
+
+      it('shows All STIGs as the picked STIG', async () => {
+        mockRoute({ name: 'collection-asset-review-all', params: allParams, query: {} })
+        const { stigPickerOptions, stigPickerValue } = useAppBreadcrumb()
+        await flushPromises()
+
+        expect(fetchAssetStigs).toHaveBeenCalledWith('asset-1')
+        expect(stigPickerOptions.value.find(o => o.benchmarkId === stigPickerValue.value)?.label).toBe('All STIGs')
+      })
+
+      it('opens one STIG at its revision from the picker', async () => {
+        fetchAssetStigs.mockResolvedValue([{ benchmarkId: 'bench-2', revisionStr: 'V3R1' }])
+        mockRoute({ name: 'collection-asset-review-all', params: allParams, query: {} })
+        const { navigateToStig } = useAppBreadcrumb()
+        await flushPromises()
+
+        navigateToStig('bench-2')
+
+        expect(mockPush).toHaveBeenCalledWith({
+          name: 'collection-asset-review',
+          params: { ...allParams, benchmarkId: 'bench-2', revisionStr: 'V3R1' },
+          query: {},
+        })
+      })
+    })
+  })
+
+  it('has no All STIGs option on Collection Review', () => {
+    const { stigPickerOptions } = useAppBreadcrumb()
+
+    expect(stigPickerOptions.value.some(o => o.label === 'All STIGs')).toBe(false)
   })
 
   it('limits the Collection Review STIG list to the label filter', () => {

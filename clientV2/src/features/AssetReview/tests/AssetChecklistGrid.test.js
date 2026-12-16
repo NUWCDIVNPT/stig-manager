@@ -2,10 +2,11 @@ import { fireEvent } from '@testing-library/dom'
 import { screen, waitFor } from '@testing-library/vue'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { h, ref } from 'vue'
-import { patchReview, postReviewBatch, putReview } from '../../../shared/api/reviewsApi.js'
+import { fetchReview, patchReview, postReviewBatch, putReview } from '../../../shared/api/reviewsApi.js'
 import { useGridSearch } from '../../../shared/composables/useGridSearch.js'
 import { renderWithProviders } from '../../../testUtils/utils.js'
 import AssetChecklistGrid from '../components/AssetChecklistGrid.vue'
+import { checklistRowKey } from '../lib/checklistRowKey.js'
 
 vi.mock('vue-router', () => ({
   useRoute: () => ({ params: {}, query: {} }),
@@ -22,6 +23,7 @@ vi.mock('../../../shared/composables/useGridDensity.js', () => ({
 }))
 
 vi.mock('../../../shared/api/reviewsApi.js', () => ({
+  fetchReview: vi.fn(),
   postReviewBatch: vi.fn(),
   patchReview: vi.fn(),
   putReview: vi.fn(),
@@ -57,7 +59,7 @@ vi.mock('../components/AssetChecklistGridTable.vue', () => ({
       <div>
         <div data-testid="grid-table">{{ gridData.map(r => r.ruleId).join(",") }}</div>
         <button data-testid="table-refresh" @click="$emit('refresh')">refresh</button>
-        <button v-for="row in gridData" :key="row.ruleId" :data-testid="'open-' + row.ruleId" @click="$emit('row-click', { data: row })">open</button>
+        <button v-for="row in gridData" :key="row.benchmarkId + ':' + row.ruleId" :data-testid="'open-' + row.ruleId" @click="$emit('row-click', { data: row })">open</button>
       </div>
     `,
   },
@@ -66,13 +68,14 @@ vi.mock('../components/AssetChecklistGridTable.vue', () => ({
 vi.mock('../../../components/common/ReviewEditPopover.vue', () => ({
   default: {
     name: 'ReviewEditPopover',
-    props: ['saveError', 'isSaving'],
+    props: ['saveError', 'isSaving', 'accessMode'],
     emits: ['save', 'status-action', 'close'],
     template: `
       <div data-testid="review-popover">
         <button data-testid="trigger-status" @click="$emit('status-action', { ruleId: 'r1', actionType: 'submit' }); $emit('close')">Submit</button>
         <button data-testid="trigger-save" @click="$emit('save', { ruleId: 'r1', result: 'pass', detail: 'd', comment: '', status: 'saved' })">Save</button>
         <div v-if="saveError" data-testid="popover-save-error">{{ saveError }}</div>
+        <div data-testid="popover-access">{{ accessMode }}</div>
       </div>
     `,
     setup(_, { expose }) {
@@ -82,9 +85,11 @@ vi.mock('../../../components/common/ReviewEditPopover.vue', () => ({
   },
 }))
 
-const SAVED_COMPLETE = { ruleId: 'r1', result: 'pass', detail: 'd', comment: '', status: 'saved' }
-const SUBMITTED = { ruleId: 'r2', result: 'fail', detail: 'd', comment: 'c', status: 'submitted' }
-const ACCEPTED = { ruleId: 'r3', result: 'pass', detail: 'd', comment: '', status: 'accepted' }
+const SAVED_COMPLETE = { benchmarkId: 'STIG_A', ruleId: 'r1', result: 'pass', detail: 'd', comment: '', status: 'saved' }
+const SUBMITTED = { benchmarkId: 'STIG_A', ruleId: 'r2', result: 'fail', detail: 'd', comment: 'c', status: 'submitted' }
+const ACCEPTED = { benchmarkId: 'STIG_A', ruleId: 'r3', result: 'pass', detail: 'd', comment: '', status: 'accepted' }
+
+const lookup = (...rows) => new Map(rows.map(r => [checklistRowKey(r), r]))
 
 const fieldSettings = {
   detail: { enabled: 'always', required: 'always' },
@@ -95,12 +100,12 @@ function render(props = {}) {
   return renderWithProviders(AssetChecklistGrid, {
     props: {
       gridData: [SAVED_COMPLETE, SUBMITTED, ACCEPTED],
-      selectedRuleId: null,
+      selectedRow: null,
       asset: { assetId: 'a1', name: 'HOST-01' },
       revisionInfo: { display: 'V1R1' },
       accessMode: 'rw',
-      selectRule: () => {},
-      ruleLookupMap: new Map([[SAVED_COMPLETE.ruleId, SAVED_COMPLETE], [SUBMITTED.ruleId, SUBMITTED], [ACCEPTED.ruleId, ACCEPTED]]),
+      selectRow: () => {},
+      ruleLookupMap: lookup(SAVED_COMPLETE, SUBMITTED, ACCEPTED),
       fieldSettings,
       canAccept: true,
       collectionId: 'c1',
@@ -123,12 +128,12 @@ describe('assetChecklistGrid unsaved edits', () => {
       render: () => h(AssetChecklistGrid, {
         ref: grid,
         gridData: [SAVED_COMPLETE, SUBMITTED, ACCEPTED],
-        selectedRuleId: null,
+        selectedRow: null,
         asset: { assetId: 'a1', name: 'HOST-01' },
         revisionInfo: { display: 'V1R1' },
         accessMode: 'rw',
-        selectRule: () => {},
-        ruleLookupMap: new Map([[SAVED_COMPLETE.ruleId, SAVED_COMPLETE], [SUBMITTED.ruleId, SUBMITTED], [ACCEPTED.ruleId, ACCEPTED]]),
+        selectRow: () => {},
+        ruleLookupMap: lookup(SAVED_COMPLETE, SUBMITTED, ACCEPTED),
         fieldSettings,
         canAccept: true,
         collectionId: 'c1',
@@ -227,6 +232,30 @@ describe('assetChecklistGrid unsaved edits', () => {
     await waitFor(() => expect(emitted()['review-saved']).toHaveLength(1))
   })
 
+  it('drops a full review that arrives after the grid moved to another asset', async () => {
+    let finish
+    fetchReview.mockReturnValueOnce(new Promise((resolve) => {
+      finish = resolve
+    }))
+    const { emitted, rerender } = render()
+    await fireEvent.click(await screen.findByTestId('open-r1'))
+    expect(fetchReview).toHaveBeenCalledWith('c1', 'a1', 'r1')
+
+    await rerender({ assetId: 'a2' })
+    finish({ result: 'fail', detail: 'from a1' })
+    await new Promise(r => setTimeout(r, 0))
+
+    expect(emitted()['review-loaded']).toBeUndefined()
+  })
+
+  it('merges the full review for the asset still shown', async () => {
+    fetchReview.mockResolvedValueOnce({ result: 'pass', username: 'u' })
+    const { emitted } = render()
+    await fireEvent.click(await screen.findByTestId('open-r1'))
+
+    await waitFor(() => expect(emitted()['review-loaded']).toEqual([[{ result: 'pass', username: 'u', ruleId: 'r1' }]]))
+  })
+
   it('does not refresh over unsaved edits, because a failed reload unmounts the grid', async () => {
     const onRefresh = vi.fn()
     renderWithProviders({
@@ -234,12 +263,12 @@ describe('assetChecklistGrid unsaved edits', () => {
         ref: grid,
         onRefresh,
         gridData: [SAVED_COMPLETE],
-        selectedRuleId: null,
+        selectedRow: null,
         asset: { assetId: 'a1', name: 'HOST-01' },
         revisionInfo: { display: 'V1R1' },
         accessMode: 'rw',
-        selectRule: () => {},
-        ruleLookupMap: new Map([[SAVED_COMPLETE.ruleId, SAVED_COMPLETE]]),
+        selectRow: () => {},
+        ruleLookupMap: lookup(SAVED_COMPLETE),
         fieldSettings,
         canAccept: true,
         collectionId: 'c1',
@@ -323,6 +352,57 @@ describe('assetChecklistGrid bulk actions', () => {
   })
 })
 
+describe('assetChecklistGrid all STIGs', () => {
+  const RW_ROW = { ...SAVED_COMPLETE, benchmarkId: 'STIG_A', access: 'rw' }
+  const R_ROW = { ...SAVED_COMPLETE, ruleId: 'r4', benchmarkId: 'STIG_B', access: 'r' }
+
+  function renderAll() {
+    return render({
+      allStigs: true,
+      gridData: [RW_ROW, R_ROW],
+      ruleLookupMap: lookup(RW_ROW, R_ROW),
+    })
+  }
+
+  it('searches the STIG, and the header access follows the rows left', async () => {
+    renderAll()
+    expect(screen.getByRole('button', { name: /Partly writable/ })).toBeInTheDocument()
+
+    await fireEvent.input(screen.getByRole('textbox', { name: 'Search reviews' }), { target: { value: 'STIG_B' } })
+    await waitFor(() => expect(screen.getByTestId('grid-table').textContent).toBe('r4'))
+    expect(screen.getByText('Read only')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Partly writable/ })).not.toBeInTheDocument()
+  })
+
+  it('opens each review with its own row\'s access', async () => {
+    renderAll()
+    await fireEvent.click(await screen.findByTestId('open-r4'))
+    expect(screen.getByTestId('popover-access').textContent).toBe('r')
+
+    await fireEvent.click(screen.getByTestId('open-r1'))
+    expect(screen.getByTestId('popover-access').textContent).toBe('rw')
+  })
+
+  it('leaves read-only rows out of Submit All and says so', async () => {
+    renderAll()
+    await fireEvent.click(await screen.findByRole('button', { name: /Submit All/i }))
+    expect(await screen.findByText(/1 read only/)).toBeInTheDocument()
+    await fireEvent.click(await screen.findByRole('button', { name: /Submit 1 review/i }))
+    await waitFor(() => expect(postReviewBatch).toHaveBeenCalledWith('c1', expect.objectContaining({ rules: { ruleIds: ['r1'] } })))
+  })
+
+  it('selects the clicked STIG\'s row when two STIGs share a rule', async () => {
+    const inA = { ...SAVED_COMPLETE, benchmarkId: 'STIG_A', access: 'rw' }
+    const inB = { ...SAVED_COMPLETE, benchmarkId: 'STIG_B', access: 'r' }
+    const selectRow = vi.fn()
+    render({ allStigs: true, selectRow, gridData: [inA, inB], ruleLookupMap: lookup(inA, inB) })
+
+    await fireEvent.click(screen.getAllByTestId('open-r1')[1])
+    expect(selectRow).toHaveBeenLastCalledWith(expect.objectContaining({ benchmarkId: 'STIG_B', ruleId: 'r1' }))
+    expect(screen.getByTestId('popover-access').textContent).toBe('r')
+  })
+})
+
 describe('assetChecklistGrid search', () => {
   it('passes only matching rows to the table and to bulk actions', async () => {
     render()
@@ -338,26 +418,26 @@ describe('assetChecklistGrid remembered search', () => {
   it('selects the first rule the remembered search shows when the checklist loads', async () => {
     // as the checklist itself would have left it: searching hidden columns by default
     useGridSearch([], [], { stateKey: 'review', searchHidden: true }).term.value = 'r2'
-    const selectRule = vi.fn()
-    const { rerender } = render({ stateKey: 'review', selectRule, gridData: [], isChecklistLoading: true })
+    const selectRow = vi.fn()
+    const { rerender } = render({ stateKey: 'review', selectRow, gridData: [], isChecklistLoading: true })
     await rerender({ gridData: [SAVED_COMPLETE, SUBMITTED, ACCEPTED], isChecklistLoading: false })
-    expect(selectRule).toHaveBeenLastCalledWith('r2')
+    expect(selectRow).toHaveBeenLastCalledWith(expect.objectContaining({ ruleId: 'r2' }))
   })
 
   it('moves off a selected rule the search hides when another STIG\'s checklist loads', async () => {
     useGridSearch([], [], { stateKey: 'review', searchHidden: true }).term.value = 'r2'
-    const selectRule = vi.fn()
-    const { rerender } = render({ stateKey: 'review', selectRule, selectedRuleId: 'r1', gridData: [], isChecklistLoading: true })
+    const selectRow = vi.fn()
+    const { rerender } = render({ stateKey: 'review', selectRow, selectedRow: SAVED_COMPLETE, gridData: [], isChecklistLoading: true })
     await rerender({ gridData: [SAVED_COMPLETE, SUBMITTED, ACCEPTED], isChecklistLoading: false })
-    expect(selectRule).toHaveBeenLastCalledWith('r2')
+    expect(selectRow).toHaveBeenLastCalledWith(expect.objectContaining({ ruleId: 'r2' }))
   })
 
   it('keeps the selection when the search hides every rule', async () => {
     useGridSearch([], [], { stateKey: 'review', searchHidden: true }).term.value = 'no-such-rule'
-    const selectRule = vi.fn()
-    const { rerender } = render({ stateKey: 'review', selectRule, selectedRuleId: 'r3', gridData: [], isChecklistLoading: true })
+    const selectRow = vi.fn()
+    const { rerender } = render({ stateKey: 'review', selectRow, selectedRow: ACCEPTED, gridData: [], isChecklistLoading: true })
     await rerender({ gridData: [SAVED_COMPLETE, SUBMITTED, ACCEPTED], isChecklistLoading: false })
-    expect(selectRule).not.toHaveBeenCalled()
+    expect(selectRow).not.toHaveBeenCalled()
   })
 })
 
@@ -365,43 +445,43 @@ describe('assetChecklistGrid selection while the checklist reloads', () => {
   // Switching asset empties the grid and loads the new checklist; clearing the
   // selection then would strip ?ruleId from the URL the route just arrived on
   it('keeps the selection while an empty grid is loading', async () => {
-    const selectRule = vi.fn()
-    const { rerender } = render({ selectRule, selectedRuleId: 'r2' })
-    selectRule.mockClear()
+    const selectRow = vi.fn()
+    const { rerender } = render({ selectRow, selectedRow: SUBMITTED })
+    selectRow.mockClear()
 
     await rerender({ gridData: [], isChecklistLoading: true })
-    expect(selectRule).not.toHaveBeenCalled()
+    expect(selectRow).not.toHaveBeenCalled()
 
     // the new asset's checklist has the rule, so it stays selected
     await rerender({ gridData: [SAVED_COMPLETE, SUBMITTED], isChecklistLoading: false })
-    expect(selectRule).not.toHaveBeenCalled()
+    expect(selectRow).not.toHaveBeenCalled()
   })
 
   it('clears the selection when the checklist finishes loading empty', async () => {
-    const selectRule = vi.fn()
-    const { rerender } = render({ selectRule, selectedRuleId: 'r2' })
+    const selectRow = vi.fn()
+    const { rerender } = render({ selectRow, selectedRow: SUBMITTED })
     await rerender({ gridData: [], isChecklistLoading: true })
-    selectRule.mockClear()
+    selectRow.mockClear()
 
     await rerender({ isChecklistLoading: false })
-    expect(selectRule).toHaveBeenCalledWith(null)
+    expect(selectRow).toHaveBeenCalledWith(null)
   })
 
   it('selects the first rule when the loaded checklist lacks the selected one', async () => {
-    const selectRule = vi.fn()
-    const { rerender } = render({ selectRule, selectedRuleId: 'r2' })
+    const selectRow = vi.fn()
+    const { rerender } = render({ selectRow, selectedRow: SUBMITTED })
     await rerender({ gridData: [], isChecklistLoading: true })
     await rerender({ gridData: [ACCEPTED], isChecklistLoading: false })
-    expect(selectRule).toHaveBeenLastCalledWith('r3')
+    expect(selectRow).toHaveBeenLastCalledWith(expect.objectContaining({ ruleId: 'r3' }))
   })
 
   it('selects the top row as the table sorts it, not the first in API order', async () => {
     tableSort.reversed = true
     try {
-      const selectRule = vi.fn()
-      const { rerender } = render({ selectRule, gridData: [], isChecklistLoading: true })
+      const selectRow = vi.fn()
+      const { rerender } = render({ selectRow, gridData: [], isChecklistLoading: true })
       await rerender({ gridData: [SAVED_COMPLETE, SUBMITTED, ACCEPTED], isChecklistLoading: false })
-      expect(selectRule).toHaveBeenLastCalledWith('r3')
+      expect(selectRow).toHaveBeenLastCalledWith(expect.objectContaining({ ruleId: 'r3' }))
     }
     finally {
       tableSort.reversed = false

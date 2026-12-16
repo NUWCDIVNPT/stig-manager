@@ -20,10 +20,11 @@ const { exportDataTableCsv } = await import('../../../shared/csv.js')
 vi.mock('primevue/datatable', () => ({
   default: {
     name: 'DataTable',
-    props: ['value', 'selection', 'filters', 'loading', 'sortField', 'sortOrder'],
+    props: ['value', 'selection', 'filters', 'loading', 'sortField', 'sortOrder', 'pt'],
     template: `
       <div data-testid="mock-datatable" :data-sort-field="sortField?.name || sortField" :data-sort-order="sortOrder">
         <button data-testid="mock-sort" @click="$emit('update:sortField', 'ruleId'); $emit('update:sortOrder', -1)">Sort</button>
+        <div v-for="(row, index) in value" :key="row.ruleId" data-testid="mock-row" v-bind="pt.bodyRow({ props: { rowData: row }, context: { index } })" />
         <slot></slot> <!-- Renders the Column components -->
         <slot name="header"></slot>
         <slot name="footer"></slot>
@@ -71,6 +72,21 @@ describe('assetChecklistGridTable', () => {
       // Ensure other columns are NOT rendered
       expect(fields).not.toContain('groupId')
       expect(fields).not.toContain('status')
+    })
+  })
+
+  describe('read-only rows', () => {
+    const gridData = [{ ruleId: 'SV-1', access: 'rw' }, { ruleId: 'SV-2', access: 'r' }]
+    const opacities = () => screen.getAllByTestId('mock-row').map(row => row.style.opacity)
+
+    it('dims the rows the user can only read', () => {
+      createWrapper({ gridData, accessMode: 'rw' })
+      expect(opacities()).toEqual(['', '0.7'])
+    })
+
+    it('dims nothing when every row is read only', () => {
+      createWrapper({ gridData: [gridData[1]], accessMode: 'r' })
+      expect(opacities()).toEqual([''])
     })
   })
 
@@ -171,6 +187,12 @@ describe('assetChecklistGridTable', () => {
 
       createWrapper({ stateKey: 'review', visibleFields: new Set(['ruleId', 'result']) })
       expect(sortOf()).toEqual(['ruleId', '1'])
+    })
+
+    it('sorts All STIGs by STIG, showing the STIG column', () => {
+      createWrapper({ stateKey: 'review-all', visibleFields: new Set(['benchmarkId', 'groupId', 'ruleId']) })
+      expect(sortOf()).toEqual(['benchmarkId', '1'])
+      expect(screen.getAllByTestId('mock-column').map(c => c.getAttribute('data-field'))).toContain('benchmarkId')
     })
 
     it('restores a remembered CAT sort', () => {

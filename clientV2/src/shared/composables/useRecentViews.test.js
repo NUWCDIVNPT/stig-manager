@@ -109,6 +109,20 @@ describe('forget', () => {
     expect(labels()).toHaveLength(ENTRIES.length - 1)
   })
 
+  it('forgets an asset\'s All STIGs review and its single-STIG reviews separately', () => {
+    const { addView, forget } = useRecentViews()
+    const allStigs = { type: 'asset-review', section: 'all-stigs', collectionId: '5', assetId: '12' }
+    addView({ ...allStigs, label: 'c5 a12 all', url: '/all' })
+    expect(labels()).toHaveLength(ENTRIES.length + 1)
+
+    forget({ type: 'asset-review', collectionId: '5', assetId: '12', benchmarkId: 'X' })
+    expect(labels()).toContain('c5 a12 all')
+
+    forget(allStigs)
+    expect(labels()).not.toContain('c5 a12 all')
+    expect(labels()).toContain('c5 a12 Y')
+  })
+
   it('forgets one collection review', () => {
     useRecentViews().forget({ type: 'collection-review', collectionId: '5', benchmarkId: 'X' })
     expect(labels()).not.toContain('c5 X')

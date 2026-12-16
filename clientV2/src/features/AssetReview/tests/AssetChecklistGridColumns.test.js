@@ -49,7 +49,7 @@ vi.mock('../../../components/common/ReviewEditPopover.vue', () => ({
 
 function render() {
   return renderWithProviders(AssetChecklistGrid, {
-    props: { gridData: [], selectRule: () => {}, collectionId: 'c1', assetId: 'a1' },
+    props: { gridData: [], selectRow: () => {}, collectionId: 'c1', assetId: 'a1' },
   })
 }
 

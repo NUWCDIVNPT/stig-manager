@@ -4,10 +4,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useGridDensity } from '../../../shared/composables/useGridDensity.js'
 import { renderWithProviders } from '../../../testUtils/utils.js'
+import { exportAssetChecklists, exportAssetStigChecklist } from '../api/assetReviewApi.js'
 import AssetChecklistGridHeader from '../components/AssetChecklistGridHeader.vue'
 
 vi.mock('../../../shared/composables/useGridDensity.js', () => ({
   useGridDensity: vi.fn(),
+}))
+
+vi.mock('../api/assetReviewApi.js', async importOriginal => ({
+  ...await importOriginal(),
+  exportAssetChecklists: vi.fn(),
+  exportAssetStigChecklist: vi.fn(),
 }))
 
 vi.mock('primevue/tieredmenu', () => ({
@@ -72,6 +79,22 @@ describe('checklistGridHeader.vue', () => {
       expect(titleElements[0]).toBeInTheDocument()
     })
 
+    it('titles All STIGs', () => {
+      createWrapper({ allStigs: true, revisionInfo: { display: 'V1R2' } })
+      expect(screen.getByText('All STIGs')).toBeInTheDocument()
+    })
+
+    it('exports every STIG from All STIGs, as CKL or CKLB but not XCCDF', async () => {
+      exportAssetChecklists.mockResolvedValue({ blob: new Blob(['x']), filename: 'all.cklb' })
+      createWrapper({ allStigs: true, asset: { assetId: '7', name: 'Test Asset' } })
+      expect(screen.getByText('CKL - STIG Viewer v2')).toBeInTheDocument()
+      expect(screen.queryByText('XCCDF')).not.toBeInTheDocument()
+
+      await fireEvent.click(screen.getByText('CKLB - STIG Viewer v3'))
+      expect(exportAssetChecklists).toHaveBeenCalledWith({ assetId: '7', format: 'cklb' })
+      expect(exportAssetStigChecklist).not.toHaveBeenCalled()
+    })
+
     it('renders revision display when it exists', () => {
       createWrapper({ revisionInfo: { display: 'V1R2' } })
       expect(screen.getByText('V1R2')).toBeInTheDocument()
@@ -115,6 +138,36 @@ describe('checklistGridHeader.vue', () => {
       for (const label of ['IP', 'FQDN', 'MAC', 'Non-computing', 'Description']) {
         expect(screen.queryByText(label)).not.toBeInTheDocument()
       }
+    })
+
+    describe('all STIGs access', () => {
+      const stigAccess = [
+        { benchmarkId: 'STIG_A', revisionStr: 'V1R1', access: 'rw' },
+        { benchmarkId: 'STIG_B', revisionStr: 'V2R3', access: 'r' },
+      ]
+
+      it('says Partly writable when STIGs differ, listing each STIG\'s access', async () => {
+        createWrapper({ allStigs: true, accessMode: 'rw', stigAccess })
+        expect(screen.queryByText('Writable')).not.toBeInTheDocument()
+
+        await fireEvent.click(screen.getByRole('button', { name: /Partly writable/ }))
+        expect(screen.getByText('STIG_A')).toBeInTheDocument()
+        expect(screen.getByText('V2R3')).toBeInTheDocument()
+        expect(screen.getByTitle('RW')).toBeInTheDocument()
+        expect(screen.getByTitle('R')).toBeInTheDocument()
+      })
+
+      it('says Writable when every STIG is', () => {
+        createWrapper({ allStigs: true, accessMode: 'rw', stigAccess: [stigAccess[0]] })
+        expect(screen.getByText('Writable')).toBeInTheDocument()
+        expect(screen.queryByRole('button', { name: /Partly writable/ })).not.toBeInTheDocument()
+      })
+    })
+
+    it('says Read only when only read-only STIGs are shown, keeping the bulk buttons', () => {
+      createWrapper({ allStigs: true, accessMode: 'rw', stigAccess: [{ benchmarkId: 'STIG_B', revisionStr: 'V2R3', access: 'r' }] })
+      expect(screen.getByText('Read only')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: /Submit All/ })).toBeInTheDocument()
     })
 
     it('renders Writable access mode', () => {

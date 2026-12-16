@@ -26,7 +26,8 @@ const {
   breadcrumbItems,
   collectionOptions,
   navigateToCollection,
-  assetStigOptions,
+  stigPickerOptions,
+  stigPickerValue,
   isStigOptionsUnavailable,
   stigInvalidTooltip,
   stigRevisionOptions,
@@ -204,9 +205,9 @@ const pt = {
             <!-- STIG dropdown picker -->
             <BreadcrumbSelect
               v-else-if="item.isDropdown && item.dropdownType === 'stig'"
-              :model-value="$route.params.benchmarkId"
-              :options="assetStigOptions"
-              option-label="benchmarkId"
+              :model-value="stigPickerValue"
+              :options="stigPickerOptions"
+              option-label="label"
               option-value="benchmarkId"
               placeholder="STIG"
               :invalid-tooltip="stigInvalidTooltip"

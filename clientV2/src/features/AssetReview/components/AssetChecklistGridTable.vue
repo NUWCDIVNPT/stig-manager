@@ -2,7 +2,7 @@
 import Column from 'primevue/column'
 import DataTable from 'primevue/datatable'
 import { computed, nextTick, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import readOnlyIcon from '../../../assets/read-only.svg'
 import CatBadge from '../../../components/common/CatBadge.vue'
 import EngineBadge from '../../../components/common/EngineBadge.vue'
 import HighlightText from '../../../components/common/HighlightText.vue'
@@ -19,6 +19,8 @@ import { gridColumnPt } from '../../../shared/lib/dataTablePt.js'
 import { exportTimestamp } from '../../../shared/lib/exportCells.js'
 import { reviewResultSortValue, severitySortValue, statusSortValue } from '../../../shared/lib/gridSorts.js'
 import { formatReviewDate } from '../../../shared/lib/reviewFormUtils.js'
+import { TOOLTIPS } from '../../../shared/lib/tooltips.js'
+import { checklistRowKey } from '../lib/checklistRowKey.js'
 
 const props = defineProps({
   // Remembers the sort for the session under this key (the parent's useGridSearch stateKey)
@@ -55,6 +57,11 @@ const props = defineProps({
     type: Object,
     required: true,
   },
+  // 'rw' if the user can write any row. All STIGs rows also carry their own access.
+  accessMode: {
+    type: String,
+    default: 'r',
+  },
   itemSize: {
     type: Number,
     required: true,
@@ -88,23 +95,19 @@ const processedGridData = computed(() => {
 })
 
 const dataTableRef = ref(null)
-const route = useRoute()
 
-// Scroll a rule into view. Skip if it already sits in the upper half of the
+// Scroll a row into view. Skip if it already sits in the upper half of the
 // viewport; otherwise (lower half, off-screen below, or off-screen above)
 // recenter it. We measure the scroller's element directly because PrimeVue's
 // scrollToIndex aligns to the top edge.
-async function scrollToRule(ruleId) {
-  if (!ruleId) {
-    return
-  }
+async function scrollToRow(key) {
   await nextTick()
   const dt = dataTableRef.value
   if (!dt) {
     return
   }
   const data = dt.processedData ?? processedGridData.value
-  const index = data.findIndex(r => r.ruleId === ruleId)
+  const index = data.findIndex(r => checklistRowKey(r) === key)
   if (index === -1) {
     return
   }
@@ -152,18 +155,25 @@ watch(() => props.gridData, (data) => {
   if (hasScrolledForCurrentChecklist) {
     return
   }
-  const target = route.query.ruleId
-  if (!target) {
+  // The selection the URL restored (?ruleId), if the loaded checklist has it
+  if (!props.selectedRow) {
     return
   }
-  if (!data.some(r => r.ruleId === target)) {
+  const target = checklistRowKey(props.selectedRow)
+  if (!data.some(r => checklistRowKey(r) === target)) {
     return
   }
   hasScrolledForCurrentChecklist = true
-  scrollToRule(target)
+  scrollToRow(target)
 }, { immediate: true, flush: 'post' })
 
-const defaultSortField = computed(() => props.visibleFields.has('groupId') ? 'groupId' : 'ruleId')
+// All STIGs sorts by STIG; the sort is stable, so each STIG keeps the API's group order
+const defaultSortField = computed(() => {
+  if (props.visibleFields.has('benchmarkId')) {
+    return 'benchmarkId'
+  }
+  return props.visibleFields.has('groupId') ? 'groupId' : 'ruleId'
+})
 const { sortField, sortOrder } = useGridSort(() => props.stateKey, { field: defaultSortField })
 
 // Rows in the order shown, for picking the top one
@@ -174,13 +184,22 @@ const columnPt = {
   left: gridColumnPt('left'),
 }
 
+const isReadOnly = row => (row?.access ?? props.accessMode) === 'r'
+
 const dataTablePt = {
   tableContainer: { style: { height: '100%' } },
   table: { style: { tableLayout: 'auto', minWidth: '100%' } },
   // The first row is the one the Asset Review tour clicks to open the editor.
-  bodyRow: ({ context }) => ({
-    'style': { cursor: 'pointer', height: 'var(--item-size)', overflow: 'hidden' },
+  // All STIGs read-only rows say so on hover and dim like Collection Review's, unless every row is read only.
+  bodyRow: ({ props: { rowData }, context }) => ({
+    'style': {
+      cursor: 'pointer',
+      height: 'var(--item-size)',
+      overflow: 'hidden',
+      opacity: props.accessMode === 'rw' && isReadOnly(rowData) ? 0.7 : undefined,
+    },
     'data-tour': context.index === 0 ? 'asset-review-row' : undefined,
+    'title': rowData?.access === 'r' ? TOOLTIPS.assetReview.stigReadOnly : undefined,
   }),
   footer: { style: { padding: '0', border: 'none' } },
   emptyMessageCell: { class: 'agg-grid-empty-cell' },
@@ -192,10 +211,18 @@ const dataTablePt = {
     ref="dataTableRef"
     v-model:sort-field="sortField" v-model:sort-order="sortOrder"
     :selection="selectedRow" :value="processedGridData"
-    :loading="isLoading" data-key="ruleId" selection-mode="single" :export-filename="exportFilename" scrollable scroll-height="flex"
+    :loading="isLoading" :data-key="checklistRowKey" selection-mode="single" :export-filename="exportFilename" scrollable scroll-height="flex"
     :virtual-scroller-options="{ itemSize }" resizable-columns striped-rows class="checklist-grid__table" :pt="dataTablePt" @update:selection="(val) => $emit('update:selectedRow', val)"
     @row-click="$emit('row-click', $event)" @pointerdown.stop
   >
+    <Column v-if="visibleFields.has('benchmarkId')" header="STIG" field="benchmarkId" sortable :style="{ width: '14rem', minWidth: '10rem' }" :pt="columnPt.left">
+      <template #body="{ data }">
+        <span class="cell-text"><HighlightText :text="data.benchmarkId" :term="highlightTerm('benchmarkId')" /></span>
+        <span class="cell-revision">{{ data.revisionStr }}</span>
+        <img v-if="data.access === 'r'" :src="readOnlyIcon" class="read-only-icon" alt="Read only">
+      </template>
+    </Column>
+
     <Column v-if="visibleFields.has('severity')" field="severity" header="CAT" :sort-field="severitySortValue" sortable :style="{ width: '6.5rem', minWidth: '6.5rem' }" :pt="columnPt.center">
       <template #body="{ data }">
         <div class="cell-center">
@@ -256,7 +283,7 @@ const dataTablePt = {
 
     <Column v-if="visibleFields.has('detail')" header="Detail" field="detail" sortable :style="{ width: '25%', minWidth: '14rem' }" :pt="columnPt.left">
       <template #body="{ data }">
-        <ReviewTextCell :text="data.detail" :term="highlightTerm('detail')" placeholder="Add review..." />
+        <ReviewTextCell :text="data.detail" :term="highlightTerm('detail')" :placeholder="isReadOnly(data) ? 'Read only' : 'Add review...'" />
       </template>
     </Column>
 
@@ -366,6 +393,20 @@ const dataTablePt = {
 
 :deep(td.column-body-center .engine-icon) {
   margin: 0 auto;
+}
+
+.cell-revision {
+  margin-left: 0.35rem;
+  font-size: var(--text-sm);
+  color: var(--color-text-dim);
+}
+
+/* Same read-only glyph as Collection Review rows and the ACL state icon */
+.read-only-icon {
+  width: 1.1rem;
+  height: 1.1rem;
+  margin-left: 0.35rem;
+  vertical-align: middle;
 }
 
 .cell-result__empty {
