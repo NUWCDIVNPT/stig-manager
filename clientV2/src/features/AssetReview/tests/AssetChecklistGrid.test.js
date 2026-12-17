@@ -54,6 +54,10 @@ vi.mock('../components/AssetChecklistGridTable.vue', () => ({
       shownRows() {
         return tableSort.reversed ? [...this.gridData].reverse() : this.gridData
       },
+      stigInView: () => null,
+      async jumpToStig(benchmarkId) {
+        return this.gridData.find(row => row.benchmarkId === benchmarkId) ?? null
+      },
     },
     template: `
       <div>
@@ -323,11 +327,12 @@ describe('assetChecklistGrid all STIGs', () => {
   const RW_ROW = { ...SAVED_COMPLETE, benchmarkId: 'STIG_A', access: 'rw' }
   const R_ROW = { ...SAVED_COMPLETE, ruleId: 'r4', benchmarkId: 'STIG_B', access: 'r' }
 
-  function renderAll() {
+  function renderAll(props = {}) {
     return render({
       allStigs: true,
       gridData: [RW_ROW, R_ROW],
       ruleLookupMap: lookup(RW_ROW, R_ROW),
+      ...props,
     })
   }
 
@@ -337,6 +342,7 @@ describe('assetChecklistGrid all STIGs', () => {
 
     await fireEvent.input(screen.getByRole('textbox', { name: 'Search reviews' }), { target: { value: 'STIG_B' } })
     await waitFor(() => expect(screen.getByTestId('grid-table').textContent).toBe('r4'))
+    expect(screen.getByText('All 2 assigned STIGs')).toBeInTheDocument()
     expect(screen.getByText('Read only')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Partly writable/ })).not.toBeInTheDocument()
   })
@@ -363,6 +369,35 @@ describe('assetChecklistGrid all STIGs', () => {
     expect(await screen.findByText(/1 read only/)).toBeInTheDocument()
     await fireEvent.click(await screen.findByRole('button', { name: /Submit 1 review/i }))
     await waitFor(() => expect(postReviewBatch).toHaveBeenCalledWith('c1', expect.objectContaining({ rules: { ruleIds: ['r1'] } })))
+  })
+
+  describe('jump menu', () => {
+    async function jumpToB(selectRow) {
+      renderAll({ selectRow })
+      await fireEvent.click(screen.getByTestId('open-r1'))
+      selectRow.mockClear()
+      await fireEvent.click(screen.getByRole('button', { name: /All 2 assigned STIGs/ }))
+      await fireEvent.click(screen.getByRole('button', { name: /STIG_B/ }))
+    }
+
+    it('selects the picked STIG\'s first row', async () => {
+      const selectRow = vi.fn()
+      await jumpToB(selectRow)
+      await waitFor(() => expect(selectRow).toHaveBeenCalledWith(R_ROW))
+    })
+
+    it('stays on a review with unsaved edits, and warns', async () => {
+      const selectRow = vi.fn()
+      popoverApi.isDirty = true
+      try {
+        await jumpToB(selectRow)
+        expect(popoverApi.triggerUnsavedWarning).toHaveBeenCalled()
+        expect(selectRow).not.toHaveBeenCalled()
+      }
+      finally {
+        popoverApi.isDirty = false
+      }
+    })
   })
 
   it('selects the clicked STIG\'s row when two STIGs share a rule', async () => {

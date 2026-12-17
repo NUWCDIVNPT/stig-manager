@@ -20,6 +20,8 @@ import { useGlobalError } from '../../../shared/composables/useGlobalError.js'
 import { TOOLTIPS } from '../../../shared/lib/tooltips.js'
 import AssetStigImportModal from '../../AssetStigImport/components/AssetStigImportModal.vue'
 import { CHECKLIST_EXPORT_FORMATS, exportAssetChecklists, exportAssetStigChecklist } from '../api/assetReviewApi.js'
+import { headerPopoverPt } from '../lib/headerPopoverPt.js'
+import StigJumpMenu from './StigJumpMenu.vue'
 
 const props = defineProps({
   asset: {
@@ -72,15 +74,25 @@ const props = defineProps({
     type: Boolean,
     default: false,
   },
+  // All STIGs: how many STIGs are loaded, whatever the search and filters; 0 while loading
+  stigCount: {
+    type: Number,
+    default: 0,
+  },
+  // All STIGs: returns the benchmarkId the grid is showing, for the jump menu
+  stigInView: {
+    type: Function,
+    default: undefined,
+  },
   // What the access badge describes, or empty for no badge. All STIGs: [{ benchmarkId, revisionStr, access }],
-  // one per STIG shown. A single STIG: [{ access }].
+  // one per STIG shown, also listed in the jump menu. A single STIG: [{ access }].
   stigAccess: {
     type: Array,
     default: () => [],
   },
 })
 
-const emit = defineEmits(['refresh', 'bulk-action', 'apply-preset'])
+const emit = defineEmits(['refresh', 'bulk-action', 'apply-preset', 'jump-to-stig'])
 
 const {
   asset,
@@ -112,15 +124,13 @@ const assetDetails = ref()
 const stigAccessDetails = ref()
 useDismissPopovers(assetDetails, stigAccessDetails)
 
+// The All STIGs title opens the jump menu when there is somewhere to jump
+const canJumpToStig = computed(() => props.stigCount > 1 && props.stigAccess.length > 0)
+
 // All STIGs where some STIGs are writable and others read only
 const isPartlyWritable = computed(() => new Set(props.stigAccess.map(s => s.access)).size > 1)
 
 const shownAccess = computed(() => props.stigAccess[0]?.access)
-
-// Matches the Checklist menu panel; the vars also recolor the arrow
-const assetDetailsPt = {
-  root: { style: '--p-popover-background: var(--color-background-light); --p-popover-border-color: var(--color-border-hover); --p-popover-content-padding: 0; box-shadow: 0 6px 24px rgba(0,0,0,0.6);' },
-}
 
 const importContext = computed(() => {
   const params = route?.params ?? {}
@@ -184,7 +194,7 @@ const checklistMenu = ref()
 
 const headerTitle = computed(() => {
   if (props.allStigs) {
-    return 'All STIGs'
+    return props.stigCount > 1 ? `All ${props.stigCount} assigned STIGs` : 'All assigned STIGs'
   }
   if (revisionInfo.value?.display) {
     return revisionInfo.value.display
@@ -257,7 +267,7 @@ const checklistMenuItems = computed(() => {
 })
 
 const checklistMenuPT = {
-  root: { style: 'background: var(--color-background-dark); border: 1px solid var(--color-border-default); border-radius: 4px; box-shadow: 0 6px 24px rgba(0,0,0,0.6); padding: 0.25rem 0; min-width: 12rem;' },
+  root: { style: 'background: var(--color-background-dark); border: 1px solid var(--color-border-default); border-radius: 4px; box-shadow: var(--shadow-popup); padding: 0.25rem 0; min-width: 12rem;' },
   rootList: { style: 'background: transparent; outline: none;' },
   item: ({ context }) => ({ title: context.item.tooltip, style: 'margin: 0;' }),
   itemContent: { style: 'color: var(--color-text-primary); border-radius: 0; transition: background-color 0.1s;' },
@@ -276,7 +286,11 @@ function toggleChecklistMenu(event) {
   <div class="checklist-grid__header">
     <div class="checklist-grid__header-top">
       <div class="checklist-grid__title-row">
-        <span class="checklist-grid__title">{{ headerTitle }}</span>
+        <StigJumpMenu
+          v-if="canJumpToStig" :label="headerTitle" :stigs="stigAccess" :stig-in-view="stigInView"
+          @jump="benchmarkId => emit('jump-to-stig', benchmarkId)"
+        />
+        <span v-else class="checklist-grid__title">{{ headerTitle }}</span>
         <PinnedRevisionIcon v-if="revisionInfo?.pinned" />
         <template v-if="asset">
           <button type="button" class="asset-info__name" title="Asset details" aria-haspopup="true" @click="assetDetails.toggle($event)">
@@ -306,7 +320,7 @@ function toggleChecklistMenu(event) {
         </span>
       </div>
     </div>
-    <Popover ref="stigAccessDetails" :dismissable="false" :pt="assetDetailsPt">
+    <Popover ref="stigAccessDetails" :dismissable="false" :pt="headerPopoverPt">
       <ul class="stig-access">
         <li v-for="stig in stigAccess" :key="stig.benchmarkId" class="stig-access__item">
           <span>{{ stig.benchmarkId }}</span>
@@ -315,7 +329,7 @@ function toggleChecklistMenu(event) {
         </li>
       </ul>
     </Popover>
-    <Popover ref="assetDetails" :dismissable="false" :pt="assetDetailsPt">
+    <Popover ref="assetDetails" :dismissable="false" :pt="headerPopoverPt">
       <div class="asset-details">
         <dl class="asset-details__list">
           <template v-for="prop in assetProps" :key="prop.label">

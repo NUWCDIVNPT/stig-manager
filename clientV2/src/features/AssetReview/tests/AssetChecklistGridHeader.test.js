@@ -81,7 +81,77 @@ describe('checklistGridHeader.vue', () => {
 
     it('titles All STIGs', () => {
       createWrapper({ allStigs: true, revisionInfo: { display: 'V1R2' } })
-      expect(screen.getByText('All STIGs')).toBeInTheDocument()
+      expect(screen.getByText('All assigned STIGs')).toBeInTheDocument()
+    })
+
+    it('counts the STIGs in the All STIGs title, unless there is only one', () => {
+      const { unmount } = createWrapper({ allStigs: true, stigCount: 7 })
+      expect(screen.getByText('All 7 assigned STIGs')).toBeInTheDocument()
+      unmount()
+
+      createWrapper({ allStigs: true, stigCount: 1 })
+      expect(screen.getByText('All assigned STIGs')).toBeInTheDocument()
+    })
+
+    describe('jump menu', () => {
+      const stigAccess = [
+        { benchmarkId: 'STIG_A', revisionStr: 'V1R1', access: 'rw' },
+        { benchmarkId: 'STIG_B', revisionStr: 'V2R3', access: 'rw' },
+      ]
+
+      it('jumps to the picked STIG and marks the one in view', async () => {
+        const { emitted } = createWrapper({ allStigs: true, stigCount: 2, stigAccess, stigInView: () => 'STIG_A' })
+        await fireEvent.click(screen.getByRole('button', { name: /All 2 assigned STIGs/ }))
+        expect(screen.getByRole('button', { name: /STIG_A/ })).toHaveAttribute('aria-current', 'true')
+
+        await fireEvent.click(screen.getByRole('button', { name: /STIG_B/ }))
+        expect(emitted()['jump-to-stig']).toEqual([['STIG_B']])
+      })
+
+      it('focuses the STIG in view, or the first, and the title again after a pick', async () => {
+        const stigInView = vi.fn().mockReturnValueOnce('STIG_B').mockReturnValueOnce(null)
+        createWrapper({ allStigs: true, stigCount: 2, stigAccess, stigInView })
+        const title = screen.getByRole('button', { name: /All 2 assigned STIGs/ })
+        await fireEvent.click(title)
+        expect(screen.getByRole('button', { name: /STIG_B/ })).toHaveFocus()
+        await fireEvent.click(screen.getByRole('button', { name: /STIG_B/ }))
+        expect(title).toHaveFocus()
+        await fireEvent.click(title)
+        expect(screen.getByRole('button', { name: /STIG_A/ })).toHaveFocus()
+      })
+
+      it('asks for the STIG in view on each open', async () => {
+        const stigInView = vi.fn().mockReturnValueOnce('STIG_A').mockReturnValueOnce('STIG_B')
+        createWrapper({ allStigs: true, stigCount: 2, stigAccess, stigInView })
+        const title = screen.getByRole('button', { name: /All 2 assigned STIGs/ })
+        await fireEvent.click(title)
+        expect(screen.getByRole('button', { name: /STIG_A/ })).toHaveAttribute('aria-current', 'true')
+        await fireEvent.click(title)
+        await fireEvent.click(title)
+        expect(screen.getByRole('button', { name: /STIG_B/ })).toHaveAttribute('aria-current', 'true')
+      })
+
+      it.each(['pointerdown', 'scroll'])('closes on an outside %s, even one the page stops', async (type) => {
+        createWrapper({ allStigs: true, stigCount: 2, stigAccess })
+        const title = screen.getByRole('button', { name: /All 2 assigned STIGs/ })
+        await fireEvent.click(title)
+        await fireEvent(screen.getByText('Jump to STIG'), new Event(type, { bubbles: true }))
+        expect(title).toHaveAttribute('aria-expanded', 'true')
+
+        const outside = screen.getByPlaceholderText('Search reviews...')
+        outside.addEventListener(type, event => event.stopPropagation())
+        await fireEvent(outside, new Event(type, { bubbles: true }))
+        expect(title).toHaveAttribute('aria-expanded', 'false')
+      })
+
+      it('is a plain title with one STIG, or when the filters hide every STIG', () => {
+        const { unmount } = createWrapper({ allStigs: true, stigCount: 1, stigAccess: [stigAccess[0]] })
+        expect(screen.queryByRole('button', { name: /All assigned STIGs/ })).not.toBeInTheDocument()
+        unmount()
+
+        createWrapper({ allStigs: true, stigCount: 2, stigAccess: [] })
+        expect(screen.queryByRole('button', { name: /All 2 assigned STIGs/ })).not.toBeInTheDocument()
+      })
     })
 
     it('exports every STIG from All STIGs, as CKL or CKLB but not XCCDF', async () => {

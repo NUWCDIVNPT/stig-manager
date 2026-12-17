@@ -6,6 +6,8 @@ import { renderWithProviders } from '../../../testUtils/utils.js'
 
 import ReviewEditPopover from '../ReviewEditPopover.vue'
 
+const popoverIsOpen = vi.hoisted(() => ({ value: true }))
+
 // mock popover to avoid testing the teleport and all the opening up math
 vi.mock('primevue/popover', () => ({
   default: {
@@ -13,7 +15,7 @@ vi.mock('primevue/popover', () => ({
     emits: ['hide', 'show'],
     setup(props, { expose, emit }) {
       expose({
-        hide: () => emit('hide'),
+        hide: () => popoverIsOpen.value && emit('hide'),
         show: () => emit('show'),
         toggle: vi.fn(),
         alignOverlay: vi.fn(),
@@ -351,6 +353,26 @@ describe('reviewEditPopover.vue', () => {
 
       // Warning should be gone
       expect(screen.queryByText(/Please/i)).not.toBeInTheDocument()
+    })
+
+    it('still guards unsaved edits after hide() is called with nothing open', async () => {
+      const popoverRef = ref(null)
+      const onClose = vi.fn()
+      const state = reactive({ ...defaultProps, onClose, currentReview: null })
+      renderWithProviders({ render: () => h(ReviewEditPopover, { ref: popoverRef, ...state }) })
+      popoverIsOpen.value = false
+      popoverRef.value.hide()
+      popoverIsOpen.value = true
+
+      popoverRef.value.openForRow({ target: document.body, clientX: 0 }, false)
+      state.currentReview = defaultReview
+      await flushPromises()
+      await fireEvent.update(screen.getAllByTestId('mock-textarea')[0], 'Dirty detail')
+      await fireEvent.click(screen.getByTestId('trigger-hide'))
+      await flushPromises()
+
+      expect(onClose).not.toHaveBeenCalled()
+      expect(screen.getByText(/Please/i)).toBeInTheDocument()
     })
   })
 

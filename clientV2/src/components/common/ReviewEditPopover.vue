@@ -270,6 +270,8 @@ function dismiss() {
 }
 
 function openAt(event, method) {
+  // hide() while nothing is open sets this, and no hide event comes to clear it
+  closing.value = false
   lastAnchorEvent.value = event
   showUnsavedWarning.value = false
   popover.value[method](event)
