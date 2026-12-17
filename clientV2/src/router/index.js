@@ -102,6 +102,18 @@ const routes = [
         meta: { breadcrumbs: [{ label: 'Findings' }] },
       },
       {
+        path: 'timeline',
+        name: 'collection-timeline',
+        component: EmptyComponent,
+        props: true,
+        meta: {
+          breadcrumbs: [{ label: 'Timeline' }],
+          // The breadcrumb's Collection picker reopens this tab as it was last
+          // left in the chosen Collection (useAppBreadcrumb, lastViews.js).
+          reopenAsLeft: true,
+        },
+      },
+      {
         path: 'management',
         name: 'collection-management',
         component: EmptyComponent,

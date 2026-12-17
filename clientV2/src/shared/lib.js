@@ -143,6 +143,18 @@ export function calculateCora(metrics) {
   }
 }
 
+// Global fill class (style.css) for a riskRating string minted by calculateCora.
+export function coraRiskClass(riskRating) {
+  switch (riskRating) {
+    case 'Very High': return 'sm-cora-risk-very-high'
+    case 'High': return 'sm-cora-risk-high'
+    case 'Moderate': return 'sm-cora-risk-moderate'
+    case 'Low': return 'sm-cora-risk-low'
+    case 'Very Low': return 'sm-cora-risk-very-low'
+    default: return ''
+  }
+}
+
 export function filenameComponentFromDate(date = new Date()) {
   let d = new Date(date)
   // Caller-supplied dates can come from user-loaded files; fall back to now

@@ -1,6 +1,8 @@
 <script setup>
 import Chart from 'primevue/chart'
 import { computed } from 'vue'
+import { applyChartDefaults } from '../../../shared/lib/chartDefaults.js'
+import { resolveColor } from '../../../shared/lib/colorUtils.js'
 import { PENDING_PLACEHOLDER } from '../emptyMetrics.js'
 
 const props = defineProps({
@@ -17,6 +19,7 @@ const props = defineProps({
   },
 })
 
+applyChartDefaults()
 const show = v => (props.pending ? PENDING_PLACEHOLDER : v)
 
 const colors = {
@@ -26,18 +29,6 @@ const colors = {
   accepted: 'var(--metrics-status-chart-accepted)',
   rejected: 'var(--metrics-status-chart-rejected)',
   text: 'var(--color-text-primary)',
-}
-
-// Helper to resolve CSS variables for Chart.js (Canvas) which doesn't support var()
-const resolveColor = (colorVar) => {
-  if (!colorVar || !colorVar.startsWith('var(')) {
-    return colorVar
-  }
-  const varName = colorVar.match(/var\(([^)]+)\)/)?.[1]
-  if (!varName) {
-    return colorVar
-  }
-  return getComputedStyle(document.documentElement).getPropertyValue(varName).trim()
 }
 
 const getPct = (val) => {
@@ -231,13 +222,7 @@ const chartOptions = {
 }
 
 .legend-chip {
-  font-size: var(--text-md);
-  font-weight: 600;
   color: var(--color-text-bright);
-  border: 1px solid var(--color-border-default);
-  border-radius: 3px;
-  padding: 1px 6px;
-  white-space: nowrap;
 }
 
 .legend-chip--total {

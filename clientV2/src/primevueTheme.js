@@ -18,6 +18,20 @@ export const BluePreset = definePreset(Material, {
       950: '#172554',
     },
   },
+  components: {
+    // The selected button of a SelectButton takes the grid's selected-row
+    // colours, so "selected" reads the same across the app.
+    togglebutton: {
+      root: {
+        checkedColor: '{highlight.color}',
+        checkedBorderColor: '{primary.color}',
+      },
+      colorScheme: {
+        light: { root: { checkedBackground: '{highlight.background}' } },
+        dark: { root: { checkedBackground: '{highlight.background}' } },
+      },
+    },
+  },
 })
 
 export const MyPrimeVuePT = {

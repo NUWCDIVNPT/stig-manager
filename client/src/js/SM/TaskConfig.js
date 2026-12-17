@@ -916,10 +916,12 @@ SM.TaskConfig.TasksPanel = Ext.extend(Ext.Panel, {
   initPanel: async function () {
     const _this = this
     try {
-      const tasks = await Ext.Ajax.requestPromise({
+      const apiTasks = await Ext.Ajax.requestPromise({
         responseType: 'json',
         url: `${STIGMAN.Env.apiBase}/jobs/tasks`
       })
+      // Only the Tasks this client has a configuration editor for
+      const tasks = apiTasks.filter(task => task.name === 'ReviewAging')
       const taskCombo = _this.findByType('combo')[0]
       taskCombo.store.loadData(tasks)
       if (tasks.length) {

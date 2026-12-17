@@ -1,5 +1,6 @@
 import { computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { lastQuery } from '../../../router/lastViews.js'
 import { linkTo } from '../../../router/links.js'
 import { fetchAsset, fetchAssetStigs } from '../../../shared/api/assetsApi.js'
 import { fetchCollectionStig, fetchCollectionStigs } from '../../../shared/api/collectionsApi.js'
@@ -202,15 +203,16 @@ export function useAppBreadcrumb() {
   // Navigation helper for collection dropdown. Unlike the STIG and revision helpers
   // this does not carry the label filter: label names are collection-scoped, so the
   // new collection starts unfiltered rather than querying with the old collection's
-  // names until LabelFilterPicker prunes them.
+  // names until LabelFilterPicker prunes them. A tab's own selections are dropped
+  // for the same reason; a tab whose route sets meta.reopenAsLeft instead reopens
+  // as it was last left in the new collection (its defaults on a first visit).
   function navigateToCollection(collectionId) {
     // If we're on a CollectionView child route (flagged in router meta), preserve the tab
     const isCollectionViewChild = route.matched.some(r => r.meta.collectionView)
     if (isCollectionViewChild) {
-      router.push({
-        name: route.name,
-        params: { collectionId },
-      })
+      const target = { name: route.name, params: { collectionId } }
+      const query = route.meta?.reopenAsLeft ? lastQuery(target) : {}
+      router.push(Object.keys(query).length ? { ...target, query } : target)
     }
     else {
       // Asset-review and other routes: reset to the base collection view

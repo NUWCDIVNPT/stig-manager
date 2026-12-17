@@ -45,7 +45,10 @@ export function useCollectionSettingsSave({ collectionId, buildPayload, normaliz
     }
 
     reportStatus('saving')
-    const payload = buildPayload(state.value)
+    // PATCH replaces the whole settings object, so merge the panel's payload
+    // over the loaded settings — a panel that only manages some keys must not
+    // drop the keys other panels manage (e.g. metricsSnapshotsEnabled).
+    const payload = { ...collection.value.settings, ...buildPayload(state.value) }
 
     try {
       const res = await updateCollection(toValue(collectionId), { settings: payload })

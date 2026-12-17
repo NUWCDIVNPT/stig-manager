@@ -21,6 +21,14 @@ vi.mock('../../../shared/composables/useCurrentUser.js', () => ({
   useCurrentUser: () => ({ getCollectionRoleId: () => 4 }),
 }))
 
+// Provided by ManageConfiguration in the app; the CaptureMetricsSnapshot switch reads it
+vi.mock('../composables/useCollectionResource.js', async () => {
+  const { ref } = await import('vue')
+  return {
+    useCollectionResource: () => ({ collection: ref({ collectionId: 'c1', settings: {} }), isLoading: ref(false), setCollection: vi.fn() }),
+  }
+})
+
 vi.mock('../components/Configuration/TaskOutput.vue', () => ({
   default: { name: 'TaskOutput', template: '<div />' },
 }))

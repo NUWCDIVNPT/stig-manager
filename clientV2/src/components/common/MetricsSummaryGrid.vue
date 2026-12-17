@@ -74,6 +74,11 @@ const props = defineProps({
     type: Function,
     default: null,
   },
+  // (row) => route location for the row's Timeline graph link, or null for no link
+  graphTo: {
+    type: Function,
+    default: null,
+  },
   // (row) => route location a double-click on the row opens, or null for none.
   // Left unset, a double-click opens the shield's target.
   openTo: {
@@ -214,10 +219,10 @@ const columns = computed(() => {
     { field: 'assessedCat2', header: 'CAT 2 Assessed', group: SEVERITY, defaultHidden: true, component: CountColumn, style: cellStyle(WIDTH.severity), bodyStyle: CENTER },
     { field: 'assessedCat1', header: 'CAT 1 Assessed', group: SEVERITY, defaultHidden: true, component: CountColumn, style: cellStyle(WIDTH.severity), bodyStyle: CENTER },
   ]
-  const benchmarkColumn = { field: 'benchmarkId', header: 'Benchmark', filterHeader: 'STIG', group: 'STIG', component: BenchmarkColumn, locked: true, searchable: true, filterValues: r => r.benchmarkId, shieldTo: props.shieldTo, style: cellStyle(WIDTH.benchmark), pt: LEFT_HEADER }
+  const benchmarkColumn = { field: 'benchmarkId', header: 'Benchmark', filterHeader: 'STIG', group: 'STIG', component: BenchmarkColumn, locked: true, searchable: true, filterValues: r => r.benchmarkId, shieldTo: props.shieldTo, graphTo: props.graphTo, style: cellStyle(WIDTH.benchmark), pt: LEFT_HEADER }
   const titleColumn = { field: 'title', header: 'Title', group: 'STIG', defaultHidden: true, component: TextColumn, searchable: true, style: cellStyle(WIDTH.title), pt: LEFT_HEADER }
   const revisionColumn = { field: 'revisionStr', header: 'Revision', group: 'STIG', component: RevisionColumn, searchable: true, style: cellStyle(WIDTH.revision), pt: LEFT_HEADER }
-  const assetColumn = { field: 'assetName', header: 'Asset', group: 'Asset', component: AssetColumn, locked: true, searchable: true, shieldTo: props.shieldTo, style: cellStyle(WIDTH.name), pt: LEFT_HEADER }
+  const assetColumn = { field: 'assetName', header: 'Asset', group: 'Asset', component: AssetColumn, locked: true, searchable: true, shieldTo: props.shieldTo, graphTo: props.graphTo, style: cellStyle(WIDTH.name), pt: LEFT_HEADER }
   const stigNames = r => r.stigs
   const labelsColumn = { field: 'labels', sortField: labelsSortValue, header: 'Labels', group: 'Asset', component: LabelsColumn, searchable: true, filterValues: r => r.labels, multiple: true, style: cellStyle(WIDTH.labels), pt: LEFT_HEADER }
   switch (aggregationType.value) {

@@ -1,5 +1,5 @@
 import { computed, unref } from 'vue'
-import { calculateCora } from '../../../shared/lib'
+import { calculateCora } from '../../../shared/lib.js'
 
 export function useCollectionCora(metrics) {
   const coraData = computed(() => {

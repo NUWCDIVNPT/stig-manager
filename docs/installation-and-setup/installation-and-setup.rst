@@ -321,6 +321,9 @@ Updates are straightforward due to the stateless API design:
 .. warning::
   Downgrading requires database restoration from a backup. Always backup before updates.
 
+.. note::
+  Upgrading to a release that includes Metrics Snapshots schedules a nightly snapshot of every enabled Collection, starting at 03:00 (database server time) on the day after the upgrade. See :ref:`metrics-snapshots-default-on` to turn capture off or exclude Collections before it first runs.
+
 
 
 

@@ -43,3 +43,7 @@ coverage/
 .DS_Store
 clientV2/clientV2.code-workspace
 clientV2/dist/
+
+# superpowers brainstorm artifacts
+.superpowers/
+docs/superpowers/

@@ -16,7 +16,7 @@ const props = defineProps({
   },
 })
 
-const emit = defineEmits(['imported'])
+const emit = defineEmits(['imported', 'settings-changed'])
 
 // Fetch the collection once and share it with every panel below.
 provideCollectionResource(() => props.collectionId)
@@ -49,7 +49,7 @@ const sections = [
       <template #actions>
         <ManageClone :collection-id="props.collectionId" />
         <div class="card-subsection">
-          <ManageTasks :collection-id="props.collectionId" />
+          <ManageTasks :collection-id="props.collectionId" @settings-changed="emit('settings-changed')" />
         </div>
       </template>
       <template #danger>

@@ -2,6 +2,7 @@ import { flushPromises } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { forgetViews, rememberView } from '../../../router/lastViews.js'
 import { fetchCollectionStig, fetchCollectionStigs } from '../../../shared/api/collectionsApi.js'
 import { fetchStigRevisions } from '../../../shared/api/stigsApi.js'
 import { useCurrentUser } from '../../../shared/composables/useCurrentUser.js'
@@ -49,6 +50,7 @@ describe('useAppBreadcrumb', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+    forgetViews()
     mockPush = vi.fn()
     // linkTo reads the current route and the target's meta; every review route shows the filter
     useRouter.mockReturnValue({
@@ -82,6 +84,25 @@ describe('useAppBreadcrumb', () => {
     navigateToCollection('coll-2')
 
     expect(mockPush).toHaveBeenCalledWith({ name: 'collection-stigs', params: { collectionId: 'coll-2' } })
+  })
+
+  it('reopens a tab that asks for it as it was last left in the chosen collection', () => {
+    const timeline = collectionId => ({ name: 'collection-timeline', params: { collectionId }, meta: { viewGroup: 'collection', reopenAsLeft: true } })
+    rememberView({ ...timeline('coll-2'), query: { dimension: 'stig', range: '1y', labelName: 'label-b' } })
+    mockRoute({ ...timeline('coll-1'), matched: [{ meta: { collectionView: true } }], query: { dimension: 'stigAsset', asset: '42' } })
+    const { navigateToCollection } = useAppBreadcrumb()
+
+    // What that collection was left with, minus its label filter; nothing from the one being left.
+    navigateToCollection('coll-2')
+    expect(mockPush).toHaveBeenLastCalledWith({
+      name: 'collection-timeline',
+      params: { collectionId: 'coll-2' },
+      query: { dimension: 'stig', range: '1y' },
+    })
+
+    // A collection not visited yet opens on the tab's defaults.
+    navigateToCollection('coll-3')
+    expect(mockPush).toHaveBeenLastCalledWith({ name: 'collection-timeline', params: { collectionId: 'coll-3' } })
   })
 
   it('carries the label filter when switching STIG from Collection Review', () => {

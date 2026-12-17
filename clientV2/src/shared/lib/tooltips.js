@@ -185,6 +185,11 @@ The claims presented by the authentication provider the last time this User auth
     revisionNotFound: `This revision is not available for this STIG. Choose another revision.`,
   }),
 
+  // Timeline chart legends: the figure beside each chip.
+  timelineLegend: Object.freeze({
+    latest: `Value at the latest point shown`,
+  }),
+
   // App Management "Log Stream" page.
   logStream: Object.freeze({
     experimental: `This feature is experimental and may change or be removed. It is only available when the API's <code>STIGMAN_EXPERIMENTAL_LOGSTREAM</code> setting is enabled. It live-tails the server's structured log over a WebSocket and requires admin privileges.`,
