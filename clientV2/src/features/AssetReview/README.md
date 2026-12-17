@@ -106,7 +106,7 @@ Differences from a single STIG:
 - **Jump menu:** the title opens a list of the STIGs left after search and filters. Picking one selects its first rule and scrolls to it, sorting by STIG if the grid isn't. Unsaved edits block it, with the usual warning. The list marks the STIG in view as it opens, and closes on any click or scroll outside it.
 - **STIG column:** comes first, shows the revision, and can be filtered by STIG. The grid's CSV has the revision in its own column.
 - **Line between STIGs:** while sorted by STIG, the last row of each STIG has a stronger line under it. The line takes its extra pixel from the row's padding, because the virtual scroller needs every row the same height.
-- **Columns:** Group is hidden by default to make room for STIG, so column choices are saved apart from the single-STIG ones.
+- **Columns:** column choices are saved apart from the single-STIG ones.
 - **Access is per row:** the popover gets the edited row's `access`. Read-only rows show an icon and are skipped by bulk actions, whose confirm box counts them. They are also dimmed, unless the whole asset is read only.
 - **Header access badge:** describes the STIGs left after search and filters. When their access is mixed, it shows "Partly writable" with a list of them. With no rows to describe, there is no badge.
 - **Shared reviews:** a review belongs to an asset and a check, not a STIG, so rows in different STIGs can share one, even under different rule IDs. The API lists them in the review's `ruleIds`. Saving updates all their rows, and each row keeps its own `ruleId`, `benchmarkId` and `access`.

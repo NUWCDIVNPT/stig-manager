@@ -112,25 +112,25 @@ describe('assetChecklistGrid columns', () => {
     expect(active()).toBe('ruleRule')
   })
 
-  it('hides Group by default on All STIGs, to make room for the STIG column', async () => {
+  it('shows Group by default on All STIGs, next to the STIG column', () => {
     render({ allStigs: true })
     expect(fields()).toContain('benchmarkId')
-    expect(fields()).not.toContain('groupId')
-
-    await fireEvent.click(screen.getByText('add-group'))
     expect(fields()).toContain('groupId')
+    expect(active()).toBe('groupRule')
   })
 
   it('keeps All STIGs column choices apart from the single-STIG ones', async () => {
     const { rerender } = render({ allStigs: true })
-    await fireEvent.click(screen.getByText('add-group'))
+    await fireEvent.click(screen.getByText('ruleRule'))
+    expect(fields()).not.toContain('groupId')
 
     await rerender({ allStigs: false })
+    expect(fields()).toContain('groupId')
     await fireEvent.click(screen.getByText('hide-detail'))
     expect(fields()).not.toContain('detail')
 
     await rerender({ allStigs: true })
-    expect(fields()).toContain('groupId')
+    expect(fields()).not.toContain('groupId')
     expect(fields()).toContain('detail')
   })
 })

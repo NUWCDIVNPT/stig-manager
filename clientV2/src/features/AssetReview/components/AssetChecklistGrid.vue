@@ -129,13 +129,9 @@ const DISPLAY_PRESETS = {
   ruleRule: { groupId: false, ruleId: true, ruleTitle: true, groupTitle: false },
 }
 
-// All STIGs hides Group by default to make room for its STIG column, so its choices are saved apart
-const toggleableColumns = computed(() => props.allStigs
-  ? TOGGLEABLE_COLUMNS.map(c => c.field === 'groupId' ? { ...c, defaultHidden: true } : c)
-  : TOGGLEABLE_COLUMNS)
-
+// All STIGs has an extra STIG column, so its column choices are saved apart
 const { selectedColumns, visibleFields: shownFields, setShown } = useColumnVisibility(
-  toggleableColumns,
+  TOGGLEABLE_COLUMNS,
   () => props.allStigs ? 'assetChecklistGrid.allStigs.columns' : 'assetChecklistGrid.columns',
 )
 
@@ -441,7 +437,7 @@ function onRowClick(event) {
       v-model:selected-columns="selectedColumns"
       :hidden-search="hiddenSearch"
       :active-preset="activePreset"
-      :toggleable-columns="toggleableColumns"
+      :toggleable-columns="TOGGLEABLE_COLUMNS"
       :filter-columns="filterColumns"
       :filter-value-options="valueOptions"
       :asset="asset" :revision-info="revisionInfo" :is-loading="isLoading"
