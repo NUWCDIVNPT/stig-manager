@@ -218,12 +218,17 @@ async function onConfirmBulk() {
 
 // What the header's access badge describes: each STIG left after search and filters on All STIGs, else the one STIG.
 // Empty while loading, on an asset with no STIGs, or when All STIGs' search matches nothing.
+// All STIGs also lists these in the jump menu, so they are in the order the STIG column sorts them.
 const stigAccess = computed(() => {
   if (props.allStigs) {
     return [...new Map(filteredRows.value.map(row => [row.benchmarkId, row])).values()]
+      .sort((a, b) => a.benchmarkId.localeCompare(b.benchmarkId, undefined, { numeric: true }))
   }
   return gridData.value.length ? [{ access: accessMode.value }] : []
 })
+
+// Counts every loaded STIG, so the header's count holds still while searching and filtering
+const stigCount = computed(() => props.allStigs ? new Set(gridData.value.map(row => row.benchmarkId)).size : 0)
 
 const isSameRow = (a, b) => !!a && !!b && checklistRowKey(a) === checklistRowKey(b)
 
@@ -401,6 +406,17 @@ function onSelectionChange(newRow) {
   selectRow(newRow)
 }
 
+async function onJumpToStig(benchmarkId) {
+  if (blockIfUnsaved()) {
+    return
+  }
+  reviewEditPopover.value?.hide()
+  const row = await gridTable.value.jumpToStig(benchmarkId)
+  if (row) {
+    selectRow(row)
+  }
+}
+
 function onRowClick(event) {
   event.originalEvent?.stopPropagation()
   if (!guardUnsaved(event.data)) {
@@ -429,11 +445,14 @@ function onRowClick(event) {
       :access-mode="accessMode"
       :all-stigs="allStigs"
       :stig-access="stigAccess"
+      :stig-count="stigCount"
+      :stig-in-view="() => gridTable?.stigInView() ?? null"
       :can-accept="canAccept"
       :submit-count="submitPlan.eligible.length"
       :accept-count="acceptPlan.eligible.length"
       @refresh="onRefresh"
       @bulk-action="onBulkAction"
+      @jump-to-stig="onJumpToStig"
       @apply-preset="key => setShown(DISPLAY_PRESETS[key])"
     />
 

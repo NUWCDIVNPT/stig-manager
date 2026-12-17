@@ -1,6 +1,6 @@
 import { screen } from '@testing-library/vue'
 import { describe, expect, it, vi } from 'vitest'
-import { nextTick } from 'vue'
+import { h, nextTick, ref } from 'vue'
 import { useGridSort } from '../../../shared/composables/useGridSort.js'
 import { severitySortValue } from '../../../shared/lib/gridSorts.js'
 import { renderWithProviders } from '../../../testUtils/utils.js'
@@ -16,11 +16,18 @@ vi.mock('../../../shared/csv.js', () => ({ exportDataTableCsv: vi.fn() }))
 
 const { exportDataTableCsv } = await import('../../../shared/csv.js')
 
+// The mocked DataTable's scroller, 10 rows of 30px tall
+const scroller = vi.hoisted(() => ({
+  scrollTo: vi.fn(),
+  $el: { scrollTop: 0, clientHeight: 300, querySelector: () => null },
+}))
+
 // Mock PrimeVue components to avoid JSDOM virtual scrolling issues
 vi.mock('primevue/datatable', () => ({
   default: {
     name: 'DataTable',
     props: ['value', 'selection', 'filters', 'loading', 'sortField', 'sortOrder', 'pt'],
+    methods: { getVirtualScrollerRef: () => scroller },
     template: `
       <div data-testid="mock-datatable" :data-sort-field="sortField?.name || sortField" :data-sort-order="sortOrder">
         <button data-testid="mock-sort" @click="$emit('update:sortField', 'ruleId'); $emit('update:sortOrder', -1)">Sort</button>
@@ -112,6 +119,52 @@ describe('assetChecklistGridTable', () => {
       screen.getByTestId('mock-sort').click()
       await nextTick()
       expect(ends()).toEqual([false, false, false, false])
+    })
+  })
+
+  describe('stigInView', () => {
+    // 20 rows of A, then 3 of B, which can't reach the top
+    const gridData = Array.from({ length: 23 }, (_, i) => ({ benchmarkId: i < 20 ? 'A' : 'B', ruleId: `SV-${i}` }))
+    const visibleFields = new Set(['benchmarkId', 'ruleId'])
+
+    function inView(scrollTop, selectedRow = null) {
+      scroller.$el.scrollTop = scrollTop
+      const table = ref()
+      renderWithProviders({ setup: () => () => h(AssetChecklistGridTable, { ...defaultProps, ref: table, gridData, visibleFields, selectedRow }) })
+      return table
+    }
+
+    it('is the top row\'s STIG once the selected row is scrolled off', () => {
+      expect(inView(150, gridData[22]).value.stigInView()).toBe('A')
+      expect(inView(600, gridData[0]).value.stigInView()).toBe('B')
+    })
+
+    it('is the selected row\'s STIG while that row shows', () => {
+      expect(inView(390, gridData[20]).value.stigInView()).toBe('B')
+    })
+
+    it('is nothing when not sorted by STIG', async () => {
+      const table = inView(0)
+      screen.getByTestId('mock-sort').click()
+      await nextTick()
+      expect(table.value.stigInView()).toBe(null)
+    })
+  })
+
+  describe('jumpToStig', () => {
+    it('sorts by STIG if it isn\'t, and returns the STIG\'s first row', async () => {
+      const gridData = ['A', 'B', 'B'].map((benchmarkId, i) => ({ benchmarkId, ruleId: `SV-${i}` }))
+      const table = ref()
+      renderWithProviders({ setup: () => () => h(AssetChecklistGridTable, { ...defaultProps, ref: table, gridData, visibleFields: new Set(['benchmarkId', 'ruleId']) }) })
+      screen.getByTestId('mock-sort').click()
+      await nextTick()
+      expect(screen.getByTestId('mock-datatable').getAttribute('data-sort-field')).toBe('ruleId')
+
+      expect(await table.value.jumpToStig('B')).toEqual(expect.objectContaining({ ruleId: 'SV-1' }))
+      expect(scroller.scrollTo).toHaveBeenLastCalledWith({ top: 30, behavior: 'auto' })
+      expect(screen.getByTestId('mock-datatable').getAttribute('data-sort-field')).toBe('benchmarkId')
+      expect(screen.getByTestId('mock-datatable').getAttribute('data-sort-order')).toBe('1')
+      expect(await table.value.jumpToStig('C')).toBe(null)
     })
   })
 

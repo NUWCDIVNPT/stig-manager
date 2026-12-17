@@ -20,6 +20,7 @@ import { useGlobalError } from '../../../shared/composables/useGlobalError.js'
 import { TOOLTIPS } from '../../../shared/lib/tooltips.js'
 import AssetStigImportModal from '../../AssetStigImport/components/AssetStigImportModal.vue'
 import { CHECKLIST_EXPORT_FORMATS, exportAssetChecklists, exportAssetStigChecklist } from '../api/assetReviewApi.js'
+import StigJumpMenu from './StigJumpMenu.vue'
 
 const props = defineProps({
   asset: {
@@ -72,15 +73,25 @@ const props = defineProps({
     type: Boolean,
     default: false,
   },
+  // All STIGs: how many STIGs are loaded, whatever the search and filters; 0 while loading
+  stigCount: {
+    type: Number,
+    default: 0,
+  },
+  // All STIGs: returns the benchmarkId the grid is showing, for the jump menu
+  stigInView: {
+    type: Function,
+    default: undefined,
+  },
   // What the access badge describes, or empty for no badge. All STIGs: [{ benchmarkId, revisionStr, access }],
-  // one per STIG shown. A single STIG: [{ access }].
+  // one per STIG shown, also listed in the jump menu. A single STIG: [{ access }].
   stigAccess: {
     type: Array,
     default: () => [],
   },
 })
 
-const emit = defineEmits(['refresh', 'bulk-action', 'apply-preset'])
+const emit = defineEmits(['refresh', 'bulk-action', 'apply-preset', 'jump-to-stig'])
 
 const {
   asset,
@@ -111,6 +122,9 @@ const assetProps = computed(() => {
 const assetDetails = ref()
 const stigAccessDetails = ref()
 useDismissPopovers(assetDetails, stigAccessDetails)
+
+// The All STIGs title opens the jump menu when there is somewhere to jump
+const canJumpToStig = computed(() => props.stigCount > 1 && props.stigAccess.length > 0)
 
 // All STIGs where some STIGs are writable and others read only
 const isPartlyWritable = computed(() => new Set(props.stigAccess.map(s => s.access)).size > 1)
@@ -184,7 +198,7 @@ const checklistMenu = ref()
 
 const headerTitle = computed(() => {
   if (props.allStigs) {
-    return 'All STIGs'
+    return props.stigCount > 1 ? `All ${props.stigCount} assigned STIGs` : 'All assigned STIGs'
   }
   if (revisionInfo.value?.display) {
     return revisionInfo.value.display
@@ -276,7 +290,11 @@ function toggleChecklistMenu(event) {
   <div class="checklist-grid__header">
     <div class="checklist-grid__header-top">
       <div class="checklist-grid__title-row">
-        <span class="checklist-grid__title">{{ headerTitle }}</span>
+        <StigJumpMenu
+          v-if="canJumpToStig" :label="headerTitle" :stigs="stigAccess" :stig-in-view="stigInView"
+          @jump="benchmarkId => emit('jump-to-stig', benchmarkId)"
+        />
+        <span v-else class="checklist-grid__title">{{ headerTitle }}</span>
         <PinnedRevisionIcon v-if="revisionInfo?.pinned" />
         <template v-if="asset">
           <button type="button" class="asset-info__name" title="Asset details" aria-haspopup="true" @click="assetDetails.toggle($event)">

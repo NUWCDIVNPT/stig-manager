@@ -25,6 +25,7 @@ src/features/AssetReview/
 │   ├── AssetChecklistGridHeader.vue   # Toolbar above the grid
 │   ├── AssetChecklistGridTable.vue    # PrimeVue DataTable and footer
 │   ├── BulkStatusConfirmModal.vue     # Confirms Submit All / Accept All
+│   ├── StigJumpMenu.vue               # All STIGs title and its list of STIGs to jump to
 │   └── ReviewStatusTextTab.vue        # Unused; the live one is in components/common/ReviewResources/
 ├── composables/
 │   ├── useChecklistData.js            # Loads the checklist and merges saved reviews into it
@@ -100,6 +101,8 @@ With no `benchmarkId` in the route, `useChecklistData` calls `getChecklistByAsse
 
 Differences from a single STIG:
 
+- **Title:** "All 7 assigned STIGs", counting every STIG loaded, whatever the search and filters. With one STIG, or while loading, it is "All assigned STIGs".
+- **Jump menu:** the title opens a list of the STIGs left after search and filters. Picking one selects its first rule and scrolls to it, sorting by STIG if the grid isn't. Unsaved edits block it, with the usual warning. The list marks the STIG in view as it opens, and closes on any click or scroll outside it.
 - **STIG column:** comes first, shows the revision, and can be filtered by STIG. The grid's CSV has the revision in its own column.
 - **Line between STIGs:** while sorted by STIG, the last row of each STIG has a stronger line under it. The line takes its extra pixel from the row's padding, because the virtual scroller needs every row the same height.
 - **Columns:** Group is hidden by default to make room for STIG, so column choices are saved apart from the single-STIG ones.
