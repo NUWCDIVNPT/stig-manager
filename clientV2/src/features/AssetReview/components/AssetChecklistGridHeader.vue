@@ -267,7 +267,7 @@ const checklistMenuItems = computed(() => {
 })
 
 const checklistMenuPT = {
-  root: { style: 'background: var(--color-background-dark); border: 1px solid var(--color-border-default); border-radius: 4px; box-shadow: 0 6px 24px rgba(0,0,0,0.6); padding: 0.25rem 0; min-width: 12rem;' },
+  root: { style: 'background: var(--color-background-dark); border: 1px solid var(--color-border-default); border-radius: 4px; box-shadow: var(--shadow-popup); padding: 0.25rem 0; min-width: 12rem;' },
   rootList: { style: 'background: transparent; outline: none;' },
   item: ({ context }) => ({ title: context.item.tooltip, style: 'margin: 0;' }),
   itemContent: { style: 'color: var(--color-text-primary); border-radius: 0; transition: background-color 0.1s;' },

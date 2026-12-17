@@ -108,6 +108,18 @@ describe('checklistGridHeader.vue', () => {
         expect(emitted()['jump-to-stig']).toEqual([['STIG_B']])
       })
 
+      it('focuses the STIG in view, or the first, and the title again after a pick', async () => {
+        const stigInView = vi.fn().mockReturnValueOnce('STIG_B').mockReturnValueOnce(null)
+        createWrapper({ allStigs: true, stigCount: 2, stigAccess, stigInView })
+        const title = screen.getByRole('button', { name: /All 2 assigned STIGs/ })
+        await fireEvent.click(title)
+        expect(screen.getByRole('button', { name: /STIG_B/ })).toHaveFocus()
+        await fireEvent.click(screen.getByRole('button', { name: /STIG_B/ }))
+        expect(title).toHaveFocus()
+        await fireEvent.click(title)
+        expect(screen.getByRole('button', { name: /STIG_A/ })).toHaveFocus()
+      })
+
       it('asks for the STIG in view on each open', async () => {
         const stigInView = vi.fn().mockReturnValueOnce('STIG_A').mockReturnValueOnce('STIG_B')
         createWrapper({ allStigs: true, stigCount: 2, stigAccess, stigInView })

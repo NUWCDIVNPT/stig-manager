@@ -26,8 +26,12 @@ const props = defineProps({
 const emit = defineEmits(['jump'])
 
 const popover = ref()
+const trigger = ref()
 const isOpen = computed(() => popover.value?.visible ?? false)
 const currentStig = ref(null)
+
+// Popover focuses this item as it opens, which also scrolls the list to it
+const focusedStig = computed(() => currentStig.value ?? props.stigs[0]?.benchmarkId)
 
 useDismissPopovers(popover)
 
@@ -40,12 +44,13 @@ function toggle(event) {
 
 function jump(benchmarkId) {
   popover.value.hide()
+  trigger.value.focus()
   emit('jump', benchmarkId)
 }
 </script>
 
 <template>
-  <button v-tooltip.bottom="TOOLTIPS.assetReview.jumpToStig" type="button" class="stig-jump__trigger" aria-haspopup="true" :aria-expanded="isOpen" @click="toggle">
+  <button ref="trigger" v-tooltip.bottom="TOOLTIPS.assetReview.jumpToStig" type="button" class="stig-jump__trigger" aria-haspopup="true" :aria-expanded="isOpen" @click="toggle">
     {{ label }}
     <i class="pi pi-chevron-down stig-jump__caret" />
   </button>
@@ -59,7 +64,7 @@ function jump(benchmarkId) {
           <button
             v-tooltip.right="'Jump to the first rule of this STIG'"
             type="button" class="stig-jump__item" :class="{ 'stig-jump__item--current': stig.benchmarkId === currentStig }"
-            :aria-current="stig.benchmarkId === currentStig" @click="jump(stig.benchmarkId)"
+            :aria-current="stig.benchmarkId === currentStig" :autofocus="stig.benchmarkId === focusedStig" @click="jump(stig.benchmarkId)"
           >
             <span>{{ stig.benchmarkId }}</span>
             <span class="stig-jump__revision">{{ stig.revisionStr }}</span>
