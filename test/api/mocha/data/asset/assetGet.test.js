@@ -706,6 +706,12 @@ describe(`GET - Asset`, function () {
 
             const res2 = await utils.executeRequest(`${config.baseUrl}/assets/${assetId}/checklists`, 'GET', iteration.token)
             expect(res2.status).to.eql(204)
+
+            // also 204 when a STIG is requested
+            for (const format of ['ckl', 'cklb']) {
+              const res3 = await utils.executeRequest(`${config.baseUrl}/assets/${assetId}/checklists?format=${format}&benchmarkId=${reference.benchmark}`, 'GET', iteration.token)
+              expect(res3.status).to.eql(204)
+            }
             
             await utils.deleteAsset(assetId)
         })
@@ -826,7 +832,7 @@ describe(`GET - Asset`, function () {
           expect(res.body.every(s => s.access === expectedAccess)).to.eql(true)
         })
 
-        it(`Return 400 when a requested STIG is not mapped or not granted`, async function () {
+        it(`Return an empty array when the only requested STIG is not mapped or not granted`, async function () {
           const res = await utils.executeRequest(`${config.baseUrl}/assets/${reference.testAsset.assetId}/checklists?format=json-access&benchmarkId=Windows_10_STIG_TEST`, 'GET', iteration.token)
           if (!distinct.hasAccessToTestAsset) {
             expect(res.status).to.eql(403)
@@ -837,11 +843,33 @@ describe(`GET - Asset`, function () {
             expect(res.body.map(s => s.benchmarkId)).to.eql(['Windows_10_STIG_TEST'])
           }
           else {
-            expect(res.status).to.eql(400)
+            expect(res.status).to.eql(200)
+            expect(res.body).to.eql([])
           }
         })
 
-        it(`Return an empty array for an Asset with no STIGs, 400 if a STIG is requested`, async function () {
+        for (const format of ['ckl', 'cklb', 'json-access']) {
+          it(`Return ${format === 'json-access' ? 'an empty array' : '204'} for format=${format} when no requested STIG is mapped, 400 when only some are`, async function () {
+            const url = `${config.baseUrl}/assets/${reference.testAsset.assetId}/checklists?format=${format}&benchmarkId=NOT_MAPPED`
+            const none = await utils.executeRequest(url, 'GET', iteration.token)
+            const some = await utils.executeRequest(`${url}&benchmarkId=${reference.benchmark}`, 'GET', iteration.token)
+            if (!distinct.hasAccessToTestAsset) {
+              expect(none.status).to.eql(403)
+              expect(some.status).to.eql(403)
+              return
+            }
+            if (format === 'json-access') {
+              expect(none.status).to.eql(200)
+              expect(none.body).to.eql([])
+            }
+            else {
+              expect(none.status).to.eql(204)
+            }
+            expect(some.status).to.eql(400)
+          })
+        }
+
+        it(`Return an empty array for an Asset with no STIGs, whether or not a STIG is requested`, async function () {
           const res = await utils.executeRequest(`${config.baseUrl}/assets`, 'POST', iteration.token, {
             name: `assetNoChecklistsJson` + utils.getUUIDSubString(),
             collectionId: reference.testCollection.collectionId,
@@ -863,7 +891,8 @@ describe(`GET - Asset`, function () {
             expect(res2.body).to.eql([])
 
             const res3 = await utils.executeRequest(`${config.baseUrl}/assets/${res.body.assetId}/checklists?format=json-access&benchmarkId=${reference.benchmark}`, 'GET', iteration.token)
-            expect(res3.status).to.eql(400)
+            expect(res3.status).to.eql(200)
+            expect(res3.body).to.eql([])
           }
           finally {
             await utils.deleteAsset(res.body.assetId)

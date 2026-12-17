@@ -277,16 +277,19 @@ module.exports.getChecklistByAsset = async function (req, res, next) {
     if (!assetResponse) throw new SmError.PrivilegeError()
     const availableBenchmarkIds = assetResponse.stigs.map( r => r.benchmarkId )
     const requestedBenchmarkIds = req.query.benchmarkId ?? availableBenchmarkIds
-    if (!requestedBenchmarkIds.every( requestedBenchmarkId => availableBenchmarkIds.includes(requestedBenchmarkId))) {
+    const mappedBenchmarkIds = requestedBenchmarkIds.filter( benchmarkId => availableBenchmarkIds.includes(benchmarkId))
+    if (mappedBenchmarkIds.length === 0) {
+      // json-access is a list, so it can be empty; a CKL(B) file cannot
+      if (format === 'json-access') res.json([])
+      else res.status(204).end()
+      return
+    }
+    if (mappedBenchmarkIds.length < requestedBenchmarkIds.length) {
       throw new SmError.ClientError('Asset is not mapped to all requested benchmarkIds')
     }
     if (format === 'json-access') {
       const checklists = await AssetService.queryChecklistByAsset({assetId, benchmarkIds: requestedBenchmarkIds, grant}, req.query.projection)
       res.json(checklists)
-      return
-    }
-    if (availableBenchmarkIds.length === 0) {
-      res.status(204).end()
       return
     }
 

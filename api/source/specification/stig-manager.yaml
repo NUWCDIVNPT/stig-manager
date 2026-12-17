@@ -243,6 +243,8 @@ paths:
                 oneOf:
                   - $ref: '#/components/schemas/ChecklistAsset'
                   - $ref: '#/components/schemas/ChecklistCklb'
+        '204':
+          description: No content because the Asset has no STIGs or none of the requested STIGs. The `json-access` format returns an empty array instead.
         default:
           description: unexpected error
           content:
