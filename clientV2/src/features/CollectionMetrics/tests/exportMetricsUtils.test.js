@@ -267,28 +267,14 @@ describe('exportMetricsUtils', () => {
     }
 
     it('should use service worker download if available', async () => {
-      getDownloadUrl.mockResolvedValue('http://download-url')
-
-      // Mock window.location
-      const originalLocation = window.location
-
-      // Note: In JSDOM, window.location is protected. We use Object.defineProperty to mockp it.
-      Object.defineProperty(window, 'location', {
-        writable: true,
-        value: 'http://initial',
-      })
+      // jsdom only navigates within the page, so the download URL is a hash
+      getDownloadUrl.mockResolvedValue('#download')
 
       await handleMetricDownload(params)
 
       expect(getDownloadUrl).toHaveBeenCalled()
-      expect(window.location).toBe('http://download-url')
+      expect(String(window.location)).toMatch(/#download$/)
       expect(globalThis.fetch).not.toHaveBeenCalled()
-
-      // Restore
-      Object.defineProperty(window, 'location', {
-        writable: true,
-        value: originalLocation,
-      })
     })
 
     it('should fallback to fetch if service worker returns null', async () => {

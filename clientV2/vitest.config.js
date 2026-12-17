@@ -9,6 +9,8 @@ export default defineConfig({
   },
   test: {
     environment: 'jsdom',
+    // Reuses one worker's jsdom setup across files, each in its own sandbox; about 2 to 3 times faster than forks
+    pool: 'vmForks',
     globals: true,
     setupFiles: ['src/testUtils/setupTests.js'],
     css: true,
