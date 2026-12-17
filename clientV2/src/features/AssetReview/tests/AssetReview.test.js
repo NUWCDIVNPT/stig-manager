@@ -9,6 +9,7 @@ import { fetchAsset, fetchChecklist, fetchCollection } from '../api/assetReviewA
 
 // Composables Mocks
 import { useCurrentUser } from '../../../shared/composables/useCurrentUser.js'
+import { useGlobalError } from '../../../shared/composables/useGlobalError.js'
 import { useTrackRecentView } from '../../../shared/composables/useRecentViews.js'
 import { useStigRevisions } from '../../../shared/composables/useStigRevisions.js'
 import { useChecklistData } from '../composables/useChecklistData.js'
@@ -201,6 +202,23 @@ describe('assetReview.vue', () => {
       checklistError.value = { status: 500, message: 'Server error' }
       await flushPromises()
       expect(mockForget).not.toHaveBeenCalled()
+    })
+
+    it('opens the error modal for a failed checklist, unless the URL is bad', () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      const { error, clearError } = useGlobalError()
+      clearError()
+      createWrapper()
+      const { onError } = useChecklistData.mock.calls[0][0]
+
+      for (const status of [400, 403, 404]) {
+        onError({ status, message: 'Bad URL' })
+      }
+      expect(error.value).toBeNull()
+
+      onError({ status: 500, message: 'Server error' })
+      expect(error.value.message).toBe('Server error')
+      clearError()
     })
   })
 

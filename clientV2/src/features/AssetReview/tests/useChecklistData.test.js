@@ -90,6 +90,19 @@ describe('useChecklistData', () => {
     expect(checklistError.value.message).toBe('Bad request')
   })
 
+  it('hands a failed load to onError instead of the modal when given one', async () => {
+    useGlobalError().clearError()
+    const err = new Error('Forbidden')
+    fetchAssetChecklists.mockRejectedValue(err)
+    const onError = vi.fn()
+    const { checklistError, loadChecklist } = useChecklistData({ assetId: ref('1'), benchmarkId: ref(), revisionStr: ref(), onError })
+    await loadChecklist()
+
+    expect(onError).toHaveBeenCalledWith(err)
+    expect(useGlobalError().error.value).toBeNull()
+    expect(checklistError.value.message).toBe('Forbidden')
+  })
+
   it('shows a saved review on every row of its rule, keeping each row\'s STIG and access', async () => {
     fetchAssetChecklists.mockResolvedValue([
       { benchmarkId: 'STIG_A', ruleId: 'SV-1', access: 'rw', result: null },

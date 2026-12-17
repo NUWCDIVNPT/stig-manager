@@ -8,6 +8,7 @@ import { notFoundLocation } from '../../../router/notFound.js'
 import { getHttpStatus } from '../../../shared/api/apiClient.js'
 import { useAsyncState } from '../../../shared/composables/useAsyncState.js'
 import { useCurrentUser } from '../../../shared/composables/useCurrentUser.js'
+import { useGlobalError } from '../../../shared/composables/useGlobalError.js'
 import { useQuerySelection } from '../../../shared/composables/useQuerySelection.js'
 import { useRecentViews, useTrackRecentView } from '../../../shared/composables/useRecentViews.js'
 import { useStigRevisions } from '../../../shared/composables/useStigRevisions.js'
@@ -29,6 +30,7 @@ const router = useRouter()
 const { getCollectionRoleId } = useCurrentUser()
 const { forget } = useRecentViews()
 const { offerTourWhen } = useTours()
+const { triggerError } = useGlobalError()
 
 const collectionId = computed(() => route.params.collectionId)
 const assetId = computed(() => route.params.assetId)
@@ -98,6 +100,13 @@ const { revisions: stigRevisions } = useStigRevisions({ benchmarkId, revisionStr
 
 const revisionInfo = computed(() => getRevisionInfo(revisionStr.value, stigRevisions.value, collectionId.value))
 
+// A bad URL already goes to the not-found page or shows inline, so only other failures open the modal
+function handleChecklistError(err) {
+  if (!isBadUrlError(err)) {
+    triggerError(err)
+  }
+}
+
 const {
   accessMode,
   checklistData,
@@ -107,7 +116,7 @@ const {
   ruleLookupMap,
   loadChecklist,
   upsertReview,
-} = useChecklistData({ assetId, benchmarkId, revisionStr })
+} = useChecklistData({ assetId, benchmarkId, revisionStr, onError: handleChecklistError })
 
 // Kept in ?ruleId (like Collection Review), so Back, reload, links and the Findings shield select the rule.
 // All STIGs adds its STIG in ?stig, since a rule can be in two of them.

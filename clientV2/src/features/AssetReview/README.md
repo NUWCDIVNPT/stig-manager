@@ -66,7 +66,7 @@ AssetReview.vue
 
 - the asset and Collection. A 400, 403 or 404 on either goes to the not-found page.
 - field settings and `canAccept`, from the Collection's settings and the user's role
-- the checklist rows (`useChecklistData`). A failed load opens the global error modal and leaves a Retry in place of the grid.
+- the checklist rows (`useChecklistData`). A failed load leaves a message and Retry in place of the grid. It also opens the global error modal, except on a 400, 403 or 404 (e.g. a STIG no longer assigned to the asset).
 - the selected row, kept in the URL
 - the selected rule's content (`useRuleDetail`)
 

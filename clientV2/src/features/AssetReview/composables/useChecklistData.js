@@ -3,7 +3,8 @@ import { useAsyncState } from '../../../shared/composables/useAsyncState.js'
 import { fetchAssetChecklists, fetchChecklist } from '../api/assetReviewApi.js'
 import { checklistRowKey } from '../lib/checklistRowKey.js'
 
-export function useChecklistData({ assetId, benchmarkId, revisionStr }) {
+// onError: called with a failed load's error; defaults to the global error modal
+export function useChecklistData({ assetId, benchmarkId, revisionStr, onError }) {
   const accessMode = ref('r')
 
   const {
@@ -34,7 +35,7 @@ export function useChecklistData({ assetId, benchmarkId, revisionStr }) {
       // markRaw: rows are only ever replaced whole, and tracking every field of every row is slow on All STIGs
       return rows.map(row => markRaw(row))
     },
-    { immediate: false, initialState: [] },
+    { immediate: false, initialState: [], onError },
   )
 
   const gridData = computed(() => checklistData.value || [])
