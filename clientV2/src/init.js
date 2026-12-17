@@ -1,5 +1,6 @@
 import activityHandler from './auth/ActivityHandler.js'
 import { appRootUrl, classifyCallback, restoreTarget } from './auth/oidcRedirect.js'
+import { fetchStartupUser } from './auth/startupUser.js'
 import { sendWorkerRequest } from './auth/workerRequest.js'
 import { resolveDocsUrl } from './shared/lib/docsUrl.js'
 
@@ -53,7 +54,7 @@ else {
     if (authorized) {
       await setupServiceWorker()
       appendStatus('Fetching user profile')
-      const userObj = await getUserObject()
+      const userObj = await fetchStartupUser(STIGMAN.Env.apiBase, STIGMAN.oidcWorker.token)
       if (userObj) {
         STIGMAN.curUser = userObj
         const isAdmin = userObj.privileges.admin
@@ -370,28 +371,6 @@ async function setupServiceWorker() {
       appendError(`Service Worker registration failed: ${err}`)
     }
   }
-}
-
-async function getUserObject() {
-  const response = await fetch(`${STIGMAN.Env.apiBase}/user?projection=webPreferences`, {
-    headers: {
-      Authorization: `Bearer ${STIGMAN.oidcWorker.token}`,
-    },
-  })
-  const user = await response.json()
-  user.collectionGrants.sort((a, b) => {
-    const nameA = a.collection.name
-    const nameB = b.collection.name
-    if (nameA < nameB) {
-      return -1
-    }
-    if (nameA > nameB) {
-      return 1
-    }
-    return 0
-  })
-
-  return user
 }
 
 function hideSpinner() {
