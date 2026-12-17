@@ -73,6 +73,16 @@ describe('assetChecklistGridTable', () => {
       expect(fields).not.toContain('groupId')
       expect(fields).not.toContain('status')
     })
+
+    it('adds the revision to the CSV with the STIG column only', () => {
+      const fields = () => screen.getAllByTestId('mock-column').map(c => c.getAttribute('data-field'))
+      const { unmount } = createWrapper({ visibleFields: new Set(['benchmarkId', 'ruleId']) })
+      expect(fields()).toEqual(['benchmarkId', 'revisionStr', 'ruleId'])
+      unmount()
+
+      createWrapper({ visibleFields: new Set(['ruleId']) })
+      expect(fields()).toEqual(['ruleId'])
+    })
   })
 
   describe('read-only rows', () => {

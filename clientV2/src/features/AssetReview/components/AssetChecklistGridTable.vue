@@ -237,6 +237,9 @@ const dataTablePt = {
       </template>
     </Column>
 
+    <!-- Shown in the STIG cell; hidden column so the CSV has it too -->
+    <Column v-if="visibleFields.has('benchmarkId')" header="Revision" field="revisionStr" hidden />
+
     <Column v-if="visibleFields.has('severity')" field="severity" header="CAT" :sort-field="severitySortValue" sortable :style="{ width: '6.5rem', minWidth: '6.5rem' }" :pt="columnPt.center">
       <template #body="{ data }">
         <div class="cell-center">

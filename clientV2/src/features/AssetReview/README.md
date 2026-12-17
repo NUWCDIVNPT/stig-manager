@@ -100,7 +100,7 @@ With no `benchmarkId` in the route, `useChecklistData` calls `getChecklistByAsse
 
 Differences from a single STIG:
 
-- **STIG column:** comes first, shows the revision, and can be filtered by STIG.
+- **STIG column:** comes first, shows the revision, and can be filtered by STIG. The grid's CSV has the revision in its own column.
 - **Line between STIGs:** while sorted by STIG, the last row of each STIG has a stronger line under it. The line takes its extra pixel from the row's padding, because the virtual scroller needs every row the same height.
 - **Columns:** Group is hidden by default to make room for STIG, so column choices are saved apart from the single-STIG ones.
 - **Access is per row:** the popover gets the edited row's `access`. Read-only rows show an icon and are skipped by bulk actions, whose confirm box counts them. They are also dimmed, unless the whole asset is read only.
