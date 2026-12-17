@@ -11,7 +11,7 @@ Securing and Assessing STIG Manager Deployments
 The STIG Manager application can be orchestrated several ways, each with unique security requirements and goals. We know many deployments must comply with the Application Security and Development STIG - commonly known as the ASD. Therefore we have organized this section around ASD requirements, to provide guidance for those tasked with securing and assessing STIG-compliant STIG Manager deployments.
 
 .. note::
-  The ASD assesses many application components, and application governance, using a single checklist of 286 checks (as of V5R1).  Unfortunately, the current ASD provides limited guidance if you're using modern security technologies such as Single Sign On, OpenID Connect, OAuth2 authorization, and containerization. If you are required to complete an ASD assessment, we encourage focusing on the spirit of the checklist.
+  The ASD assesses many application components, and application governance, using a single checklist of 286 checks (as of V6R5).  Unfortunately, the current ASD provides limited guidance if you're using modern security technologies such as Single Sign On, OpenID Connect, OAuth2 authorization, and containerization. If you are required to complete an ASD assessment, we encourage focusing on the spirit of the checklist.
 
 Securing Your Deployment
 ========================
@@ -46,10 +46,9 @@ Organizations should consider deploying their own container registry with embedd
 Validating Image Signatures
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-The Project signs each image we publish to Docker Hub using Docker Content Trust (DCT). Images on Iron Bank are `automatically signed by that platform. <https://docs-ironbank.dso.mil/tutorials/cosign/>`_ 
+Images on Iron Bank are `automatically signed by that platform. <https://docs-ironbank.dso.mil/tutorials/cosign/>`_ If your deployment must verify image signatures, we encourage you to deploy our Iron Bank images.
 
-.. note::
-  For secure DCT image verification, you should understand trust-pinning. The default "Trust On First Use" (TOFU) behavior of the docker CE client may not be appropriate for your security requirements. Our `root.json <https://github.com/NUWCDIVNPT/stig-manager/blob/main/root.json>`_ file will be helpful if you wish to pin trust on our signing key.
+The images we publish to Docker Hub are not signed. You can ensure the image you deploy is the image you evaluated by referencing it with its SHA-256 digest instead of a tag.
 
 
 Data Flow
@@ -134,7 +133,7 @@ The ASD requires application deployment representatives to be aware of applicati
 Assessing Your Deployment
 =============================
 
-The documentation and artifacts provided here are intended to help teams that are deploying STIG Manager in an environment that is subject to the Application Security and Development STIG.  Below, you can find a summary and STIG information, `including a .ckl <https://github.com/NUWCDIVNPT/stig-manager/blob/main/docs/STIG-Manager-OSS.ckl>`_, relevant to this effort. 
+The documentation and artifacts provided here are intended to help teams that are deploying STIG Manager in an environment that is subject to the Application Security and Development STIG.  Below, you can find a summary and STIG information, `including a .cklb <https://github.com/NUWCDIVNPT/stig-manager/blob/main/docs/STIG-Manager-OSS.cklb>`_, relevant to this effort. 
 
 Where applicable, we have self-evaluated portions of the ASD **as if** we were developer members of a deployed application's team. For most deployments, though, we are NOT part of your team and therefore the checks covering development practices might be properly evaluated as not applicable. Even in this case, however, we hope our self-evaluation provides useful insight into how the Project integrates security into our practice.
 
@@ -157,7 +156,7 @@ The provided assessments may not apply to the way you have configured your deplo
 
   - Reviews marked **Informational** or **Not Reviewed** may have useful details to be used as reference for assessments but cannot be satisfied by the project application alone. 
 
-The results displayed in the table below are also available as a `.ckl file in our GitHub repo <https://github.com/NUWCDIVNPT/stig-manager/blob/main/docs/STIG-Manager-OSS.ckl>`_, suitable for importing into STIG Manager. 
+The results displayed in the table below are also available as a `.cklb file in our GitHub repo <https://github.com/NUWCDIVNPT/stig-manager/blob/main/docs/STIG-Manager-OSS.cklb>`_, suitable for importing into STIG Manager. 
 
 
 .. csv-table:: Application Security and Development STIG Self Assessment
