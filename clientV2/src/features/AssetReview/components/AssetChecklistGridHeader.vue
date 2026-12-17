@@ -15,6 +15,7 @@ import DensityControls from '../../../components/common/DensityControls.vue'
 import GridFilterButton from '../../../components/common/GridFilterButton.vue'
 import GridSearch from '../../../components/common/GridSearch.vue'
 import PinnedRevisionIcon from '../../../components/common/PinnedRevisionIcon.vue'
+import { useDismissPopovers } from '../../../shared/composables/useDismissPopovers.js'
 import { useGlobalError } from '../../../shared/composables/useGlobalError.js'
 import { TOOLTIPS } from '../../../shared/lib/tooltips.js'
 import AssetStigImportModal from '../../AssetStigImport/components/AssetStigImportModal.vue'
@@ -112,6 +113,7 @@ const assetProps = computed(() => {
 
 const assetDetails = ref()
 const stigAccessDetails = ref()
+useDismissPopovers(assetDetails, stigAccessDetails)
 
 // All STIGs where some STIGs are writable and others read only
 const isPartlyWritable = computed(() => new Set(props.stigAccess.map(s => s.access)).size > 1)
@@ -308,7 +310,7 @@ function toggleChecklistMenu(event) {
         </span>
       </div>
     </div>
-    <Popover ref="stigAccessDetails" :pt="assetDetailsPt">
+    <Popover ref="stigAccessDetails" :dismissable="false" :pt="assetDetailsPt">
       <ul class="stig-access">
         <li v-for="stig in stigAccess" :key="stig.benchmarkId" class="stig-access__item">
           <span>{{ stig.benchmarkId }}</span>
@@ -317,7 +319,7 @@ function toggleChecklistMenu(event) {
         </li>
       </ul>
     </Popover>
-    <Popover ref="assetDetails" :pt="assetDetailsPt">
+    <Popover ref="assetDetails" :dismissable="false" :pt="assetDetailsPt">
       <div class="asset-details">
         <dl class="asset-details__list">
           <template v-for="prop in assetProps" :key="prop.label">

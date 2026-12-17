@@ -157,6 +157,16 @@ describe('checklistGridHeader.vue', () => {
         expect(screen.getByTitle('R')).toBeInTheDocument()
       })
 
+      it('closes the access list on a press outside it', async () => {
+        createWrapper({ allStigs: true, accessMode: 'rw', stigAccess })
+        await fireEvent.click(screen.getByRole('button', { name: /Partly writable/ }))
+        await fireEvent.pointerDown(screen.getByText('STIG_A'))
+        expect(screen.getByText('STIG_A')).toBeInTheDocument()
+
+        await fireEvent.pointerDown(document.body)
+        await vi.waitFor(() => expect(screen.queryByText('STIG_A')).not.toBeInTheDocument())
+      })
+
       it('says Writable when every STIG is', () => {
         createWrapper({ allStigs: true, accessMode: 'rw', stigAccess: [stigAccess[0]] })
         expect(screen.getByText('Writable')).toBeInTheDocument()
