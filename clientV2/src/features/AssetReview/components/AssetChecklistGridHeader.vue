@@ -20,6 +20,7 @@ import { useGlobalError } from '../../../shared/composables/useGlobalError.js'
 import { TOOLTIPS } from '../../../shared/lib/tooltips.js'
 import AssetStigImportModal from '../../AssetStigImport/components/AssetStigImportModal.vue'
 import { CHECKLIST_EXPORT_FORMATS, exportAssetChecklists, exportAssetStigChecklist } from '../api/assetReviewApi.js'
+import { headerPopoverPt } from '../lib/headerPopoverPt.js'
 import StigJumpMenu from './StigJumpMenu.vue'
 
 const props = defineProps({
@@ -130,11 +131,6 @@ const canJumpToStig = computed(() => props.stigCount > 1 && props.stigAccess.len
 const isPartlyWritable = computed(() => new Set(props.stigAccess.map(s => s.access)).size > 1)
 
 const shownAccess = computed(() => props.stigAccess[0]?.access)
-
-// Matches the Checklist menu panel; the vars also recolor the arrow
-const assetDetailsPt = {
-  root: { style: '--p-popover-background: var(--color-background-light); --p-popover-border-color: var(--color-border-hover); --p-popover-content-padding: 0; box-shadow: 0 6px 24px rgba(0,0,0,0.6);' },
-}
 
 const importContext = computed(() => {
   const params = route?.params ?? {}
@@ -324,7 +320,7 @@ function toggleChecklistMenu(event) {
         </span>
       </div>
     </div>
-    <Popover ref="stigAccessDetails" :dismissable="false" :pt="assetDetailsPt">
+    <Popover ref="stigAccessDetails" :dismissable="false" :pt="headerPopoverPt">
       <ul class="stig-access">
         <li v-for="stig in stigAccess" :key="stig.benchmarkId" class="stig-access__item">
           <span>{{ stig.benchmarkId }}</span>
@@ -333,7 +329,7 @@ function toggleChecklistMenu(event) {
         </li>
       </ul>
     </Popover>
-    <Popover ref="assetDetails" :dismissable="false" :pt="assetDetailsPt">
+    <Popover ref="assetDetails" :dismissable="false" :pt="headerPopoverPt">
       <div class="asset-details">
         <dl class="asset-details__list">
           <template v-for="prop in assetProps" :key="prop.label">

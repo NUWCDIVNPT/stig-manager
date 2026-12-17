@@ -327,11 +327,12 @@ describe('assetChecklistGrid all STIGs', () => {
   const RW_ROW = { ...SAVED_COMPLETE, benchmarkId: 'STIG_A', access: 'rw' }
   const R_ROW = { ...SAVED_COMPLETE, ruleId: 'r4', benchmarkId: 'STIG_B', access: 'r' }
 
-  function renderAll() {
+  function renderAll(props = {}) {
     return render({
       allStigs: true,
       gridData: [RW_ROW, R_ROW],
       ruleLookupMap: lookup(RW_ROW, R_ROW),
+      ...props,
     })
   }
 
@@ -372,7 +373,7 @@ describe('assetChecklistGrid all STIGs', () => {
 
   describe('jump menu', () => {
     async function jumpToB(selectRow) {
-      render({ allStigs: true, selectRow, gridData: [RW_ROW, R_ROW], ruleLookupMap: lookup(RW_ROW, R_ROW) })
+      renderAll({ selectRow })
       await fireEvent.click(screen.getByTestId('open-r1'))
       selectRow.mockClear()
       await fireEvent.click(screen.getByRole('button', { name: /All 2 assigned STIGs/ }))

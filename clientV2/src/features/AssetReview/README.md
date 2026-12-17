@@ -34,7 +34,8 @@ src/features/AssetReview/
 ├── lib/
 │   ├── assetReviewSearchKey.js        # Key the grid's search, filters and sort are remembered under
 │   ├── bulkReviewStatus.js            # Which rows a bulk action takes and why it skips the rest
-│   └── checklistRowKey.js             # A row's identity: benchmarkId:ruleId
+│   ├── checklistRowKey.js             # A row's identity: benchmarkId:ruleId
+│   └── headerPopoverPt.js             # Style of the grid header's popovers
 ├── test/                              # Tests for shared/lib/checklistUtils.js
 └── tests/                             # Tests for this feature
 ```

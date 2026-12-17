@@ -96,23 +96,23 @@ const processedGridData = computed(() => {
 
 const dataTableRef = ref(null)
 
+// Rows in the order shown; exposed for picking the top row
+const shownRows = () => dataTableRef.value?.processedData ?? processedGridData.value
+
+const scroller = () => dataTableRef.value?.getVirtualScrollerRef?.()
+
 // Scroll a row into view. Skip if it already sits in the upper half of the
 // viewport; otherwise (lower half, off-screen below, or off-screen above)
 // recenter it. We measure the scroller's element directly because PrimeVue's
 // scrollToIndex aligns to the top edge.
 async function scrollToRow(key) {
   await nextTick()
-  const dt = dataTableRef.value
-  if (!dt) {
-    return
-  }
-  const data = dt.processedData ?? processedGridData.value
-  const index = data.findIndex(r => checklistRowKey(r) === key)
+  const index = shownRows().findIndex(r => checklistRowKey(r) === key)
   if (index === -1) {
     return
   }
-  const vs = dt.getVirtualScrollerRef?.()
-  const el = vs?.$el ?? vs?.elementRef?.value
+  const vs = scroller()
+  const el = vs?.$el
   const itemSize = props.itemSize
   if (!vs || !el || !el.clientHeight || !itemSize) {
     vs?.scrollToIndex?.(index, 'auto')
@@ -175,13 +175,11 @@ const defaultSortField = computed(() => {
   return props.visibleFields.has('groupId') ? 'groupId' : 'ruleId'
 })
 const { sortField, sortOrder } = useGridSort(() => props.stateKey, { field: defaultSortField })
-
-// Rows in the order shown
-const shownRows = () => dataTableRef.value?.processedData ?? processedGridData.value
+const sortedByStig = computed(() => sortField.value === 'benchmarkId')
 
 // Scrolls a STIG's first row to the top and returns it, first sorting by STIG if the rows aren't
 async function jumpToStig(benchmarkId) {
-  if (sortField.value !== 'benchmarkId') {
+  if (!sortedByStig.value) {
     sortField.value = 'benchmarkId'
     sortOrder.value = 1
     await nextTick()
@@ -191,32 +189,30 @@ async function jumpToStig(benchmarkId) {
   if (index === -1) {
     return null
   }
-  dataTableRef.value?.getVirtualScrollerRef?.()?.scrollTo({ top: index * props.itemSize, behavior: 'auto' })
+  scroller()?.scrollTo({ top: index * props.itemSize, behavior: 'auto' })
   return rows[index]
 }
 
 // Sorted by STIG, the selected row's STIG while that row is on screen, else the top row's.
 // The top row alone would miss a short last STIG, which can't scroll up to the top.
 function stigInView() {
-  const el = dataTableRef.value?.getVirtualScrollerRef?.()?.$el
-  if (sortField.value !== 'benchmarkId' || !el) {
+  const el = scroller()?.$el
+  if (!sortedByStig.value || !el) {
     return null
   }
-  const rows = shownRows()
   const firstVisible = Math.floor((el.scrollTop + 1) / props.itemSize)
   const bodyHeight = el.clientHeight - (el.querySelector('thead')?.offsetHeight ?? 0)
   const afterVisible = Math.ceil((el.scrollTop + bodyHeight) / props.itemSize)
   const selectedKey = props.selectedRow && checklistRowKey(props.selectedRow)
-  const selected = rows.slice(firstVisible, afterVisible).find(row => checklistRowKey(row) === selectedKey)
-  return (selected ?? rows[firstVisible])?.benchmarkId ?? null
+  const visible = shownRows().slice(firstVisible, afterVisible)
+  return (visible.find(row => checklistRowKey(row) === selectedKey) ?? visible[0])?.benchmarkId ?? null
 }
 
-// shownRows is for picking the top row
 defineExpose({ shownRows, jumpToStig, stigInView })
 
 // Sorted by STIG, the last row of each STIG but the bottom one gets a stronger line under it
 function endsStig(index) {
-  if (sortField.value !== 'benchmarkId') {
+  if (!sortedByStig.value) {
     return false
   }
   const rows = shownRows()

@@ -218,7 +218,7 @@ async function onConfirmBulk() {
 
 // What the header's access badge describes: each STIG left after search and filters on All STIGs, else the one STIG.
 // Empty while loading, on an asset with no STIGs, or when All STIGs' search matches nothing.
-// All STIGs also lists these in the jump menu, so they are in the order the STIG column sorts them.
+// All STIGs also lists these in the jump menu, so they run A to Z, as the STIG column sorts ascending.
 const stigAccess = computed(() => {
   if (props.allStigs) {
     return [...new Map(filteredRows.value.map(row => [row.benchmarkId, row])).values()]
@@ -406,6 +406,9 @@ function onSelectionChange(newRow) {
   selectRow(newRow)
 }
 
+// Defined here because an inline arrow in the template would re-render the header whenever the grid renders
+const stigInView = () => gridTable.value.stigInView()
+
 async function onJumpToStig(benchmarkId) {
   if (blockIfUnsaved()) {
     return
@@ -446,7 +449,7 @@ function onRowClick(event) {
       :all-stigs="allStigs"
       :stig-access="stigAccess"
       :stig-count="stigCount"
-      :stig-in-view="() => gridTable?.stigInView() ?? null"
+      :stig-in-view="stigInView"
       :can-accept="canAccept"
       :submit-count="submitPlan.eligible.length"
       :accept-count="acceptPlan.eligible.length"

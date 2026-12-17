@@ -65,6 +65,13 @@ describe('assetChecklistGridTable', () => {
     })
   }
 
+  // Returns a ref to the component, for calling what it exposes
+  function mountWithRef(props) {
+    const table = ref()
+    renderWithProviders({ setup: () => () => h(AssetChecklistGridTable, { ...defaultProps, ...props, ref: table }) })
+    return table
+  }
+
   describe('column Visibility', () => {
     it('renders only the columns specified in visibleFields', () => {
       const visibleFields = new Set(['ruleId', 'result'])
@@ -129,9 +136,7 @@ describe('assetChecklistGridTable', () => {
 
     function inView(scrollTop, selectedRow = null) {
       scroller.$el.scrollTop = scrollTop
-      const table = ref()
-      renderWithProviders({ setup: () => () => h(AssetChecklistGridTable, { ...defaultProps, ref: table, gridData, visibleFields, selectedRow }) })
-      return table
+      return mountWithRef({ gridData, visibleFields, selectedRow })
     }
 
     it('is the top row\'s STIG once the selected row is scrolled off', () => {
@@ -154,8 +159,7 @@ describe('assetChecklistGridTable', () => {
   describe('jumpToStig', () => {
     it('sorts by STIG if it isn\'t, and returns the STIG\'s first row', async () => {
       const gridData = ['A', 'B', 'B'].map((benchmarkId, i) => ({ benchmarkId, ruleId: `SV-${i}` }))
-      const table = ref()
-      renderWithProviders({ setup: () => () => h(AssetChecklistGridTable, { ...defaultProps, ref: table, gridData, visibleFields: new Set(['benchmarkId', 'ruleId']) }) })
+      const table = mountWithRef({ gridData, visibleFields: new Set(['benchmarkId', 'ruleId']) })
       screen.getByTestId('mock-sort').click()
       await nextTick()
       expect(screen.getByTestId('mock-datatable').getAttribute('data-sort-field')).toBe('ruleId')

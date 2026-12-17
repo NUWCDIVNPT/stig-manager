@@ -3,6 +3,7 @@ import Popover from 'primevue/popover'
 import { computed, ref } from 'vue'
 import { useDismissPopovers } from '../../../shared/composables/useDismissPopovers.js'
 import { TOOLTIPS } from '../../../shared/lib/tooltips.js'
+import { headerPopoverPt } from '../lib/headerPopoverPt.js'
 
 // The All STIGs title as a button, opening a list of STIGs to jump to in the grid
 const props = defineProps({
@@ -41,10 +42,6 @@ function jump(benchmarkId) {
   popover.value.hide()
   emit('jump', benchmarkId)
 }
-
-const popoverPt = {
-  root: { style: '--p-popover-background: var(--color-background-light); --p-popover-border-color: var(--color-border-hover); --p-popover-content-padding: 0; box-shadow: 0 6px 24px rgba(0,0,0,0.6);' },
-}
 </script>
 
 <template>
@@ -52,7 +49,7 @@ const popoverPt = {
     {{ label }}
     <i class="pi pi-chevron-down stig-jump__caret" />
   </button>
-  <Popover ref="popover" :dismissable="false" :pt="popoverPt">
+  <Popover ref="popover" :dismissable="false" :pt="headerPopoverPt">
     <div class="stig-jump">
       <div v-tooltip.right="TOOLTIPS.assetReview.jumpToStig" class="stig-jump__heading">
         Jump to STIG
