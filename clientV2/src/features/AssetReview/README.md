@@ -129,7 +129,7 @@ A save goes:
 
 1. `ReviewEditPopover` emits `save` (the whole review) or `status-action` (status only).
 2. `AssetChecklistGrid` sends the request, then emits `review-saved`.
-3. `AssetReview` calls `upsertReview`, which updates the rows in place without a reload.
+3. `AssetReview` calls `upsertReview`, which updates the rows in place without a reload. It ignores a review of another asset, since a request can finish after the page has moved on.
 
 After a `PUT` the popover stays open until the request finishes. If it fails, the popover shows the error and keeps the user's text.
 
@@ -149,6 +149,8 @@ Submit All and Accept All act on the rows left after search and filters. They se
 | `isDirty` | `true` if a field differs from the row |
 | `buttonStates` | Text, enabled state, action and tooltip for each button |
 | `applyReviewData(data)` | Fills the form from another review |
+| `isAlreadyApplied(data)` | `true` if the form already matches another review |
+| `getApplyTooltip(data)` | Tooltip for that review's Apply button |
 
 ---
 

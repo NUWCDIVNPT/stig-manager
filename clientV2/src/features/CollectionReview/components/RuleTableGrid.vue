@@ -17,6 +17,7 @@ import ReviewEditPopover from '../../../components/common/ReviewEditPopover.vue'
 import ReviewTextCell from '../../../components/common/ReviewTextCell.vue'
 import StatusBadge from '../../../components/common/StatusBadge.vue'
 import StatusFooter from '../../../components/common/StatusFooter.vue'
+import { patchReview, putReview } from '../../../shared/api/reviewsApi.js'
 import { useAsyncState } from '../../../shared/composables/useAsyncState.js'
 import { useGridDensity } from '../../../shared/composables/useGridDensity.js'
 import { useGridSort } from '../../../shared/composables/useGridSort.js'
@@ -27,7 +28,6 @@ import { exportTimestamp } from '../../../shared/lib/exportCells.js'
 import { assetLabelsSortValue, reviewResultSortValue, statusSortValue } from '../../../shared/lib/gridSorts.js'
 import { formatReviewDate, statusPayloadForAction } from '../../../shared/lib/reviewFormUtils.js'
 import { getReviewFieldTooltipHtml, TOOLTIPS } from '../../../shared/lib/tooltips.js'
-import { patchReview, putReview } from '../../AssetReview/api/assetReviewApi.js'
 
 const props = defineProps({
   // Remembers the sort for the session under this key (the parent's useGridSearch stateKey)

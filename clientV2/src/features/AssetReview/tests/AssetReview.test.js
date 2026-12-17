@@ -84,7 +84,7 @@ vi.mock('primevue/splitterpanel', () => ({ default: { name: 'SplitterPanel', tem
 
 describe('assetReview.vue', () => {
   let mockRouterPush, mockRouterReplace
-  let mockLoadChecklist, mockUpsertReview, mockReloadRule, mockClearSelectedRule
+  let mockLoadChecklist, mockUpsertReview, mockReloadRule
 
   beforeEach(() => {
     vi.clearAllMocks()
@@ -94,7 +94,6 @@ describe('assetReview.vue', () => {
     mockLoadChecklist = vi.fn()
     mockUpsertReview = vi.fn()
     mockReloadRule = vi.fn()
-    mockClearSelectedRule = vi.fn()
 
     useRouter.mockReturnValue({ push: mockRouterPush, replace: mockRouterReplace })
     useRoute.mockReturnValue(reactive({
@@ -126,12 +125,10 @@ describe('assetReview.vue', () => {
     })
 
     useRuleDetail.mockReturnValue({
-      selectedRuleId: ref('V-123'),
       ruleContent: ref(null),
       isRuleLoading: ref(false),
       ruleContentError: ref(null),
       reloadRule: mockReloadRule,
-      clearSelectedRule: mockClearSelectedRule,
     })
 
     // Setup default API resolutions

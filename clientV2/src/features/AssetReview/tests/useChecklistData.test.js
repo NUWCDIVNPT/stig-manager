@@ -33,7 +33,7 @@ describe('useChecklistData', () => {
     const { ruleLookupMap, accessMode, loadChecklist } = setup()
     await loadChecklist()
 
-    expect(fetchAssetChecklists).toHaveBeenCalledWith('1', ['comment', 'detail'])
+    expect(fetchAssetChecklists).toHaveBeenCalledWith('1', ['comment', 'detail'], { signal: expect.any(AbortSignal) })
     expect([...ruleLookupMap.value.keys()]).toEqual(['STIG_A:SV-1', 'STIG_B:SV-1'])
     expect(accessMode.value).toBe('rw')
   })
@@ -106,6 +106,21 @@ describe('useChecklistData', () => {
       { benchmarkId: 'STIG_B', ruleId: 'SV-1', access: 'r', result: 'fail' },
       { benchmarkId: 'STIG_B', ruleId: 'SV-2', access: 'r', result: null },
     ])
+  })
+
+  it('drops a review that arrives after the view moved to another asset', async () => {
+    fetchAssetChecklists.mockResolvedValue([{ benchmarkId: 'STIG_A', ruleId: 'SV-1', access: 'rw', result: null }])
+    const assetId = ref('1')
+    const { gridData, loadChecklist, upsertReview } = useChecklistData({ assetId, benchmarkId: ref(), revisionStr: ref() })
+    await loadChecklist()
+    assetId.value = '2'
+    await loadChecklist()
+
+    upsertReview({ assetId: '1', ruleId: 'SV-1', result: 'fail' })
+    expect(gridData.value[0].result).toBeNull()
+
+    upsertReview({ assetId: '2', ruleId: 'SV-1', result: 'fail' })
+    expect(gridData.value[0].result).toBe('fail')
   })
 
   it('shows a saved review on the rows of other rules that share it, keeping each row\'s rule', async () => {

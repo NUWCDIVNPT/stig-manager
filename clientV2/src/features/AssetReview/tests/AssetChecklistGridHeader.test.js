@@ -181,12 +181,12 @@ describe('checklistGridHeader.vue', () => {
     })
 
     it('renders Writable access mode', () => {
-      createWrapper({ accessMode: 'rw' })
+      createWrapper({ accessMode: 'rw', stigAccess: [{ access: 'rw' }] })
       expect(screen.getByText('Writable')).toBeInTheDocument()
     })
 
     it('renders Read only access mode', () => {
-      createWrapper({ accessMode: 'r' })
+      createWrapper({ accessMode: 'r', stigAccess: [{ access: 'r' }] })
       expect(screen.getByText('Read only')).toBeInTheDocument()
     })
   })

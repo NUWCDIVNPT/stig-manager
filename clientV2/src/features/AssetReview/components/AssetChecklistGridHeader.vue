@@ -72,11 +72,8 @@ const props = defineProps({
     type: Boolean,
     default: false,
   },
-  showAccess: {
-    type: Boolean,
-    default: true,
-  },
-  // All STIGs: [{ benchmarkId, revisionStr, access }], one per STIG shown
+  // What the access badge describes, or empty for no badge. All STIGs: [{ benchmarkId, revisionStr, access }],
+  // one per STIG shown. A single STIG: [{ access }].
   stigAccess: {
     type: Array,
     default: () => [],
@@ -118,8 +115,7 @@ useDismissPopovers(assetDetails, stigAccessDetails)
 // All STIGs where some STIGs are writable and others read only
 const isPartlyWritable = computed(() => new Set(props.stigAccess.map(s => s.access)).size > 1)
 
-// The badge describes the STIGs shown; a single STIG has only accessMode
-const shownAccess = computed(() => props.stigAccess[0]?.access ?? accessMode.value)
+const shownAccess = computed(() => props.stigAccess[0]?.access)
 
 // Matches the Checklist menu panel; the vars also recolor the arrow
 const assetDetailsPt = {
@@ -292,7 +288,7 @@ function toggleChecklistMenu(event) {
           </div>
         </template>
       </div>
-      <div v-if="showAccess" class="checklist-grid__header-summary">
+      <div v-if="stigAccess.length" class="checklist-grid__header-summary">
         <button
           v-if="isPartlyWritable"
           type="button"

@@ -8,23 +8,17 @@ vi.mock('../api/assetReviewApi.js', () => ({
   fetchRule: vi.fn(),
 }))
 
-function setup({ ruleId = null, benchmarkId = 'RHEL_9', revisionStr = 'V2R1', selectedRuleId } = {}) {
+function setup({ ruleId = null, benchmarkId = 'RHEL_9', revisionStr = 'V2R1' } = {}) {
   const bId = ref(benchmarkId)
   const rev = ref(revisionStr)
-  const result = useRuleDetail({ benchmarkId: bId, revisionStr: rev, selectedRuleId: selectedRuleId ?? ref(ruleId) })
-  return { bId, rev, ...result }
+  const selectedRuleId = ref(ruleId)
+  return { bId, rev, selectedRuleId, ...useRuleDetail({ benchmarkId: bId, revisionStr: rev, selectedRuleId }) }
 }
 
 describe('useRuleDetail', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     fetchRule.mockImplementation(async (b, r, id) => ({ ruleId: id, title: `${b} ${r} ${id}` }))
-  })
-
-  it('uses the selection ref it is given (Asset Review passes one kept in ?ruleId)', () => {
-    const selectedRuleId = ref('SV-1')
-    const { selectedRuleId: returned } = setup({ selectedRuleId })
-    expect(returned).toBe(selectedRuleId)
   })
 
   it('loads a rule that is already selected when it starts (restored from the URL)', async () => {
@@ -80,7 +74,7 @@ describe('useRuleDetail', () => {
   // Switching assets in All STIGs leaves no STIG until the new rows load
   it.each([
     ['the STIG is no longer known', ({ bId }) => { bId.value = undefined }],
-    ['the selection is cleared', ({ clearSelectedRule }) => clearSelectedRule()],
+    ['the selection is cleared', ({ selectedRuleId }) => { selectedRuleId.value = null }],
   ])('drops a rule that arrives after %s', async (_, change) => {
     let finish
     fetchRule.mockReturnValueOnce(new Promise((resolve) => {
@@ -99,9 +93,9 @@ describe('useRuleDetail', () => {
   })
 
   it('clears the content when the selection is cleared', async () => {
-    const { clearSelectedRule, ruleContent } = setup({ ruleId: 'SV-1' })
+    const { selectedRuleId, ruleContent } = setup({ ruleId: 'SV-1' })
     await flushPromises()
-    clearSelectedRule()
+    selectedRuleId.value = null
     await flushPromises()
     expect(ruleContent.value).toBeNull()
   })

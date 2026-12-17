@@ -52,7 +52,7 @@ describe.each([
       canAccept: ref(false),
     })
     renderWithProviders(tab, {
-      props: { ruleId: 'SV-1', collectionId: 'c1', assetId: 'a1', accessMode: 'rw' },
+      props: { ruleId: 'SV-1', collectionId: 'c1', assetId: 'a1' },
       global: { provide: { reviewEditForm } },
     })
   }

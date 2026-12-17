@@ -13,9 +13,10 @@ describe('fetchAssetChecklists', () => {
       { benchmarkId: 'STIG_B', revisionStr: 'V2R3', access: 'r', checklist: [{ ruleId: 'SV-1', result: 'pass' }] },
     ])
 
-    const rows = await fetchAssetChecklists('1', ['comment', 'detail'])
+    const opts = { signal: new AbortController().signal }
+    const rows = await fetchAssetChecklists('1', ['comment', 'detail'], opts)
 
-    expect(apiCall).toHaveBeenCalledWith('getChecklistByAsset', { assetId: '1', format: 'json-access', projection: ['comment', 'detail'] })
+    expect(apiCall).toHaveBeenCalledWith('getChecklistByAsset', { assetId: '1', format: 'json-access', projection: ['comment', 'detail'] }, undefined, opts)
     expect(rows).toEqual([
       { ruleId: 'SV-1', result: 'pass', benchmarkId: 'STIG_A', revisionStr: 'V1R1', access: 'rw' },
       { ruleId: 'SV-2', result: null, benchmarkId: 'STIG_A', revisionStr: 'V1R1', access: 'rw' },

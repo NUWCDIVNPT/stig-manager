@@ -350,6 +350,7 @@ exports.queryChecklist = async function (inPredicates, projections = []) {
  * @returns {Promise<{benchmarkId: string, revisionStr: string, access: string, checklist: Object[]}[]>}
  */
 exports.queryChecklistByAsset = async function ({assetId, benchmarkIds, grant}, projections = []) {
+  if (!benchmarkIds.length) return []
   const columns = [
     ...checklistColumns(projections),
     'rev.benchmarkId',

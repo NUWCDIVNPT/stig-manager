@@ -169,10 +169,6 @@ useTrackRecentView(() => asset.value?.name && !checklistError.value && {
 // The tour points at the checklist and Rule panels, so it waits for them.
 offerTourWhen('assetReview', () => Boolean(asset.value && gridData.value?.length))
 
-function onGridRefresh() {
-  loadChecklist()
-}
-
 const checklistGrid = ref(null)
 
 onBeforeRouteLeave(() => !checklistGrid.value?.blockIfUnsaved())
@@ -225,7 +221,7 @@ onBeforeRouteUpdate((to, from) => to.path === from.path || !checklistGrid.value?
             :all-stigs="isAllStigs"
             @review-saved="upsertReview"
             @review-loaded="upsertReview"
-            @refresh="onGridRefresh"
+            @refresh="loadChecklist()"
           />
         </SplitterPanel>
         <SplitterPanel :size="25" :min-size="20">

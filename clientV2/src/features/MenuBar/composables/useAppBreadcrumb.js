@@ -38,7 +38,6 @@ const ALL_STIGS = ''
  * Each resolved item object structure:
  * { label: string, route?: object|string, isDropdown?: boolean, dropdownType?: string, pickerType?: string }
  */
-
 export function useAppBreadcrumb() {
   const route = useRoute()
   const router = useRouter()
@@ -63,11 +62,12 @@ export function useAppBreadcrumb() {
   const benchmarkId = computed(() => route.params.benchmarkId)
   const { selectedLabelNames, labelFilterParams } = useLabelFilterQuery()
 
+  // Breadcrumbs of all the matched routes (handles nested child routes)
+  const matchedBreadcrumbs = computed(() => route.matched.flatMap(m => m.meta?.breadcrumbs || []))
+
   // The STIG picker only renders on routes with a STIG dropdown crumb. Gate the STIG-list fetch
   // on this so plain collection tab routes don't pull /stigs for a hidden dropdown.
-  const showsStigPicker = computed(() =>
-    route.matched.some(r => r.meta.breadcrumbs?.some(b => b.dropdownType === 'stig')),
-  )
+  const showsStigPicker = computed(() => matchedBreadcrumbs.value.some(b => b.dropdownType === 'stig'))
 
   const { state: assetStigOptions, isLoading: isStigOptionsLoading, error: stigOptionsError, execute: loadAssetStigs } = useAsyncState(
     () => {
@@ -184,14 +184,7 @@ export function useAppBreadcrumb() {
 
   // Build the breadcrumb items from the active route's meta definition
   const breadcrumbItems = computed(() => {
-    // Collect all breadcrumbs from the matched routes (handles nested child routes)
-    const matchedBreadcrumbs = route.matched.flatMap(m => m.meta?.breadcrumbs || [])
-
-    if (matchedBreadcrumbs.length === 0) {
-      return []
-    }
-
-    return matchedBreadcrumbs.map((step) => {
+    return matchedBreadcrumbs.value.map((step) => {
       const label = typeof step.label === 'function' ? step.label(route, getCollectionName, asset) : step.label
       const routeLocation = typeof step.route === 'function' ? step.route(route) : step.route
 
@@ -226,7 +219,7 @@ export function useAppBreadcrumb() {
   }
 
   // STIG and revision pickers: same review, one param changed. The view's own keys
-  // (ruleId) are dropped because they belong to the old STIG or revision.
+  // (ruleId, stig) are dropped because they belong to the old STIG or revision.
   function navigateToStig(newBenchmarkId) {
     if (newBenchmarkId === ALL_STIGS) {
       router.push(linkTo(router, {

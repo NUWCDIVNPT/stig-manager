@@ -66,7 +66,7 @@ const props = defineProps({
     type: Number,
     required: true,
   },
-  // CSV export basename; the parent passes `${assetName}-${benchmarkId}` (legacy convention).
+  // CSV export basename; the parent passes `${assetName}-${benchmarkId}` (legacy convention), or `-all-stigs`.
   exportFilename: {
     type: String,
     default: 'Checklist',

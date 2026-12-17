@@ -221,19 +221,7 @@ paths:
             - ckl
             - cklb
             - json-access
-      - name: projection
-        in: query
-        description: Additional fields to include in JSON checklist responses.
-        schema:
-          type: array
-          items:
-            type: string
-            enum:
-              - rule
-              - detail
-              - comment
-        style: form
-        explode: true
+      - $ref: '#/components/parameters/ChecklistProjectionQuery'
     get:
       tags:
         - Asset
@@ -287,19 +275,7 @@ paths:
               - ckl
               - cklb
               - xccdf
-        - name: projection
-          in: query
-          description: Additional fields to include in JSON checklist responses.
-          schema:
-            type: array
-            items:
-              type: string
-              enum:
-                - rule
-                - detail
-                - comment
-          style: form
-          explode: true
+        - $ref: '#/components/parameters/ChecklistProjectionQuery'
       responses:
         '200':
           description: A JSON array of Checklist summary items or a CKL
@@ -10386,6 +10362,20 @@ components:
       description: A query parameter that identifies a STIG
       schema:
         $ref: '#/components/schemas/BenchmarkId'
+    ChecklistProjectionQuery:
+      name: projection
+      in: query
+      description: Additional fields to include in JSON checklist responses.
+      schema:
+        type: array
+        items:
+          type: string
+          enum:
+            - rule
+            - detail
+            - comment
+      style: form
+      explode: true
     CciProjectionQuery:
       name: projection
       in: query

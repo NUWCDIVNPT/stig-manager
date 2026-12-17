@@ -216,13 +216,14 @@ async function onConfirmBulk() {
   pendingAction.value = null
 }
 
-// All STIGs: one row per STIG left after search and filters, for the header's access summary
-const stigAccess = computed(() => props.allStigs
-  ? [...new Map(filteredRows.value.map(row => [row.benchmarkId, row])).values()]
-  : [])
-
-// No access to show while loading, on an asset with no STIGs, or when All STIGs' search matches nothing
-const showAccess = computed(() => (props.allStigs ? stigAccess.value : gridData.value).length > 0)
+// What the header's access badge describes: each STIG left after search and filters on All STIGs, else the one STIG.
+// Empty while loading, on an asset with no STIGs, or when All STIGs' search matches nothing.
+const stigAccess = computed(() => {
+  if (props.allStigs) {
+    return [...new Map(filteredRows.value.map(row => [row.benchmarkId, row])).values()]
+  }
+  return gridData.value.length ? [{ access: accessMode.value }] : []
+})
 
 const isSameRow = (a, b) => !!a && !!b && checklistRowKey(a) === checklistRowKey(b)
 
@@ -255,13 +256,8 @@ const { isLoading: isSavingStatus, execute: executeSaveStatus } = useAsyncState(
   async ({ ruleId, actionType }) => {
     const status = statusPayloadForAction(actionType)
     if (status === null) { return null }
-    const savedAssetId = assetId.value
-    const saved = await patchReview(collectionId.value, savedAssetId, ruleId, { status })
-    // Submit and Accept don't hold the reviewer here, so the grid may show
-    // another asset by now; rows merge by ruleId and would take this review.
-    if (String(assetId.value) === String(savedAssetId)) {
-      emit('review-saved', { ...saved, ruleId })
-    }
+    const saved = await patchReview(collectionId.value, assetId.value, ruleId, { status })
+    emit('review-saved', { ...saved, ruleId })
     return saved
   },
   { immediate: false },
@@ -289,7 +285,7 @@ const route = useRoute()
 
 // CSV export basename, matching the legacy client's `${assetName}-${benchmarkId}`.
 const exportFilename = computed(() =>
-  `${props.asset?.name ?? 'asset'}-${route.params.benchmarkId ?? 'all-stigs'}`,
+  `${props.asset?.name ?? 'asset'}-${props.allStigs ? 'all-stigs' : route.params.benchmarkId}`,
 )
 
 const { itemSize, gridStyle } = useGridDensity('asset-review-checklist')
@@ -315,12 +311,8 @@ async function hydrateReview(rowData) {
     return
   }
   try {
-    const loadedAssetId = assetId.value
-    const review = await fetchReview(collectionId.value, loadedAssetId, rowData.ruleId)
-    // As in executeSaveStatus: the grid may show another asset by now
-    if (String(assetId.value) === String(loadedAssetId)) {
-      emit('review-loaded', { ...review, ruleId: rowData.ruleId })
-    }
+    const review = await fetchReview(collectionId.value, assetId.value, rowData.ruleId)
+    emit('review-loaded', { ...review, ruleId: rowData.ruleId })
   }
   catch {
     // Attribution is informational; the popover still works from checklist data.
@@ -437,7 +429,6 @@ function onRowClick(event) {
       :access-mode="accessMode"
       :all-stigs="allStigs"
       :stig-access="stigAccess"
-      :show-access="showAccess"
       :can-accept="canAccept"
       :submit-count="submitPlan.eligible.length"
       :accept-count="acceptPlan.eligible.length"

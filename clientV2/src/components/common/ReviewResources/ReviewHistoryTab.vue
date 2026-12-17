@@ -11,7 +11,6 @@ import { getEngineDisplay, getResultDisplay } from '../../../shared/lib/checklis
 import { gridColumnPt } from '../../../shared/lib/dataTablePt.js'
 import { capitalize } from '../../../shared/lib/exportCells.js'
 import { reviewResultSortValue, statusSortValue } from '../../../shared/lib/gridSorts.js'
-import { getApplyReviewTooltip } from '../../../shared/lib/reviewButtonStates.js'
 import { rowHeightPx } from '../../../shared/lib/rowHeights.js'
 import EngineBadge from '../EngineBadge.vue'
 import GridFilterButton from '../GridFilterButton.vue'
@@ -41,24 +40,13 @@ const props = defineProps({
     type: [String, Number],
     default: null,
   },
-  accessMode: {
-    type: String,
-    default: 'r',
-  },
 })
 
 const emit = defineEmits(['apply-review'])
 
-const { ruleId, collectionId, assetId, accessMode } = toRefs(props)
+const { ruleId, collectionId, assetId } = toRefs(props)
 
-const reviewEditForm = inject('reviewEditForm')
-
-const {
-  formResult,
-  formDetail,
-  formComment,
-  editable,
-} = reviewEditForm
+const { editable, isAlreadyApplied, getApplyTooltip } = inject('reviewEditForm')
 
 const { state: fullReviewHistory, isLoading: isInternalHistoryLoading, execute: loadHistory } = useAsyncState(
   async () => {
@@ -109,18 +97,6 @@ const columnPt = {
 }
 
 const ROW_HEIGHT = rowHeightPx('control')
-
-const isAlreadyApplied = (data) => {
-  return data.result === formResult.value
-    && (data.detail ?? '') === formDetail.value
-    && (data.comment ?? '') === formComment.value
-}
-
-const getApplyTooltip = data => getApplyReviewTooltip({
-  accessMode: accessMode.value,
-  editable: editable.value,
-  alreadyApplied: isAlreadyApplied(data),
-})
 
 const dataTableRef = ref(null)
 

@@ -11,7 +11,6 @@ import { getEngineDisplay, getResultDisplay } from '../../../shared/lib/checklis
 import { gridColumnPt } from '../../../shared/lib/dataTablePt.js'
 import { capitalize } from '../../../shared/lib/exportCells.js'
 import { assetLabelsSortValue, reviewResultSortValue } from '../../../shared/lib/gridSorts.js'
-import { getApplyReviewTooltip } from '../../../shared/lib/reviewButtonStates.js'
 import { formatReviewDate } from '../../../shared/lib/reviewFormUtils.js'
 import { rowHeightPx } from '../../../shared/lib/rowHeights.js'
 import LabelsRow from '../../columns/LabelsRow.vue'
@@ -43,24 +42,13 @@ const props = defineProps({
     type: [String, Number],
     default: null,
   },
-  accessMode: {
-    type: String,
-    default: 'r',
-  },
 })
 
 const emit = defineEmits(['apply-review'])
 
-const { ruleId, collectionId, assetId, accessMode } = toRefs(props)
+const { ruleId, collectionId, assetId } = toRefs(props)
 
-const reviewEditForm = inject('reviewEditForm')
-
-const {
-  formResult,
-  formDetail,
-  formComment,
-  editable,
-} = reviewEditForm
+const { editable, isAlreadyApplied, getApplyTooltip } = inject('reviewEditForm')
 
 // Single-line rows at a fixed height, so cells centre vertically.
 const cellOptions = { verticalAlign: 'middle' }
@@ -77,18 +65,6 @@ const longTextPopover = ref(null)
 const showLongText = (event, label, text) => {
   longTextPopover.value?.show(event, label, text)
 }
-
-const isAlreadyApplied = (data) => {
-  return data.result === formResult.value
-    && (data.detail ?? '') === formDetail.value
-    && (data.comment ?? '') === formComment.value
-}
-
-const getApplyTooltip = data => getApplyReviewTooltip({
-  accessMode: accessMode.value,
-  editable: editable.value,
-  alreadyApplied: isAlreadyApplied(data),
-})
 
 const { state: otherReviews, isLoading, execute: loadOtherReviews } = useAsyncState(
   () => fetchOtherReviews(collectionId.value, ruleId.value),

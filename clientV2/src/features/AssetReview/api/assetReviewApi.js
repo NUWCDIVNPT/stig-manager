@@ -1,34 +1,24 @@
 import { apiCall } from '../../../shared/api/apiClient.js'
 import { filenameFromContentDisposition } from '../../../shared/lib/contentDisposition.js'
 
-export { fetchAsset, fetchAssetStigs } from '../../../shared/api/assetsApi.js'
-export { fetchCollection, fetchCollectionLabels } from '../../../shared/api/collectionsApi.js'
-export {
-  deleteReviewMetadataKey,
-  fetchOtherReviews,
-  fetchReview,
-  fetchReviewMetadata,
-  patchReview,
-  postReviewBatch,
-  putReview,
-  putReviewMetadataValue,
-} from '../../../shared/api/reviewsApi.js'
+export { fetchAsset } from '../../../shared/api/assetsApi.js'
+export { fetchCollection } from '../../../shared/api/collectionsApi.js'
 export { fetchRule } from '../../../shared/api/stigsApi.js'
 
-export function fetchChecklist(assetId, benchmarkId, revisionStr, projection) {
+export function fetchChecklist(assetId, benchmarkId, revisionStr, projection, opts) {
   return apiCall('getChecklistByAssetStig', {
     assetId,
     benchmarkId,
     revisionStr,
     format: 'json-access',
     projection,
-  })
+  }, undefined, opts)
 }
 
 // Every STIG on the asset at its Collection default revision. The API groups rules by STIG;
 // the grid needs flat rows, so each row gets its STIG's benchmarkId, revisionStr and access.
-export async function fetchAssetChecklists(assetId, projection) {
-  const stigs = await apiCall('getChecklistByAsset', { assetId, format: 'json-access', projection })
+export async function fetchAssetChecklists(assetId, projection, opts) {
+  const stigs = await apiCall('getChecklistByAsset', { assetId, format: 'json-access', projection }, undefined, opts)
   return stigs.flatMap(({ benchmarkId, revisionStr, access, checklist }) =>
     checklist.map(row => ({ ...row, benchmarkId, revisionStr, access })),
   )

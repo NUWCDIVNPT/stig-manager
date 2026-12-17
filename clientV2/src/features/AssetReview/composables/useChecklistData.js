@@ -12,29 +12,27 @@ export function useChecklistData({ assetId, benchmarkId, revisionStr }) {
     error: checklistError,
     execute: loadChecklist,
   } = useAsyncState(
-    // markRaw: rows are only ever replaced whole, and tracking every field of every row is slow on All STIGs
-    // signal is aborted once a newer load starts: its rows are dropped, so its access must be too
     async ({ signal }) => {
-      // No STIG is All STIGs, where access is per row
-      if (!benchmarkId.value) {
-        const rows = await fetchAssetChecklists(assetId.value, ['comment', 'detail'])
-        if (!signal.aborted) {
-          accessMode.value = rows.some(r => r.access === 'rw') ? 'rw' : 'r'
-        }
-        return rows.map(row => markRaw(row))
-      }
+      const projection = ['comment', 'detail']
       const stig = benchmarkId.value
-      const response = await fetchChecklist(
-        assetId.value,
-        stig,
-        revisionStr.value,
-        ['comment', 'detail'],
-      )
-      if (!signal.aborted) {
-        accessMode.value = response.access ?? 'r'
+      let rows, access
+      if (stig) {
+        const response = await fetchChecklist(assetId.value, stig, revisionStr.value, projection, { signal })
+        access = response.access ?? 'r'
+        // Rows get the route's STIG, so they key the same way as All STIGs rows
+        rows = (response.checklist ?? []).map(row => ({ ...row, benchmarkId: stig }))
       }
-      // Rows get the route's STIG, so they key the same way as All STIGs rows
-      return (response.checklist ?? []).map(row => markRaw({ ...row, benchmarkId: stig }))
+      else {
+        // No STIG is All STIGs, where access is per row
+        rows = await fetchAssetChecklists(assetId.value, projection, { signal })
+        access = rows.some(r => r.access === 'rw') ? 'rw' : 'r'
+      }
+      // Aborted once a newer load starts: these rows are dropped, so their access must be too
+      if (!signal.aborted) {
+        accessMode.value = access
+      }
+      // markRaw: rows are only ever replaced whole, and tracking every field of every row is slow on All STIGs
+      return rows.map(row => markRaw(row))
     },
     { immediate: false, initialState: [] },
   )
@@ -52,10 +50,14 @@ export function useChecklistData({ assetId, benchmarkId, revisionStr }) {
   // ruleIds are all the rules sharing this review: one review covers a check in every STIG that has it.
   // Its ruleId and access aren't per STIG, so rows keep their own.
   function upsertReview(review) {
+    // A request can outlast its asset's grid, and rows merge by ruleId, so another asset's rows would take its review
+    if (review.assetId != null && String(review.assetId) !== String(assetId.value)) {
+      return
+    }
     const ruleIds = new Set([review.ruleId, ...(review.ruleIds ?? [])])
     checklistData.value.forEach((row, idx) => {
       if (ruleIds.has(row.ruleId)) {
-        checklistData.value[idx] = { ...row, ...review, ruleId: row.ruleId, access: row.access }
+        checklistData.value[idx] = markRaw({ ...row, ...review, ruleId: row.ruleId, access: row.access })
       }
     })
   }

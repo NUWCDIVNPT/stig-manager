@@ -206,24 +206,7 @@ describe('assetChecklistGrid unsaved edits', () => {
     expect(popoverApi.openForRow).toHaveBeenCalled()
   })
 
-  it('drops a Submit result that returns after the grid moved to another asset', async () => {
-    let finish
-    patchReview.mockReturnValueOnce(new Promise((resolve) => {
-      finish = resolve
-    }))
-    const { emitted, rerender } = render()
-    await fireEvent.click(await screen.findByTestId('open-r1'))
-    await fireEvent.click(screen.getByTestId('trigger-status'))
-
-    await rerender({ assetId: 'a2' })
-    finish({ status: { label: 'submitted' } })
-    await waitFor(() => expect(patchReview).toHaveBeenCalledWith('c1', 'a1', 'r1', expect.anything()))
-    await new Promise(r => setTimeout(r, 0))
-
-    expect(emitted()['review-saved']).toBeUndefined()
-  })
-
-  it('merges a Submit result for the asset still shown', async () => {
+  it('emits a Submit result for the page to merge', async () => {
     patchReview.mockResolvedValueOnce({ status: { label: 'submitted' } })
     const { emitted } = render()
     await fireEvent.click(await screen.findByTestId('open-r1'))
@@ -232,23 +215,7 @@ describe('assetChecklistGrid unsaved edits', () => {
     await waitFor(() => expect(emitted()['review-saved']).toHaveLength(1))
   })
 
-  it('drops a full review that arrives after the grid moved to another asset', async () => {
-    let finish
-    fetchReview.mockReturnValueOnce(new Promise((resolve) => {
-      finish = resolve
-    }))
-    const { emitted, rerender } = render()
-    await fireEvent.click(await screen.findByTestId('open-r1'))
-    expect(fetchReview).toHaveBeenCalledWith('c1', 'a1', 'r1')
-
-    await rerender({ assetId: 'a2' })
-    finish({ result: 'fail', detail: 'from a1' })
-    await new Promise(r => setTimeout(r, 0))
-
-    expect(emitted()['review-loaded']).toBeUndefined()
-  })
-
-  it('merges the full review for the asset still shown', async () => {
+  it('emits the full review for the page to merge', async () => {
     fetchReview.mockResolvedValueOnce({ result: 'pass', username: 'u' })
     const { emitted } = render()
     await fireEvent.click(await screen.findByTestId('open-r1'))

@@ -655,7 +655,6 @@ defineExpose({ openForRow, hide, isDirty, triggerUnsavedWarning })
             :rule-id="selectedRuleId"
             :collection-id="collectionId"
             :asset-id="assetId"
-            :access-mode="accessMode"
             :current-review="currentReview"
             :enabled-tabs="props.enabledTabs"
             @apply-review="applyReviewData"
