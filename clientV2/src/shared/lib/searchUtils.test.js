@@ -57,6 +57,18 @@ describe('highlightText', () => {
     )
     expect(highlightText('file.txt', '.')).toContain('<mark class="search-highlight">.</mark>')
   })
+
+  it.each([
+    ['Users & Groups', 'p', 'Users &amp; Grou[p]s'],
+    ['Users & Groups', '&', 'Users [&amp;] Groups'],
+    ['Users & Groups', 's & g', 'User[s &amp; G]roups'],
+    ['Sample & Test', 'amp', 'S[amp]le &amp; Test'],
+    ['Set "audit" to on', 't', 'Se[t] &quot;audi[t]&quot; [t]o on'],
+    ['timeout <= 900', 't', '[t]imeou[t] &lt;= 900'],
+  ])('should highlight %j searched for %j without breaking entities', (text, term, expected) => {
+    const marked = expected.replaceAll('[', '<mark class="search-highlight">').replaceAll(']', '</mark>')
+    expect(highlightText(text, term)).toBe(marked)
+  })
 })
 
 describe('fieldMatches', () => {
