@@ -23,10 +23,6 @@ const props = defineProps({
     type: [String, Number],
     default: null,
   },
-  accessMode: {
-    type: String,
-    default: 'r',
-  },
   currentReview: {
     type: Object,
     default: null,
@@ -148,8 +144,6 @@ const tabPt = {
             :rule-id="ruleId"
             :collection-id="collectionId"
             :asset-id="assetId"
-            :access-mode="accessMode"
-            :current-review="currentReview"
             @apply-review="emit('apply-review', $event)"
           />
         </TabPanel>
@@ -164,8 +158,6 @@ const tabPt = {
             :rule-id="ruleId"
             :collection-id="collectionId"
             :asset-id="assetId"
-            :access-mode="accessMode"
-            :current-review="currentReview"
             @apply-review="emit('apply-review', $event)"
           />
         </TabPanel>

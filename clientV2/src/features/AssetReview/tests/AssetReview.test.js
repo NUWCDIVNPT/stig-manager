@@ -5,10 +5,11 @@ import { nextTick, reactive, ref } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 
 // API Mocks
-import { fetchAsset, fetchCollection } from '../api/assetReviewApi.js'
+import { fetchAsset, fetchChecklist, fetchCollection } from '../api/assetReviewApi.js'
 
 // Composables Mocks
 import { useCurrentUser } from '../../../shared/composables/useCurrentUser.js'
+import { useGlobalError } from '../../../shared/composables/useGlobalError.js'
 import { useTrackRecentView } from '../../../shared/composables/useRecentViews.js'
 import { useStigRevisions } from '../../../shared/composables/useStigRevisions.js'
 import { useChecklistData } from '../composables/useChecklistData.js'
@@ -19,6 +20,8 @@ import AssetReview from '../components/AssetReview.vue'
 
 vi.mock('../api/assetReviewApi.js', () => ({
   fetchAsset: vi.fn(),
+  fetchAssetChecklists: vi.fn(),
+  fetchChecklist: vi.fn(),
   fetchCollection: vi.fn(),
 }))
 
@@ -57,10 +60,10 @@ const gridApi = vi.hoisted(() => ({ blockIfUnsaved: vi.fn(() => false) }))
 vi.mock('../components/AssetChecklistGrid.vue', () => ({
   default: {
     name: 'AssetChecklistGrid',
-    props: ['gridData', 'isChecklistLoading', 'selectedRuleId', 'selectRule'],
+    props: ['gridData', 'isChecklistLoading', 'selectedRow', 'selectRow'],
     template: `
       <div data-testid="mock-checklist-grid">
-        <button data-testid="emit-select-rule" @click="selectRule('V-456')">Select Rule</button>
+        <button data-testid="emit-select-rule" @click="selectRow({ benchmarkId: 'bench-1', ruleId: 'V-456' })">Select Rule</button>
         <button data-testid="emit-refresh" @click="$emit('refresh')">Refresh</button>
         <button data-testid="emit-review-saved" @click="$emit('review-saved', { ruleId: 'V-123', result: 'pass' })">Save Review</button>
       </div>
@@ -73,7 +76,7 @@ vi.mock('../components/AssetChecklistGrid.vue', () => ({
 }))
 
 vi.mock('../../../components/common/RuleInfo.vue', () => ({
-  default: { name: 'RuleInfo', template: '<div data-testid="mock-rule-info"></div>' },
+  default: { name: 'RuleInfo', emits: ['retry'], template: '<button data-testid="mock-rule-retry" @click="$emit(\'retry\')"></button>' },
 }))
 
 // PrimeVue mocks
@@ -82,7 +85,7 @@ vi.mock('primevue/splitterpanel', () => ({ default: { name: 'SplitterPanel', tem
 
 describe('assetReview.vue', () => {
   let mockRouterPush, mockRouterReplace
-  let mockLoadChecklist, mockUpsertReview, mockSelectRule, mockClearSelectedRule
+  let mockLoadChecklist, mockUpsertReview, mockReloadRule
 
   beforeEach(() => {
     vi.clearAllMocks()
@@ -91,11 +94,11 @@ describe('assetReview.vue', () => {
     mockRouterReplace = vi.fn()
     mockLoadChecklist = vi.fn()
     mockUpsertReview = vi.fn()
-    mockSelectRule = vi.fn()
-    mockClearSelectedRule = vi.fn()
+    mockReloadRule = vi.fn()
 
     useRouter.mockReturnValue({ push: mockRouterPush, replace: mockRouterReplace })
     useRoute.mockReturnValue(reactive({
+      name: 'collection-asset-review',
       params: {
         collectionId: 'coll-1',
         assetId: 'asset-1',
@@ -123,13 +126,10 @@ describe('assetReview.vue', () => {
     })
 
     useRuleDetail.mockReturnValue({
-      selectedRuleId: ref('V-123'),
-      selectedChecklistItem: ref(null),
       ruleContent: ref(null),
       isRuleLoading: ref(false),
       ruleContentError: ref(null),
-      selectRule: mockSelectRule,
-      clearSelectedRule: mockClearSelectedRule,
+      reloadRule: mockReloadRule,
     })
 
     // Setup default API resolutions
@@ -203,6 +203,23 @@ describe('assetReview.vue', () => {
       await flushPromises()
       expect(mockForget).not.toHaveBeenCalled()
     })
+
+    it('opens the error modal for a failed checklist, unless the URL is bad', () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      const { error, clearError } = useGlobalError()
+      clearError()
+      createWrapper()
+      const { onError } = useChecklistData.mock.calls[0][0]
+
+      for (const status of [400, 403, 404]) {
+        onError({ status, message: 'Bad URL' })
+      }
+      expect(error.value).toBeNull()
+
+      onError({ status: 500, message: 'Server error' })
+      expect(error.value.message).toBe('Server error')
+      clearError()
+    })
   })
 
   describe('route param changes', () => {
@@ -250,6 +267,90 @@ describe('assetReview.vue', () => {
       selectedRuleId.value = 'V-456'
       await nextTick()
       expect(mockRouterReplace).toHaveBeenCalledWith({ query: { ruleId: 'V-456' } })
+    })
+  })
+
+  describe('all STIGs', () => {
+    beforeEach(() => {
+      const route = useRoute()
+      route.name = 'collection-asset-review-all'
+      route.params = { collectionId: 'coll-1', assetId: 'asset-1' }
+    })
+
+    it('loads the checklist without a STIG in the route', async () => {
+      createWrapper()
+      await flushPromises()
+
+      expect(mockLoadChecklist).toHaveBeenCalledTimes(1)
+    })
+
+    it('keeps the selected row\'s STIG in ?stig beside ?ruleId', async () => {
+      createWrapper()
+      await flushPromises()
+
+      await fireEvent.click(screen.getByTestId('emit-select-rule'))
+      await flushPromises()
+      expect(mockRouterReplace).toHaveBeenLastCalledWith({ query: { ruleId: 'V-456', stig: 'bench-1' } })
+    })
+
+    it('gives the rule panel the selected row\'s STIG and revision, when two STIGs have the rule', async () => {
+      useRoute().query = { ruleId: 'SV-2', stig: 'bench-2' }
+      useChecklistData.mockReturnValue({
+        ...useChecklistData(),
+        ruleLookupMap: ref(new Map([
+          ['bench-1:SV-2', { ruleId: 'SV-2', benchmarkId: 'bench-1', revisionStr: 'V1R1' }],
+          ['bench-2:SV-2', { ruleId: 'SV-2', benchmarkId: 'bench-2', revisionStr: 'V2R3' }],
+        ])),
+      })
+      createWrapper()
+      await flushPromises()
+
+      const { benchmarkId, revisionStr } = useRuleDetail.mock.calls[0][0]
+      expect(benchmarkId.value).toBe('bench-2')
+      expect(revisionStr.value).toBe('V2R3')
+    })
+
+    it('describes its recent view apart from the asset\'s single STIGs', async () => {
+      createWrapper()
+      await flushPromises()
+
+      const [describeView] = useTrackRecentView.mock.calls[0]
+      expect(describeView()).toEqual({
+        type: 'asset-review',
+        section: 'all-stigs',
+        collectionId: 'coll-1',
+        assetId: 'asset-1',
+        label: 'Test Asset / All STIGs',
+      })
+    })
+
+    it('drops only its own recent view when the checklist fails to load', async () => {
+      const checklistError = ref(null)
+      useChecklistData.mockReturnValue({ ...useChecklistData(), checklistError })
+      createWrapper()
+      await flushPromises()
+
+      checklistError.value = { status: 400, message: 'Bad request' }
+      await flushPromises()
+      expect(mockForget).toHaveBeenCalledWith({ type: 'asset-review', section: 'all-stigs', collectionId: 'coll-1', assetId: 'asset-1' })
+    })
+
+    it('keeps ?ruleId in sync after switching from one STIG (same view, other route)', async () => {
+      const route = useRoute()
+      route.name = 'collection-asset-review'
+      route.params = { collectionId: 'coll-1', assetId: 'asset-1', benchmarkId: 'bench-1', revisionStr: 'rev-1' }
+      createWrapper()
+      await flushPromises()
+      const { selectedRuleId } = useRuleDetail.mock.calls[0][0]
+
+      route.name = 'collection-asset-review-all'
+      route.params = { collectionId: 'coll-1', assetId: 'asset-1' }
+      route.path = '/collection/coll-1/asset/asset-1/stigs'
+      await nextTick()
+      selectedRuleId.value = 'SV-9'
+      await nextTick()
+
+      expect(mockRouterReplace).toHaveBeenCalledWith({ query: { ruleId: 'SV-9' } })
     })
   })
 
@@ -408,18 +509,44 @@ describe('assetReview.vue', () => {
       await fireEvent.click(retryBtn)
       expect(mockLoadChecklist).toHaveBeenCalled()
     })
+
+    // Uses the real loader, whose arguments a click event must not displace
+    it('shows the checklist again when Retry succeeds', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      const actual = await vi.importActual('../composables/useChecklistData.js')
+      useChecklistData.mockImplementation(actual.useChecklistData)
+      fetchChecklist
+        .mockRejectedValueOnce(new Error('Network Failure'))
+        .mockResolvedValueOnce({ access: 'rw', checklist: [{ ruleId: 'V-123' }] })
+
+      createWrapper()
+      await flushPromises()
+      expect(screen.getByText(/Could not load checklist: Network Failure/i)).toBeInTheDocument()
+
+      await fireEvent.click(screen.getByRole('button', { name: /Retry/i }))
+      await flushPromises()
+
+      expect(fetchChecklist).toHaveBeenCalledTimes(2)
+      expect(screen.queryByText(/Could not load checklist/i)).not.toBeInTheDocument()
+      expect(screen.getByTestId('mock-checklist-grid')).toBeInTheDocument()
+    })
   })
 
   describe('child Component Interactions', () => {
-    it('passes rule selection down to selectRule', async () => {
+    it('reloads the rule when the Rule panel\'s Retry is clicked', async () => {
+      createWrapper()
+      await flushPromises()
+      await fireEvent.click(screen.getByTestId('mock-rule-retry'))
+      expect(mockReloadRule).toHaveBeenCalledTimes(1)
+    })
+
+    it('writes the grid\'s selection to ?ruleId alone, since the route names the STIG', async () => {
       createWrapper()
       await flushPromises()
 
-      const selectBtn = screen.getByTestId('emit-select-rule')
-      await fireEvent.click(selectBtn)
-
-      // In AssetReview, it binds :select-rule="selectRule" from useRuleDetail directly to the grid
-      expect(mockSelectRule).toHaveBeenCalledWith('V-456')
+      await fireEvent.click(screen.getByTestId('emit-select-rule'))
+      await flushPromises()
+      expect(mockRouterReplace).toHaveBeenLastCalledWith({ query: { ruleId: 'V-456' } })
     })
 
     it('triggers upsertReview when grid emits review-saved', async () => {
@@ -429,7 +556,7 @@ describe('assetReview.vue', () => {
       const saveBtn = screen.getByTestId('emit-review-saved')
       await fireEvent.click(saveBtn)
 
-      expect(mockUpsertReview).toHaveBeenCalledWith('V-123', expect.objectContaining({ ruleId: 'V-123', result: 'pass' }))
+      expect(mockUpsertReview).toHaveBeenCalledWith(expect.objectContaining({ ruleId: 'V-123', result: 'pass' }))
     })
 
     it('triggers loadChecklist when grid emits refresh', async () => {

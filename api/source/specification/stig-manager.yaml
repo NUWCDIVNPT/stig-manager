@@ -220,21 +220,31 @@ paths:
           enum:
             - ckl
             - cklb
+            - json-access
+      - $ref: '#/components/parameters/ChecklistProjectionQuery'
     get:
       tags:
         - Asset
-      summary: Return a multi-STIG CKL for an Asset and its mapped STIGs
+      summary: Return a multi-STIG CKL(B) file, or a JSON checklist for each STIG, for an Asset and its mapped STIGs
+      description: |
+        All formats use the Collection's default revision of each requested STIG.
+
+        The `json-access` format returns an array with one item per STIG, ordered by `benchmarkId`. Each item has the STIG's `benchmarkId` and `revisionStr`, the requester's `access` to that Asset/STIG, and a `checklist` with one entry per Rule, including Rules without a Review.
       operationId: getChecklistByAsset
       responses:
         '200':
-          description: Review response
+          description: A CKL, CKLB, or JSON array with one Checklist per STIG
           content:
             application/xml:
               schema:
                 $ref: '#/components/schemas/ChecklistCkl'
             application/json:
               schema:
-                $ref: '#/components/schemas/ChecklistCklb'
+                oneOf:
+                  - $ref: '#/components/schemas/ChecklistAsset'
+                  - $ref: '#/components/schemas/ChecklistCklb'
+        '204':
+          description: No content because the Asset has no STIGs or none of the requested STIGs. The `json-access` format returns an empty array instead.
         default:
           description: unexpected error
           content:
@@ -267,19 +277,7 @@ paths:
               - ckl
               - cklb
               - xccdf
-        - name: projection
-          in: query
-          description: Additional fields to include in JSON checklist responses.
-          schema:
-            type: array
-            items:
-              type: string
-              enum:
-                - rule
-                - detail
-                - comment
-          style: form
-          explode: true
+        - $ref: '#/components/parameters/ChecklistProjectionQuery'
       responses:
         '200':
           description: A JSON array of Checklist summary items or a CKL
@@ -6327,6 +6325,25 @@ components:
           type: string
         system:
           type: string
+    ChecklistAsset:
+      type: array
+      items:
+        additionalProperties: false
+        type: object
+        required:
+          - access
+          - benchmarkId
+          - checklist
+          - revisionStr
+        properties:
+          access:
+            $ref: '#/components/schemas/AclRuleAccess'
+          benchmarkId:
+            $ref: '#/components/schemas/BenchmarkId'
+          checklist:
+            $ref: '#/components/schemas/ChecklistAssetStig'
+          revisionStr:
+            $ref: '#/components/schemas/RevisionStr'
     ChecklistAssetStig:
       type: array
       items:
@@ -10347,6 +10364,20 @@ components:
       description: A query parameter that identifies a STIG
       schema:
         $ref: '#/components/schemas/BenchmarkId'
+    ChecklistProjectionQuery:
+      name: projection
+      in: query
+      description: Additional fields to include in JSON checklist responses.
+      schema:
+        type: array
+        items:
+          type: string
+          enum:
+            - rule
+            - detail
+            - comment
+      style: form
+      explode: true
     CciProjectionQuery:
       name: projection
       in: query

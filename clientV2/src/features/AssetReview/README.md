@@ -1,6 +1,15 @@
 # AssetReview Feature
 
-This feature renders the full Asset Review page — a split-pane UI where a user selects a rule from a checklist grid on the left and edits/submits a review via a popover, while inspecting rule details in a panel on the right.
+The Asset Review page. The left pane is an asset's checklist grid, where clicking a row opens a popover to edit its review. The right pane shows the selected rule's content.
+
+The page has two routes, both rendered by `AssetReview.vue`:
+
+| Route name | Path | Rows |
+|---|---|---|
+| `collection-asset-review` | `/collection/:collectionId/asset/:assetId/stig/:benchmarkId/revision/:revisionStr` | One STIG revision |
+| `collection-asset-review-all` | `/collection/:collectionId/asset/:assetId/stigs` | Every STIG on the asset |
+
+The router reuses the component between them and between assets, so anything that depends on the route has to watch its params.
 
 ---
 
@@ -9,169 +18,158 @@ This feature renders the full Asset Review page — a split-pane UI where a user
 ```
 src/features/AssetReview/
 ├── api/
-│   └── assetReviewApi.js         # All API calls for this feature
+│   └── assetReviewApi.js              # Checklist fetches and export; re-exports the shared calls the feature uses
 ├── components/
-│   ├── AssetReview.vue            # Feature root / "store" component
-│   ├── assetChecklistGrid.vue          # Left pane: grid + popover controller
-│   ├── AssetChecklistGridHeader.vue    # Toolbar above the grid
-│   ├── AssetChecklistGridTable.vue     # Pure PrimeVue DataTable wrapper
-│   └── RuleDetailPanel.vue        # Right pane: rule content / detail panel
+│   ├── AssetReview.vue                # Page: route, data, selection
+│   ├── AssetChecklistGrid.vue         # Left pane: search, filters, popover, saving
+│   ├── AssetChecklistGridHeader.vue   # Toolbar above the grid
+│   ├── AssetChecklistGridTable.vue    # PrimeVue DataTable and footer
+│   ├── BulkStatusConfirmModal.vue     # Confirms Submit All / Accept All
+│   └── ReviewStatusTextTab.vue        # Unused; the live one is in components/common/ReviewResources/
 ├── composables/
-│   ├── useChecklistData.js        # Fetches and caches the checklist array
-│   ├── useChecklistDisplayMode.js # Controls column visibility and row height
-│   ├── useReviewActions.js        # PUT/PATCH API + optimistic grid updates
-│   └── useRuleDetail.js           # Fetches rule content and current review on selection
+│   ├── useChecklistData.js            # Loads the checklist and merges saved reviews into it
+│   ├── useRuleDetail.js               # Loads the selected rule's content
+│   └── useBulkReviewStatus.js         # Submit All / Accept All plans and batch write
 ├── lib/
-│   ├── checklistUtils.js          # Pure helpers: getResultDisplay, getEngineDisplay, severityMap
-│   └── labels.js                  # Label color utilities
-└── test/
-    └── checklistUtils.test.js
+│   ├── assetReviewSearchKey.js        # Key the grid's search, filters and sort are remembered under
+│   ├── bulkReviewStatus.js            # Which rows a bulk action takes and why it skips the rest
+│   └── checklistRowKey.js             # A row's identity: benchmarkId:ruleId
+├── test/                              # Tests for shared/lib/checklistUtils.js
+└── tests/                             # Tests for this feature
 ```
+
+Shared with Collection Review, so kept outside the feature:
+
+- `components/common/ReviewEditPopover.vue` and its tabs in `components/common/ReviewResources/`
+- `components/common/RuleInfo.vue`
+- `shared/composables/useReviewEditForm.js`
+- `shared/lib/reviewButtonStates.js`, `shared/lib/reviewFormUtils.js`, `shared/lib/checklistUtils.js`
 
 ---
 
-## State Architecture
+## Who Owns What
 
-`AssetReview.vue` is the **feature root**. It is the single source of truth — it initializes all composables and passes state downward via **explicit props**.
+State passes down as props and comes back up as events.
 
 ```
-AssetReview.vue  (maintains feature state)
-├── assetChecklistGrid.vue              (props: gridData, selectedRuleId, asset, revisionInfo, fieldSettings, canAccept, isSaving, saveError, currentReview)
-│   ├── AssetChecklistGridHeader.vue    (props: asset, revisionInfo, accessMode)
-│   ├── AssetChecklistGridTable.vue     (props: gridData, selectedRow)
-│   └── ReviewEditPopover.vue      (props: currentReview, selectedRuleId, collectionId, assetId, fieldSettings, accessMode, canAccept, isSaving, saveError; provide → 'reviewEditForm')
-│       └── ReviewResources.vue    (common)
-│           ├── ReviewHistoryTab.vue
-│           ├── ReviewOtherAssetsTab.vue
-│           ├── ReviewStatusTextTab.vue
-└── RuleInfo.vue                   (props: ruleContent, selectedChecklistItem)
+AssetReview.vue
+├── AssetChecklistGrid.vue
+│   ├── AssetChecklistGridHeader.vue
+│   ├── AssetChecklistGridTable.vue
+│   ├── ReviewEditPopover.vue
+│   │   └── ReviewResources.vue
+│   └── BulkStatusConfirmModal.vue
+└── RuleInfo.vue
 ```
 
-### Why Props-Down instead of `provide`/`inject`?
+**`AssetReview.vue`** owns:
 
-We transitioned the UI children to use **explicit props** instead of the "magic" `assetReviewContext` injection to improve:
-1. **Portability**: Components like `ReviewEditPopover` can now be reused in other features (e.g., `CollectionReview`) by simply passing the required data.
-2. **Explicitness**: Component dependencies are now clear from their interfaces.
-3. **Testability**: Easier isolation for unit tests.
+- the asset and Collection. A 400, 403 or 404 on either goes to the not-found page.
+- field settings and `canAccept`, from the Collection's settings and the user's role
+- the checklist rows (`useChecklistData`). A failed load leaves a message and Retry in place of the grid. It also opens the global error modal, except on a 400, 403 or 404 (e.g. a STIG no longer assigned to the asset).
+- the selected row, kept in the URL
+- the selected rule's content (`useRuleDetail`)
 
-`ReviewEditPopover` still uses `provide('reviewEditForm')` for its local form state, as this state is purely internal to the popover and its tabs.
+**`AssetChecklistGrid.vue`** owns:
+
+- search, filters, column visibility and density
+- the row being edited, and saving its review
+- bulk actions (`useBulkReviewStatus`)
+
+It emits:
+
+| Event | When | The page |
+|---|---|---|
+| `review-saved` | A save succeeded | Merges the review into its rows |
+| `review-loaded` | A reviewed row was opened for the first time and its full review fetched | Merges the review into its rows |
+| `refresh` | Refresh was clicked, results were imported, or a bulk action finished | Reloads the checklist |
 
 ---
 
-## Composable Dependency Chain
+## Rows and Selection
 
-The composables are initialized in order in `AssetReview.vue` because each one depends on the output of the previous:
+A rule can be in more than one of an asset's STIGs, so a rule ID does not identify a row. Use `checklistRowKey(row)`, which is `benchmarkId:ruleId`. `useChecklistData` adds the route's `benchmarkId` to single-STIG rows so that both routes key the same way.
 
-```
-useChecklistData({ assetId, benchmarkId, revisionStr })
-  └─ returns: gridData, ruleLookupMap, upsertReview, accessMode
-
-useRuleDetail({ ruleLookupMap, collectionId, assetId, ... })
-  └─ returns: selectedRuleId, currentReview, selectRule
-
-useReviewActions({ collectionId, assetId }, { gridData, upsertReview, currentReview })
-  └─ returns: saveFullReview, saveStatusAction, isSaving, saveError
-```
+The selection is in the query string, so reload, Back and links restore it: `?ruleId`, plus `?stig` on the all-STIGs route. If the selected row is missing or hidden by the filters, the grid selects the first row shown.
 
 ---
 
-## `assetReviewContext` — What Gets Provided
+## All STIGs
 
-| Key | Type | Source | Purpose |
+With no `benchmarkId` in the route, `useChecklistData` calls `getChecklistByAsset` instead of `getChecklistByAssetStig`. It returns one checklist per STIG, at the Collection's default revision. `fetchAssetChecklists` flattens them into rows, and every row carries its own `benchmarkId`, `revisionStr` and `access`.
+
+Differences from a single STIG:
+
+- **STIG column:** comes first, shows the revision, and can be filtered by STIG. The grid's CSV has the revision in its own column.
+- **Line between STIGs:** while sorted by STIG, the last row of each STIG has a stronger line under it. The line takes its extra pixel from the row's padding, because the virtual scroller needs every row the same height.
+- **Columns:** Group is hidden by default to make room for STIG, so column choices are saved apart from the single-STIG ones.
+- **Access is per row:** the popover gets the edited row's `access`. Read-only rows show an icon and are skipped by bulk actions, whose confirm box counts them. They are also dimmed, unless the whole asset is read only.
+- **Header access badge:** describes the STIGs left after search and filters. When their access is mixed, it shows "Partly writable" with a list of them. With no rows to describe, there is no badge.
+- **Shared reviews:** a review belongs to an asset and a check, not a STIG, so rows in different STIGs can share one, even under different rule IDs. The API lists them in the review's `ruleIds`. Saving updates all their rows, and each row keeps its own `ruleId`, `benchmarkId` and `access`.
+- **Rule content:** loads from the selected row's STIG and revision.
+- **Export:** CKL and CKLB put every STIG on the asset in one file, whatever the filters. The API has no multi-STIG XCCDF.
+- **No import:** it needs one STIG and revision.
+- **Recent views:** one entry per asset, with `section: 'all-stigs'` to keep it apart from the asset's single-STIG entries.
+
+---
+
+## Review Lifecycle
+
+| Button | Available when | Request | New status |
 |---|---|---|---|
-| `collectionId` | `Ref<string>` | route | Current collection |
-| `assetId` | `Ref<string>` | route | Current asset |
-| `asset` | `Ref<object>` | API | Asset metadata (name, etc.) |
-| `accessMode` | `Ref<'r'\|'rw'>` | checklist API | Whether the user can edit |
-| `checklistData` | `Ref<array>` | `useChecklistData` | Raw checklist array |
-| `gridData` | `Ref<array>` | `useChecklistData` | Alias of checklistData, used for reactivity |
-| `ruleLookupMap` | `Ref<Map>` | `useChecklistData` | O(1) `ruleId → row` lookup |
-| `isChecklistLoading` | `Ref<boolean>` | `useChecklistData` | Loading state for the grid |
-| `checklistError` | `Ref<Error\|null>` | `useChecklistData` | Checklist fetch error |
-| `fieldSettings` | `Ref<object>` | collection settings | Which review fields are required/enabled |
-| `statusSettings` | `Ref<object>` | collection settings | `canAccept`, `minAcceptGrant`, etc. |
-| `canAccept` | `Ref<boolean>` | derived | Whether the current user can accept reviews |
-| `isSaving` | `Ref<boolean>` | `useReviewActions` | True during any PUT/PATCH |
-| `saveError` | `Ref<string\|null>` | `useReviewActions` | Last save error message |
-| `currentReview` | `Ref<object\|null>` | `useRuleDetail` | Full review object for the selected rule |
-| `selectedRuleId` | `Ref<string\|null>` | `useRuleDetail` | Rule ID currently selected in the grid |
-| `revisionInfo` | `Computed<object>` | derived | Human-readable version/release string |
-| `selectRule` | `Function` | `useRuleDetail` | Changes `selectedRuleId`, triggers data fetch |
-| `loadChecklist` | `Function` | `useChecklistData` | Re-fetches the full checklist |
-| `clearSaveError` | `Function` | `useReviewActions` | Dismisses the save error banner |
+| Save | `saved`, `rejected` or no review, with edits | `PUT` | `saved` |
+| Submit | `saved`, `rejected` or no review, with edits, and complete | `PUT` | `submitted` |
+| Submit | `saved`, no edits, and complete | `PATCH` | `submitted` |
+| Unsubmit | `submitted` or `accepted` | `PATCH` | `saved` |
+| Accept | `submitted`, and the user can accept | `PATCH` | `accepted` |
+
+All of them need `rw` access. Reviews are rejected from Collection Review, not here. The rules are in `getReviewButtonStates`.
+
+A save goes:
+
+1. `ReviewEditPopover` emits `save` (the whole review) or `status-action` (status only).
+2. `AssetChecklistGrid` sends the request, then emits `review-saved`.
+3. `AssetReview` calls `upsertReview`, which updates the rows in place without a reload. It ignores a review of another asset, since a request can finish after the page has moved on.
+
+After a `PUT` the popover stays open until the request finishes. If it fails, the popover shows the error and keeps the user's text.
+
+Submit All and Accept All act on the rows left after search and filters. They send one status-only batch, with a rule in two STIGs sent and counted once (as writable if either row is), then reload the checklist.
 
 ---
 
-## `reviewEditForm` — What Gets Provided by `ReviewEditPopover`
+## `reviewEditForm`
 
-`ReviewEditPopover` calls `useReviewEditForm()` and provides its result as `'reviewEditForm'`. This is consumed by the tabs inside the popover so they can read the current form state without re-fetching.
+`ReviewEditPopover` provides the result of `useReviewEditForm()` as `'reviewEditForm'`. The History and Other Assets tabs inject it to copy another review into the form. The parts used most:
 
 | Key | Purpose |
 |---|---|
-| `formResult`, `formDetail`, `formComment` | Controlled form field values |
-| `statusLabel` | Derived string: `'saved'`, `'submitted'`, `'accepted'`, `'rejected'`, or `''` |
-| `editable` | `true` only when `accessMode === 'rw'` and status is `''`, `saved`, or `rejected` |
-| `isDirty` | `true` if any form field differs from the last-saved row data |
-| `buttonStates` | Object describing Save/Submit/Accept button labels, enabled state, and action type |
-| `isActionActive(type)` | Returns `true` if the button type matches the current review's lifecycle state |
+| `formResult`, `formDetail`, `formComment` | Field values |
+| `statusLabel` | `'saved'`, `'submitted'`, `'accepted'`, `'rejected'` or `''` |
+| `editable` | `true` with `rw` access, no save in flight, and a status of `''`, `saved` or `rejected` |
+| `isDirty` | `true` if a field differs from the row |
+| `buttonStates` | Text, enabled state, action and tooltip for each button |
+| `applyReviewData(data)` | Fills the form from another review |
+| `isAlreadyApplied(data)` | `true` if the form already matches another review |
+| `getApplyTooltip(data)` | Tooltip for that review's Apply button |
 
 ---
 
-## Review Lifecycle (Status Flow)
+## Popover Anchoring
 
-```
-(no review)
-    │
-    ▼
-  saved  ←──────── unsubmit ──────────┐
-    │                                  │
-    ▼                                  │
-submitted ──────────────────────────► rejected
-    │
-    ▼
-accepted
-```
+PrimeVue's `Popover` follows its target element, which doesn't work for rows in a virtual-scrolled table. `ReviewEditPopover` instead anchors to a hidden fixed `div` of its own. On a row click, the grid calls `openForRow(event, isSameRow)`:
 
-- **Save** → `PUT /reviews` with `status: 'saved'`
-- **Submit** → `PUT /reviews` with `status: 'submitted'`  
-- **Save & Submit** → Same `PUT`, triggered when the form is dirty before submitting
-- **Unsubmit** → `PATCH /reviews` with `status: 'saved'` (resets to editable)
-- **Accept** → `PATCH /reviews` with `status: 'accepted'`
-
-All saves flow: `ReviewEditPopover` → emits `save`/`status-action` → `assetChecklistGrid` re-emits up → `AssetReview` calls `saveFullReview` or `saveStatusAction` → optimistic `upsertReview` updates the grid row in place without a re-fetch.
+1. The anchor is sized to the clicked row, at the click's X position.
+2. The popover opens, moves to the new row, or toggles if it's the same row.
+3. `placePopover()` puts it above or below the row, allowing for the height it reaches with Review Resources open, so opening that panel never moves it to the other side.
 
 ---
 
-## The Popover Anchoring System
+## Unsaved Changes
 
-`ReviewEditPopover` owns a hidden fixed anchor `div` and exposes `openForRow(event, isSameRow)`. When a row is clicked, `assetChecklistGrid` passes the click event and the popover:
+`AssetChecklistGrid` exposes `blockIfUnsaved()`. It returns `true` while a save is in flight or the form has unsaved edits, and for unsaved edits it also shows the popover's warning. It guards:
 
-1. Sizes the anchor to `{ left: clickX, top: rowTop, height: rowHeight }` from the clicked `<tr>`.
-2. Shows, repositions or toggles itself against that anchor.
-3. `placePopover()` decides whether to open above or below the row from the height the popover reaches with Review Resources open, keeps the box inside the viewport, and points the arrow at the click X coordinate. A resize observer keeps the box on that side of the row while the panel animates.
+- selecting or opening another row (`guardUnsaved(targetRow)`)
+- Refresh and bulk actions
+- leaving the page or changing its path (`AssetReview.vue`'s route guards)
 
-This approach avoids conflicts with PrimeVue's internal scroll/target tracking by providing a stable, non-scrolling anchor element.
-
----
-
-## Unsaved Changes Guard
-
-`ReviewEditPopover` exposes `isDirty` and `triggerUnsavedWarning()` via `defineExpose`. `assetChecklistGrid` uses these to:
-
-- **Block row switching** if the user clicks a different row while `isDirty` is `true`.
-- **Show a warning banner** inside the popover by calling `triggerUnsavedWarning()`.
-- **Lock grid scroll** via the `scrollLocked` computed when the form is dirty.
-
-All "guard" checks in `assetChecklistGrid` go through the shared `guardUnsaved(targetRuleId)` helper to avoid duplication.
-
----
-
-## Key Design Decisions
-
-| Decision | Reason |
-|---|---|
-| Feature-scoped `provide`/`inject` over Pinia | State is destroyed on unmount; no manual cleanup needed. Avoids stale data when switching between assets. |
-| Optimistic `upsertReview` instead of re-fetch | Keeps the grid responsive after a save without a full network round-trip. |
-| `ruleLookupMap` (O(1) Map) | Avoids `.find()` loops on every selection change in a potentially large checklist. |
-| `useAsyncState` for all async operations | Standardizes loading/error state management across all data-fetching composables. |
-| Hidden anchor `<div>` for popover positioning | PrimeVue's `Popover` tracks the target element for positioning; using a stable hidden anchor avoids layout conflicts with the virtual-scrolled grid rows. |
+The grid also stops scrolling while there are unsaved edits or a save in flight.

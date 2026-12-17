@@ -42,9 +42,9 @@ describe('planSubmitAll', () => {
 
   it('buckets already-processed statuses without submitting them', () => {
     const rows = [
-      row({ status: 'submitted' }),
-      row({ status: 'accepted' }),
-      row({ status: { label: 'rejected' } }),
+      row({ ruleId: 'r1', status: 'submitted' }),
+      row({ ruleId: 'r2', status: 'accepted' }),
+      row({ ruleId: 'r3', status: { label: 'rejected' } }),
     ]
     const { eligible, skip } = planSubmitAll(rows, fieldSettings)
     expect(eligible).toHaveLength(0)
@@ -58,14 +58,61 @@ describe('planSubmitAll', () => {
 
   it('exposes only the nonzero unreviewed/incomplete skip lines for the dialog', () => {
     const rows = [
-      row({ result: 'fail', comment: '' }), // incomplete
-      row({ result: 'notchecked', status: '' }), // unreviewed
-      row({ status: 'submitted' }), // already processed — not surfaced
+      row({ ruleId: 'r1', result: 'fail', comment: '' }), // incomplete
+      row({ ruleId: 'r2', result: 'notchecked', status: '' }), // unreviewed
+      row({ ruleId: 'r3', status: 'submitted' }), // already processed — not surfaced
     ]
     const { skipLines } = planSubmitAll(rows, fieldSettings)
     expect(skipLines).toEqual([
       { label: 'unreviewed', count: 1 },
       { label: 'incomplete', count: 1 },
+    ])
+  })
+
+  it('skips read-only rows, whatever their status, and says so', () => {
+    const rows = [
+      row({ ruleId: 'r1', access: 'rw' }),
+      row({ ruleId: 'r2', access: 'r' }),
+      row({ ruleId: 'r3', access: 'r', status: 'submitted' }),
+    ]
+    const { eligible, skipLines } = planSubmitAll(rows, fieldSettings)
+    expect(eligible.map(r => r.ruleId)).toEqual(['r1'])
+    expect(skipLines).toEqual([{ label: 'read only', count: 2 }])
+  })
+
+  it('counts a rule in two STIGs once', () => {
+    const rows = [
+      row({ ruleId: 'r1', benchmarkId: 'STIG_A', access: 'rw' }),
+      row({ ruleId: 'r1', benchmarkId: 'STIG_B', access: 'rw' }),
+      row({ ruleId: 'r2', benchmarkId: 'STIG_B', access: 'rw' }),
+    ]
+    const { eligible, skipLines } = planSubmitAll(rows, fieldSettings)
+    expect(eligible.map(r => r.ruleId)).toEqual(['r1', 'r2'])
+    expect(skipLines).toEqual([])
+  })
+
+  it.each([
+    ['writable row first', ['rw', 'r']],
+    ['read-only row first', ['r', 'rw']],
+  ])('does not also skip a rule as read only when another STIG makes it writable (%s)', (_, [first, second]) => {
+    const { eligible, skipLines } = planSubmitAll([
+      row({ ruleId: 'r1', benchmarkId: 'STIG_A', access: first }),
+      row({ ruleId: 'r1', benchmarkId: 'STIG_B', access: second }),
+    ], fieldSettings)
+    expect(eligible.map(r => r.ruleId)).toEqual(['r1'])
+    expect(skipLines).toEqual([])
+  })
+
+  it('counts a skipped rule in two STIGs once', () => {
+    const { skipLines } = planSubmitAll([
+      row({ ruleId: 'r1', benchmarkId: 'STIG_A', access: 'r' }),
+      row({ ruleId: 'r1', benchmarkId: 'STIG_B', access: 'r' }),
+      row({ ruleId: 'r2', benchmarkId: 'STIG_A', access: 'rw', result: 'notchecked', status: '' }),
+      row({ ruleId: 'r2', benchmarkId: 'STIG_B', access: 'rw', result: 'notchecked', status: '' }),
+    ], fieldSettings)
+    expect(skipLines).toEqual([
+      { label: 'unreviewed', count: 1 },
+      { label: 'read only', count: 1 },
     ])
   })
 
@@ -87,8 +134,34 @@ describe('planAcceptAll', () => {
     expect(skip.notSubmitted).toBe(2)
   })
 
+  it('skips read-only rows and says so', () => {
+    const { eligible, skipLines } = planAcceptAll([
+      row({ ruleId: 'r1', status: 'submitted', access: 'rw' }),
+      row({ ruleId: 'r2', status: 'submitted', access: 'r' }),
+    ])
+    expect(eligible.map(r => r.ruleId)).toEqual(['r1'])
+    expect(skipLines).toEqual([{ label: 'read only', count: 1 }])
+  })
+
+  it('counts a rule in two STIGs once', () => {
+    const { eligible } = planAcceptAll([
+      row({ ruleId: 'r1', benchmarkId: 'STIG_A', status: 'submitted' }),
+      row({ ruleId: 'r1', benchmarkId: 'STIG_B', status: 'submitted' }),
+    ])
+    expect(eligible).toHaveLength(1)
+  })
+
+  it('does not also skip a rule as read only when another STIG makes it writable', () => {
+    const { eligible, skipLines } = planAcceptAll([
+      row({ ruleId: 'r1', benchmarkId: 'STIG_A', status: 'submitted', access: 'rw' }),
+      row({ ruleId: 'r1', benchmarkId: 'STIG_B', status: 'submitted', access: 'r' }),
+    ])
+    expect(eligible).toHaveLength(1)
+    expect(skipLines).toEqual([])
+  })
+
   it('exposes a not-submitted skip line', () => {
-    const { skipLines } = planAcceptAll([row({ status: 'submitted' }), row({ status: 'saved' })])
+    const { skipLines } = planAcceptAll([row({ ruleId: 'r1', status: 'submitted' }), row({ ruleId: 'r2', status: 'saved' })])
     expect(skipLines).toEqual([{ label: 'not submitted', count: 1 }])
   })
 })
