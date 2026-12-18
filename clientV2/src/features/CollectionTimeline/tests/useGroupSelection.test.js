@@ -7,20 +7,22 @@ function makeGroups(keys = ['a', 'b', 'c', 'd', 'e']) {
   return keys.map((key, i) => ({ key, label: `STIG ${key.toUpperCase()}`, size: keys.length - i, rows: [] }))
 }
 
-function setup({ groups = makeGroups(), focus = null, hidden = null, max = 3 } = {}) {
+function setup({ groups = makeGroups(), focus = null, shown = [], hidden = [], max = 3 } = {}) {
   const groupsRef = ref(groups)
   const focusRef = ref(focus)
+  const shownRef = ref(shown)
   const hiddenRef = ref(hidden)
   const onUserChange = vi.fn()
   const sel = useGroupSelection({
     groups: computed(() => groupsRef.value),
     focusKey: () => focusRef.value,
+    shownKeys: shownRef,
     hiddenKeys: hiddenRef,
     sortValue: g => g.size,
     maxDefaultVisible: max,
     onUserChange,
   })
-  return { sel, groupsRef, focusRef, hiddenRef, onUserChange }
+  return { sel, groupsRef, focusRef, shownRef, hiddenRef, onUserChange }
 }
 
 const visibleKeys = sel => sel.visibleGroups.value.map(g => g.key)
@@ -48,20 +50,67 @@ describe('useGroupSelection', () => {
     expect(visibleKeys(unknown.sel)).toEqual(['a', 'b', 'c'])
   })
 
-  it('writes the hidden keys to the given ref and starts from a selection already in it', () => {
-    const { sel, hiddenRef } = setup({ max: 3 })
-    // The initial default selection is written too (so it outlives the view).
-    expect([...hiddenRef.value].sort()).toEqual(['d', 'e'])
+  it('holds only the choices the user made, and starts from choices already held', () => {
+    const { sel, shownRef, hiddenRef } = setup({ max: 3 })
+    // The default selection is not a choice.
+    expect(shownRef.value).toEqual([])
+    expect(hiddenRef.value).toEqual([])
 
     sel.toggle('a')
-    const persisted = hiddenRef.value
-    expect([...persisted].sort()).toEqual(['a', 'd', 'e'])
+    sel.toggle('d')
+    expect(hiddenRef.value).toEqual(['a'])
+    expect(shownRef.value).toEqual(['d'])
 
-    // A remount (e.g. after a reload) starts from the held selection, including
+    // A remount (e.g. after a reload) starts from the held choices, including
     // keys that are not present in the current range (kept inert).
-    const restored = setup({ hidden: [...persisted, 'gone'], max: 3 })
-    expect(visibleKeys(restored.sel)).toEqual(['b', 'c'])
+    const restored = setup({ shown: ['d'], hidden: ['a', 'gone'], max: 3 })
+    expect(visibleKeys(restored.sel)).toEqual(['b', 'c', 'd'])
     expect(restored.sel.isHidden('gone')).toBe(true)
+  })
+
+  it('works the default out again when the groups change and the user has made no choice', async () => {
+    // A Label filter that leaves two of the smaller groups: both are plotted.
+    const narrowed = setup({ max: 3 })
+    narrowed.groupsRef.value = makeGroups().slice(3)
+    await nextTick()
+    expect(visibleKeys(narrowed.sel)).toEqual(['d', 'e'])
+
+    // The filter is cleared: the larger set is capped again.
+    const widened = setup({ groups: makeGroups(['a', 'b']), max: 3 })
+    widened.groupsRef.value = makeGroups()
+    await nextTick()
+    expect(visibleKeys(widened.sel)).toEqual(['a', 'b', 'c'])
+  })
+
+  it('keeps the choices the user made when the groups change', async () => {
+    const { sel, groupsRef } = setup({ max: 3 })
+    sel.toggle('b') // unchecked
+    sel.toggle('e') // checked
+    groupsRef.value = makeGroups().slice(1)
+    await nextTick()
+    // Default is now b, c, d: b stays unchecked, e stays checked.
+    expect(visibleKeys(sel)).toEqual(['c', 'd', 'e'])
+  })
+
+  it('leaves a removed group unchecked, outside the default and select-all, until the user checks it', async () => {
+    const groups = [...makeGroups(['a', 'b', 'c', 'd']), { key: 'old', label: 'STIG OLD', size: 99, rows: [], removed: true }]
+    const { sel } = setup({ groups, max: 3 })
+    // The largest group by size, but not part of the default.
+    expect(visibleKeys(sel)).toEqual(['a', 'b', 'c'])
+    expect(sel.panelRows.value.map(g => g.key)).toEqual(['a', 'b', 'c', 'd'])
+    expect(sel.removedRows.value.map(g => g.key)).toEqual(['old'])
+
+    sel.toggleAllFiltered()
+    expect(visibleKeys(sel)).toEqual(['a', 'b', 'c', 'd'])
+    expect(sel.allFilteredVisible.value).toBe(true)
+
+    sel.toggle('old')
+    expect(visibleKeys(sel)).toEqual(['a', 'b', 'c', 'd', 'old'])
+
+    sel.search.value = 'old'
+    await nextTick()
+    expect(sel.panelRows.value).toEqual([])
+    expect(sel.removedRows.value.map(g => g.key)).toEqual(['old'])
   })
 
   it('does not clobber a manual selection when the groups are rebuilt for a new range', async () => {
@@ -83,9 +132,11 @@ describe('useGroupSelection', () => {
     expect(onUserChange).toHaveBeenCalledTimes(2)
   })
 
-  it('restores the persisted selection on a remount once the focus was dropped', () => {
+  it('restores the selection on a remount once the focus was dropped', () => {
     // First mount: focus on d, then the user adds a; the parent drops the focus.
-    const remounted = setup({ focus: null, hidden: ['b', 'c', 'e'] })
+    const first = setup({ focus: 'd' })
+    first.sel.toggle('a')
+    const remounted = setup({ focus: null, shown: first.shownRef.value, hidden: first.hiddenRef.value })
     expect(visibleKeys(remounted.sel)).toEqual(['a', 'd'])
   })
 

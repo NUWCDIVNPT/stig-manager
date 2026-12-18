@@ -26,15 +26,16 @@ export function provideViewChoices(collectionId) {
   provide(VIEW_CHOICES, view => ({
     addedKeys: choice(view, 'addedKeys', NO_KEYS),
     chartMode: choice(view, 'chartMode', NO_MODES),
-    hiddenKeys: choice(view, 'hiddenKeys', null),
+    shownKeys: choice(view, 'shownKeys', NO_KEYS),
+    hiddenKeys: choice(view, 'hiddenKeys', NO_KEYS),
   }))
 }
 
 // The refs to hand to useCustomCharts (addedKeys), useChartMode (chartMode)
-// and useGroupSelection (hiddenKeys, null until a selection exists). `view`
-// names the calling view. Without a provider (a view mounted on its own) the
+// and useGroupSelection (shownKeys and hiddenKeys: the STIGs the user checked
+// and unchecked in the panel). `view` names the calling view. Without a provider (a view mounted on its own) the
 // choices are local to the caller.
 export function useViewChoices(view) {
   const provided = inject(VIEW_CHOICES, null)
-  return provided ? provided(view) : { addedKeys: ref([]), chartMode: ref({}), hiddenKeys: ref(null) }
+  return provided ? provided(view) : { addedKeys: ref([]), chartMode: ref({}), shownKeys: ref([]), hiddenKeys: ref([]) }
 }

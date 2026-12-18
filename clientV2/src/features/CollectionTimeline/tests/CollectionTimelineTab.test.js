@@ -116,6 +116,16 @@ describe('collectionTimelineTab', () => {
     expect(loadSeries).toHaveBeenCalledTimes(1)
   })
 
+  it('disables Export CSV while the series is loading, when the rows on hand answer the previous request', () => {
+    const exportButton = isLoading => mountTab({
+      idx: { index: { snapshotCount: 5, earliestSnapshotAt: '2026-04-01', latestSnapshotAt: '2026-05-01', benchmarkIds: [], assets: [] } },
+      series: { value: [{ collectionId: '21' }], isLoading },
+      stubs: { ...Object.fromEntries(stubs.map(s => [s, true])), TimelineToolbar: { template: '<div><slot name="actions" /></div>' } },
+    }).find('button.action-btn')
+    expect(exportButton(true).element.disabled).toBe(true)
+    expect(exportButton(false).element.disabled).toBe(false)
+  })
+
   it('folds the Collection Label filter into the series request', () => {
     mountTab({ props: { selectedLabelNames: ['web', null] } })
     const request = useSnapshotSeries.mock.calls[0][1]

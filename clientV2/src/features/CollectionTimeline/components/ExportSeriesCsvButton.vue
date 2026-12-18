@@ -16,6 +16,10 @@ const props = defineProps({
   // The Asset being charted in the Asset view: named in the filename and in an
   // Asset column, since the rows themselves do not say which Asset they are for.
   assetName: { type: String, default: '' },
+  // True while the series is being reloaded. The rows on hand then answer the
+  // previous request, which the other props (dimension, Asset, Collection) no
+  // longer describe.
+  loading: { type: Boolean, default: false },
 })
 
 const empty = computed(() => !props.rows?.length)
@@ -32,7 +36,7 @@ function handleExport() {
 <template>
   <ActionButton
     icon="pi pi-download icon-blue"
-    :disabled="empty"
+    :disabled="empty || loading"
     title="Export the displayed series to CSV"
     @click="handleExport"
   >
