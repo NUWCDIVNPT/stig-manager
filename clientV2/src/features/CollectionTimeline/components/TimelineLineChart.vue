@@ -1,6 +1,6 @@
 <script setup>
 import Chart from 'primevue/chart'
-import { computed, shallowRef, useTemplateRef, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { applyChartDefaults } from '../../../shared/lib/chartDefaults.js'
 import { resolveColor, withAlpha } from '../../../shared/lib/colorUtils.js'
 
@@ -83,7 +83,9 @@ const chartData = computed(() => {
 // --- Tooltip ---
 // The tooltip is an element over the page (see the template), not a drawing on
 // the canvas: a list of a dozen lines is taller than the canvas, which clips
-// whatever is drawn on it.
+// whatever is drawn on it. It follows the cursor until a click on the chart
+// pins it; pinned, it lists everything, scrolls, and can be selected or copied.
+// The caps apply to the hover tooltip only, which cannot be scrolled.
 const MAX_TIP_ROWS = 20
 const MAX_BREAKDOWN_ROWS = 8
 
@@ -93,7 +95,7 @@ const MAX_BREAKDOWN_ROWS = 8
 // A point's `breakdown` ({ label, value } list attributing a total to its
 // parts, as each STIG's share of an Asset's severity count) is listed under
 // its row.
-function tipRow(item) {
+function tipRow(item, full) {
   const name = item.dataset.label
   const rev = item.raw?.rev
   const value = props.valueSuffix
@@ -105,8 +107,8 @@ function tipRow(item) {
     color: item.dataset.borderColor,
     name: rev && name ? `${name} (${rev})` : name,
     value: detail ? `${value} (${detail})` : String(value),
-    parts: parts.slice(0, MAX_BREAKDOWN_ROWS),
-    moreParts: Math.max(0, parts.length - MAX_BREAKDOWN_ROWS),
+    parts: full ? parts : parts.slice(0, MAX_BREAKDOWN_ROWS),
+    moreParts: full ? 0 : Math.max(0, parts.length - MAX_BREAKDOWN_ROWS),
   }
 }
 
@@ -129,21 +131,24 @@ function tipNotes(items) {
 }
 
 const tip = shallowRef(null)
+const tipEl = useTemplateRef('tipEl')
+const pinned = ref(false)
+const copied = ref(false)
+// What Chart.js last reported, kept so pinning and unpinning can rebuild the
+// tooltip from it. `tooltip` is the chart's live tooltip, not a copy.
+let hovered = null
 
-// Chart.js calls this whenever the hovered capture changes and once more, with
-// nothing active, when the cursor leaves.
-function showTip({ chart, tooltip }) {
+function tipFor({ chart, tooltip }, full) {
   const items = tooltip.opacity ? (tooltip.dataPoints ?? []) : []
   if (!items.length) {
-    tip.value = null
-    return
+    return null
   }
-  const shown = items.slice(0, MAX_TIP_ROWS)
+  const shown = full ? items : items.slice(0, MAX_TIP_ROWS)
   const box = chart.canvas.getBoundingClientRect()
-  tip.value = {
+  return {
     // items[0].label is the tooltipFormat date; the current-state point says so.
     title: items.some(i => i.raw?.live) ? `${items[0].label} · Current state` : items[0].label,
-    rows: shown.map(tipRow),
+    rows: shown.map(i => tipRow(i, full)),
     more: items.length - shown.length,
     notes: tipNotes(shown),
     x: box.left + tooltip.caretX,
@@ -153,12 +158,91 @@ function showTip({ chart, tooltip }) {
   }
 }
 
+// Chart.js calls this whenever the hovered capture changes and once more, with
+// nothing active, when the cursor leaves. A pinned tooltip stays as it is.
+function showTip(context) {
+  hovered = context
+  if (!pinned.value) {
+    tip.value = tipFor(context, false)
+  }
+}
+
+// --- Pinning ---
+// A click on the chart pins the tooltip at the hovered capture; a second
+// click, a click anywhere else, Esc, or scrolling the page lets it go.
+function unpin() {
+  pinned.value = false
+  copied.value = false
+  tip.value = hovered ? tipFor(hovered, false) : null
+}
+function togglePin() {
+  if (pinned.value) {
+    unpin()
+    return
+  }
+  const full = hovered ? tipFor(hovered, true) : null
+  if (full) {
+    tip.value = full
+    pinned.value = true
+  }
+}
+function onPointerDown(e) {
+  // A press on this chart is left to the click handler, which toggles.
+  if (!tipEl.value?.contains(e.target) && e.target !== hovered?.chart.canvas) {
+    unpin()
+  }
+}
+function onKeyDown(e) {
+  if (e.key === 'Escape') {
+    unpin()
+  }
+}
+function onScroll(e) {
+  // The tooltip is fixed to the window; the chart it describes is not.
+  if (!tipEl.value?.contains(e.target)) {
+    unpin()
+  }
+}
+function listen(on) {
+  const set = on ? document.addEventListener : document.removeEventListener
+  set.call(document, 'pointerdown', onPointerDown, true)
+  set.call(document, 'keydown', onKeyDown, true)
+  set.call(document, 'scroll', onScroll, true)
+}
+watch(pinned, listen)
+onBeforeUnmount(() => listen(false))
+
+// The pinned tooltip as text: the date, then a line per row with a tab between
+// name and value, so it pastes into spreadsheet columns.
+function tipText(t) {
+  const lines = [t.title]
+  for (const row of t.rows) {
+    lines.push(`${row.name}\t${row.value}`)
+    for (const part of row.parts) {
+      lines.push(`  ${part.label}\t${part.value}`)
+    }
+  }
+  return [...lines, ...t.notes].join('\n')
+}
+async function copyTip() {
+  try {
+    await navigator.clipboard.writeText(tipText(tip.value))
+    copied.value = true
+    setTimeout(() => {
+      copied.value = false
+    }, 1500)
+  }
+  catch {
+    // No clipboard on an insecure origin or without permission; the text can
+    // still be selected.
+  }
+}
+
 // Beside the hovered points and level with them, then held inside the window.
 // Its size is only known once the rows are in the page, hence the post-flush
 // read.
 const TIP_GAP = 14
 const TIP_MARGIN = 8
-const tipEl = useTemplateRef('tipEl')
 const tipAt = shallowRef({ left: 0, top: 0 })
 const within = (v, size, limit) => Math.max(TIP_MARGIN, Math.min(v, limit - size - TIP_MARGIN))
 watch(tip, (t) => {
@@ -232,7 +316,7 @@ const chartOptions = computed(() => {
 </script>
 
 <template>
-  <div class="line-chart-canvas">
+  <div class="line-chart-canvas" @click="togglePin">
     <div v-if="allZero" class="zero-state">
       <span class="zero-badge">0</span>
       <span class="zero-text">{{ zeroMessage }}</span>
@@ -244,28 +328,38 @@ const chartOptions = computed(() => {
         v-if="tip"
         ref="tipEl"
         class="chart-tip"
+        :class="{ 'chart-tip--pinned': pinned }"
         :style="{ left: `${tipAt.left}px`, top: `${tipAt.top}px` }"
       >
-        <div class="chart-tip-title">
-          {{ tip.title }}
+        <div class="chart-tip-head">
+          <span class="chart-tip-title">{{ tip.title }}</span>
+          <button v-if="pinned" type="button" class="chart-tip-copy" :class="{ 'chart-tip-copy--copied': copied }" @click="copyTip">
+            <i :class="copied ? 'pi pi-check' : 'pi pi-copy'" />
+            {{ copied ? 'Copied' : 'Copy' }}
+          </button>
         </div>
-        <div class="chart-tip-rows">
-          <template v-for="(row, i) in tip.rows" :key="i">
-            <span class="chart-tip-swatch" :style="{ background: row.color }" />
-            <span>{{ row.name }}</span>
-            <span class="chart-tip-value">{{ row.value }}</span>
-            <template v-for="part in row.parts" :key="part.label">
-              <span class="chart-tip-part">{{ part.label }}</span>
-              <span class="chart-tip-part chart-tip-value">{{ part.value }}</span>
+        <div class="chart-tip-body">
+          <div class="chart-tip-rows">
+            <template v-for="(row, i) in tip.rows" :key="i">
+              <span class="chart-tip-swatch" :style="{ background: row.color }" />
+              <span>{{ row.name }}</span>
+              <span class="chart-tip-value">{{ row.value }}</span>
+              <template v-for="part in row.parts" :key="part.label">
+                <span class="chart-tip-part">{{ part.label }}</span>
+                <span class="chart-tip-part chart-tip-value">{{ part.value }}</span>
+              </template>
+              <span v-if="row.moreParts" class="chart-tip-part chart-tip-part--more">+{{ row.moreParts }} more</span>
             </template>
-            <span v-if="row.moreParts" class="chart-tip-part chart-tip-part--more">+{{ row.moreParts }} more</span>
-          </template>
+          </div>
+          <div v-if="tip.more" class="chart-tip-more">
+            +{{ tip.more }} more
+          </div>
+          <div v-if="tip.notes.length" class="chart-tip-notes">
+            {{ tip.notes.join('\n') }}
+          </div>
         </div>
-        <div v-if="tip.more" class="chart-tip-more">
-          +{{ tip.more }} more
-        </div>
-        <div v-if="tip.notes.length" class="chart-tip-notes">
-          {{ tip.notes.join('\n') }}
+        <div v-if="!pinned" class="chart-tip-hint">
+          Click to pin
         </div>
       </div>
     </Teleport>
@@ -321,9 +415,46 @@ const chartOptions = computed(() => {
   font-size: var(--text-md);
   white-space: nowrap;
 }
-.chart-tip-title {
+/* Pinned: it takes the pointer, so it can be scrolled, selected and copied. */
+.chart-tip--pinned {
+  pointer-events: auto;
+  box-shadow: var(--shadow-popup);
+}
+.chart-tip--pinned .chart-tip-body {
+  max-height: 50vh;
+  overflow-y: auto;
+}
+.chart-tip-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
   margin-bottom: 4px;
+}
+.chart-tip-title {
   font-weight: 600;
+}
+.chart-tip-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.15rem 0.5rem;
+  font-size: var(--text-md);
+  font-weight: 600;
+  background-color: var(--color-background-dark);
+  color: var(--color-text-primary);
+  border: 1px solid var(--color-border-default);
+  border-radius: 4px;
+  cursor: pointer;
+}
+.chart-tip-copy:hover,
+.chart-tip-copy--copied {
+  background-color: var(--color-primary-highlight);
+  color: white;
+  border-color: var(--color-primary-highlight);
+}
+.chart-tip-copy i {
+  font-size: var(--text-md);
 }
 /* swatch | line name | value, the values in a column of their own. */
 .chart-tip-rows {
@@ -357,8 +488,13 @@ const chartOptions = computed(() => {
   font-variant-numeric: tabular-nums;
 }
 .chart-tip-more,
-.chart-tip-notes {
+.chart-tip-notes,
+.chart-tip-hint {
   color: var(--color-text-dim);
+}
+.chart-tip-hint {
+  margin-top: 6px;
+  font-size: var(--text-sm);
 }
 .chart-tip-more {
   margin-top: 2px;
