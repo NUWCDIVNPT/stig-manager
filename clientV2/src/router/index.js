@@ -44,6 +44,8 @@ const collectionCrumb = {
   pickerType: 'collection',
 }
 
+const assetCrumb = { label: (route, _, asset) => asset.value?.name || `Asset ${route.params.assetId}` }
+
 const routes = [
   {
     path: '/',
@@ -131,9 +133,24 @@ const routes = [
       breadcrumbs: [
         collectionsCrumb,
         collectionCrumb,
-        { label: (route, _, asset) => asset.value?.name || `Asset ${route.params.assetId}` },
+        assetCrumb,
         { label: route => route.params.benchmarkId || 'STIG', isDropdown: true, dropdownType: 'stig' },
         { label: route => route.params.revisionStr, isDropdown: true, dropdownType: 'revision' },
+      ],
+    },
+  },
+  // Every STIG on the asset in one grid, each at its Collection default revision
+  {
+    path: '/collection/:collectionId/asset/:assetId/stigs',
+    name: 'collection-asset-review-all',
+    component: AssetReview,
+    meta: {
+      requiresCollectionGrant: true,
+      breadcrumbs: [
+        collectionsCrumb,
+        collectionCrumb,
+        assetCrumb,
+        { label: 'All STIGs', isDropdown: true, dropdownType: 'stig' },
       ],
     },
   },

@@ -19,10 +19,14 @@ export function highlightText(text, term) {
   if (!term) {
     return escapeHtml(text)
   }
-  const escaped = escapeHtml(text)
   const escapedTerm = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   const regex = new RegExp(`(${escapedTerm})`, 'gi')
-  return escaped.replace(regex, '<mark class="search-highlight">$1</mark>')
+  // Match before escaping, so a term never matches inside an entity like &amp;.
+  // The regex captures the term, so split() puts the matches at odd indexes.
+  return String(text)
+    .split(regex)
+    .map((part, i) => i % 2 ? `<mark class="search-highlight">${escapeHtml(part)}</mark>` : escapeHtml(part))
+    .join('')
 }
 
 /**

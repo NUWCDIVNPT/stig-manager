@@ -13,6 +13,7 @@ import { getEngineDisplay, getResultDisplay } from '../../../shared/lib/checklis
 import { capitalize, catLabel, statusText } from '../../../shared/lib/exportCells.js'
 import { statusPayloadForAction } from '../../../shared/lib/reviewFormUtils.js'
 import { useBulkReviewStatus } from '../composables/useBulkReviewStatus.js'
+import { checklistRowKey } from '../lib/checklistRowKey.js'
 import AssetChecklistGridHeader from './AssetChecklistGridHeader.vue'
 import AssetChecklistGridTable from './AssetChecklistGridTable.vue'
 import BulkStatusConfirmModal from './BulkStatusConfirmModal.vue'
@@ -26,8 +27,8 @@ const props = defineProps({
     type: Boolean,
     default: false,
   },
-  selectedRuleId: {
-    type: String,
+  selectedRow: {
+    type: Object,
     default: null,
   },
   asset: {
@@ -42,7 +43,8 @@ const props = defineProps({
     type: String,
     default: 'r',
   },
-  selectRule: {
+  // Takes a row, or null to clear
+  selectRow: {
     type: Function,
     required: true,
   },
@@ -71,16 +73,21 @@ const props = defineProps({
     type: String,
     default: null,
   },
+  // Rows from every STIG on the asset, each with its own benchmarkId, revisionStr and access
+  allStigs: {
+    type: Boolean,
+    default: false,
+  },
 })
 
 const emit = defineEmits(['review-saved', 'review-loaded', 'refresh'])
 
-const { selectRule } = props
+const { selectRow } = props
 
 const {
   gridData,
   isChecklistLoading: isLoading,
-  selectedRuleId,
+  selectedRow,
   asset,
   revisionInfo,
   accessMode,
@@ -122,17 +129,29 @@ const DISPLAY_PRESETS = {
   ruleRule: { groupId: false, ruleId: true, ruleTitle: true, groupTitle: false },
 }
 
-const { selectedColumns, visibleFields: shownFields, setShown } = useColumnVisibility(TOGGLEABLE_COLUMNS, 'assetChecklistGrid.columns')
+// All STIGs has an extra STIG column, so its column choices are saved apart
+const { selectedColumns, visibleFields: shownFields, setShown } = useColumnVisibility(
+  TOGGLEABLE_COLUMNS,
+  () => props.allStigs ? 'assetChecklistGrid.allStigs.columns' : 'assetChecklistGrid.columns',
+)
 
 const activePreset = computed(() => Object.keys(DISPLAY_PRESETS).find(key =>
   Object.entries(DISPLAY_PRESETS[key]).every(([field, shown]) => shownFields.value.has(field) === shown),
 ) ?? null)
 
-const visibleFields = computed(() => new Set(['severity', 'result', 'resultEngine', 'status', ...shownFields.value]))
+const visibleFields = computed(() => new Set([
+  ...(props.allStigs ? ['benchmarkId'] : []),
+  'severity',
+  'result',
+  'resultEngine',
+  'status',
+  ...shownFields.value,
+]))
 
 // Quick search starts out covering the text columns whether shown or not.
 // Listed in grid column order, which is the order of the Filter button's menu.
-const { term: searchFilter, hiddenSearch, filters: gridFilters, filteredRows, isFiltered, filterColumns, valueOptions, highlightTerm } = useGridSearch(() => props.gridData, [
+const { term: searchFilter, hiddenSearch, filters: gridFilters, filteredRows, isFiltered, filterColumns, valueOptions, highlightTerm } = useGridSearch(() => props.gridData, () => [
+  ...(props.allStigs ? [{ field: 'benchmarkId', header: 'STIG', filterValues: r => r.benchmarkId }] : []),
   { field: 'severity', header: 'CAT', filterValues: r => catLabel(r.severity), quickSearch: false, optionComponent: REVIEW_FILTER_OPTIONS.cat },
   { field: 'groupId', header: 'Group' },
   { field: 'ruleId', header: 'Rule Id' },
@@ -193,17 +212,27 @@ async function onConfirmBulk() {
   pendingAction.value = null
 }
 
-const selectedRow = computed(() => {
-  if (!selectedRuleId.value || !gridData.value) {
-    return null
+// What the header's access badge describes: each STIG left after search and filters on All STIGs, else the one STIG.
+// Empty while loading, on an asset with no STIGs, or when All STIGs' search matches nothing.
+// All STIGs also lists these in the jump menu, so they run A to Z, as the STIG column sorts ascending.
+const stigAccess = computed(() => {
+  if (props.allStigs) {
+    return [...new Map(filteredRows.value.map(row => [row.benchmarkId, row])).values()]
+      .sort((a, b) => a.benchmarkId.localeCompare(b.benchmarkId, undefined, { numeric: true }))
   }
-  return ruleLookupMap.value.get(selectedRuleId.value) ?? null
+  return gridData.value.length ? [{ access: accessMode.value }] : []
 })
+
+// Counts every loaded STIG, so the header's count holds still while searching and filtering
+const stigCount = computed(() => props.allStigs ? new Set(gridData.value.map(row => row.benchmarkId)).size : 0)
+
+const isSameRow = (a, b) => !!a && !!b && checklistRowKey(a) === checklistRowKey(b)
+
 const reviewEditPopover = ref()
 const gridTable = ref()
 const editingRow = ref(null)
 
-const currentReview = computed(() => gridData.value.find(r => r.ruleId === editingRow.value?.ruleId) ?? null)
+const currentReview = computed(() => (editingRow.value && ruleLookupMap.value.get(checklistRowKey(editingRow.value))) ?? null)
 
 const { isLoading: isSavingReview, error: saveError, execute: executeSaveReview } = useAsyncState(
   async ({ ruleId, result, detail, comment, status }) => {
@@ -228,13 +257,8 @@ const { isLoading: isSavingStatus, execute: executeSaveStatus } = useAsyncState(
   async ({ ruleId, actionType }) => {
     const status = statusPayloadForAction(actionType)
     if (status === null) { return null }
-    const savedAssetId = assetId.value
-    const saved = await patchReview(collectionId.value, savedAssetId, ruleId, { status })
-    // Submit and Accept don't hold the reviewer here, so the grid may show
-    // another asset by now; rows merge by ruleId and would take this review.
-    if (String(assetId.value) === String(savedAssetId)) {
-      emit('review-saved', { ...saved, ruleId })
-    }
+    const saved = await patchReview(collectionId.value, assetId.value, ruleId, { status })
+    emit('review-saved', { ...saved, ruleId })
     return saved
   },
   { immediate: false },
@@ -262,7 +286,7 @@ const route = useRoute()
 
 // CSV export basename, matching the legacy client's `${assetName}-${benchmarkId}`.
 const exportFilename = computed(() =>
-  `${props.asset?.name ?? 'asset'}-${route.params.benchmarkId ?? 'stig'}`,
+  `${props.asset?.name ?? 'asset'}-${props.allStigs ? 'all-stigs' : route.params.benchmarkId}`,
 )
 
 const { itemSize, gridStyle } = useGridDensity('asset-review-checklist')
@@ -297,12 +321,12 @@ async function hydrateReview(rowData) {
 }
 
 function openRowEditor(event, rowData) {
-  const isSameRow = editingRow.value?.ruleId === rowData.ruleId
+  const sameRow = isSameRow(editingRow.value, rowData)
   editingRow.value = rowData
-  if (!isSameRow) {
+  if (!sameRow) {
     hydrateReview(rowData)
   }
-  reviewEditPopover.value.openForRow(event, isSameRow)
+  reviewEditPopover.value.openForRow(event, sameRow)
 }
 
 const scrollLocked = computed(() => !!editingRow.value && (!!reviewEditPopover.value?.isDirty || isSaving.value))
@@ -347,7 +371,7 @@ watch([() => gridData.value, () => isLoading.value], ([data, loading]) => {
   if (!data?.length) {
     // An empty grid while a checklist loads (e.g. switching asset) keeps the selection, so ?ruleId survives
     if (!loading) {
-      selectRule(null)
+      selectRow(null)
     }
     return
   }
@@ -355,39 +379,49 @@ watch([() => gridData.value, () => isLoading.value], ([data, loading]) => {
   // Only a rule the search and filters show stays selected (any rule, if they hide all), so a
   // filter carried over from the asset's other STIGs isn't hiding the selection. Else the top row as sorted.
   const shown = filteredRows.value.length ? filteredRows.value : data
-  if (!selectedRuleId.value || !shown.some(r => r.ruleId === selectedRuleId.value)) {
-    selectRule((gridTable.value?.shownRows()[0] ?? shown[0]).ruleId)
+  if (!shown.some(r => isSameRow(r, selectedRow.value))) {
+    selectRow(gridTable.value?.shownRows()[0] ?? shown[0])
   }
 
-  if (editingRow.value) {
-    const updated = ruleLookupMap.value.get(editingRow.value.ruleId)
-    if (updated) {
-      editingRow.value = updated
-    }
+  if (currentReview.value) {
+    editingRow.value = currentReview.value
   }
 }, { flush: 'post' }) // after the table renders the new rows, so its sorted order is current
 
-function guardUnsaved(targetRuleId) {
-  const isSameRow = editingRow.value?.ruleId === targetRuleId
-  return isSameRow || !blockIfUnsaved()
+function guardUnsaved(targetRow) {
+  return isSameRow(editingRow.value, targetRow) || !blockIfUnsaved()
 }
 
 function onSelectionChange(newRow) {
   if (!newRow) {
     return
   }
-  if (!guardUnsaved(newRow.ruleId)) {
+  if (!guardUnsaved(newRow)) {
     return
   }
-  selectRule(newRow.ruleId)
+  selectRow(newRow)
+}
+
+// Defined here because an inline arrow in the template would re-render the header whenever the grid renders
+const stigInView = () => gridTable.value.stigInView()
+
+async function onJumpToStig(benchmarkId) {
+  if (blockIfUnsaved()) {
+    return
+  }
+  reviewEditPopover.value?.hide()
+  const row = await gridTable.value.jumpToStig(benchmarkId)
+  if (row) {
+    selectRow(row)
+  }
 }
 
 function onRowClick(event) {
   event.originalEvent?.stopPropagation()
-  if (!guardUnsaved(event.data.ruleId)) {
+  if (!guardUnsaved(event.data)) {
     return
   }
-  selectRule(event.data.ruleId)
+  selectRow(event.data)
   openRowEditor(event.originalEvent || event, event.data)
 }
 </script>
@@ -408,11 +442,16 @@ function onRowClick(event) {
       :filter-value-options="valueOptions"
       :asset="asset" :revision-info="revisionInfo" :is-loading="isLoading"
       :access-mode="accessMode"
+      :all-stigs="allStigs"
+      :stig-access="stigAccess"
+      :stig-count="stigCount"
+      :stig-in-view="stigInView"
       :can-accept="canAccept"
       :submit-count="submitPlan.eligible.length"
       :accept-count="acceptPlan.eligible.length"
       @refresh="onRefresh"
       @bulk-action="onBulkAction"
+      @jump-to-stig="onJumpToStig"
       @apply-preset="key => setShown(DISPLAY_PRESETS[key])"
     />
 
@@ -424,6 +463,7 @@ function onRowClick(event) {
       :is-filtered="isFiltered"
       :highlight-term="highlightTerm"
       :visible-fields="visibleFields"
+      :access-mode="accessMode"
       :item-size="itemSize"
       :export-filename="exportFilename"
       @update:selected-row="onSelectionChange" @row-click="onRowClick"
@@ -433,11 +473,11 @@ function onRowClick(event) {
     <ReviewEditPopover
       ref="reviewEditPopover"
       :current-review="currentReview"
-      :selected-rule-id="selectedRuleId"
+      :selected-rule-id="selectedRow?.ruleId ?? null"
       :collection-id="collectionId"
       :asset-id="assetId"
       :field-settings="fieldSettings"
-      :access-mode="accessMode"
+      :access-mode="editingRow?.access ?? accessMode"
       :can-accept="canAccept"
       :is-saving="isSaving"
       :save-error="saveError"

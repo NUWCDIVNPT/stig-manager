@@ -8,7 +8,7 @@ import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import GridFilterButton from '../../../../components/common/GridFilterButton.vue'
 import StatusFooter from '../../../../components/common/StatusFooter.vue'
 import { useGridSearch } from '../../../../shared/composables/useGridSearch.js'
-import { formatSize } from '../../../../shared/lib.js'
+import { formatBytes } from '../../../../shared/lib.js'
 import { compactTablePt } from '../../../../shared/lib/dataTablePt.js'
 import { dangerBtnPt, frameDialogPt, primaryBtnPt, secondaryBtnPt } from '../../../../shared/lib/dialogPt.js'
 import { readStoredValue, storeValue } from '../../../../shared/lib/localStorage.js'
@@ -176,8 +176,10 @@ const importLabel = computed(() =>
   importState.rows.length > 1 ? `Import ${importState.rows.length} files` : 'Import')
 
 // Picked files only: XMLs unpacked from a zip carry no size
-const totalSize = computed(() =>
-  formatSize(importState.rows.reduce((sum, row) => sum + (row.size ?? 0), 0)))
+const totalSize = computed(() => {
+  const bytes = importState.rows.reduce((sum, row) => sum + (row.size ?? 0), 0)
+  return bytes ? formatBytes(bytes) : ''
+})
 
 // Row ids are `${name}::${size}`, matching the drop zone's dedupe key
 function removeRow(row) {

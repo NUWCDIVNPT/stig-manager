@@ -9,7 +9,8 @@ function viewsOfBadUrl({ name, params: { collectionId, assetId, benchmarkId } })
   if (!collectionId) {
     return null
   }
-  if (name === 'collection-asset-review') {
+  // All STIGs has no benchmarkId, so a bad asset there drops every Asset Review of it
+  if (name === 'collection-asset-review' || name === 'collection-asset-review-all') {
     return { type: 'asset-review', collectionId, assetId, benchmarkId }
   }
   // A bad revision says nothing about the Asset Reviews of the STIG, so only this view goes

@@ -108,3 +108,14 @@ export function getReviewButtonStates({ accessMode, statusLabel, isDirty, isSubm
 
   return { save, submit, accept }
 }
+
+// Tooltip of the Apply button on a History or Other Assets review
+export function getApplyReviewTooltip({ accessMode, editable, alreadyApplied }) {
+  if (accessMode !== 'rw') {
+    return TOOLTIPS.reviewButtons.readOnly
+  }
+  if (!editable) {
+    return TOOLTIPS.applyReview.notWhileSubmitted
+  }
+  return alreadyApplied ? TOOLTIPS.applyReview.alreadyApplied : TOOLTIPS.applyReview.apply
+}

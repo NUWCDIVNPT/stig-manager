@@ -1,8 +1,12 @@
+import webStreams from 'node:stream/web'
 import { cleanup } from '@testing-library/vue'
 import { afterEach } from 'vitest'
 import { forgetGridSearches } from '../shared/composables/useGridSearch.js'
 import { forgetGridSorts } from '../shared/composables/useGridSort.js'
 import '@testing-library/jest-dom'
+
+// Browsers have web streams, but the VM pool's jsdom sandbox leaves out Node's
+Object.assign(globalThis, webStreams)
 
 // Mock browser APIs that jsdom does not implement but PrimeVue requires
 globalThis.matchMedia = query => ({

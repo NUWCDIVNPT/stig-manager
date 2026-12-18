@@ -9,15 +9,19 @@ import shieldGreenCheck from '../../../assets/shield-green-check.svg'
 import starIcon from '../../../assets/star.svg'
 import submitIcon from '../../../assets/submit.svg'
 import LabelsRow from '../../../components/columns/LabelsRow.vue'
+import AclStateIcon from '../../../components/common/AclStateIcon.vue'
 import ColumnToggle from '../../../components/common/ColumnToggle.vue'
 import DensityControls from '../../../components/common/DensityControls.vue'
 import GridFilterButton from '../../../components/common/GridFilterButton.vue'
 import GridSearch from '../../../components/common/GridSearch.vue'
 import PinnedRevisionIcon from '../../../components/common/PinnedRevisionIcon.vue'
+import { useDismissPopovers } from '../../../shared/composables/useDismissPopovers.js'
 import { useGlobalError } from '../../../shared/composables/useGlobalError.js'
 import { TOOLTIPS } from '../../../shared/lib/tooltips.js'
 import AssetStigImportModal from '../../AssetStigImport/components/AssetStigImportModal.vue'
-import { CHECKLIST_EXPORT_FORMATS, exportAssetStigChecklist } from '../api/assetReviewApi.js'
+import { CHECKLIST_EXPORT_FORMATS, exportAssetChecklists, exportAssetStigChecklist } from '../api/assetReviewApi.js'
+import { headerPopoverPt } from '../lib/headerPopoverPt.js'
+import StigJumpMenu from './StigJumpMenu.vue'
 
 const props = defineProps({
   asset: {
@@ -65,9 +69,30 @@ const props = defineProps({
     type: Number,
     default: 0,
   },
+  // All STIGs has no one STIG to import into, and exports every STIG in one CKL or CKLB
+  allStigs: {
+    type: Boolean,
+    default: false,
+  },
+  // All STIGs: how many STIGs are loaded, whatever the search and filters; 0 while loading
+  stigCount: {
+    type: Number,
+    default: 0,
+  },
+  // All STIGs: returns the benchmarkId the grid is showing, for the jump menu
+  stigInView: {
+    type: Function,
+    default: undefined,
+  },
+  // What the access badge describes, or empty for no badge. All STIGs: [{ benchmarkId, revisionStr, access }],
+  // one per STIG shown, also listed in the jump menu. A single STIG: [{ access }].
+  stigAccess: {
+    type: Array,
+    default: () => [],
+  },
 })
 
-const emit = defineEmits(['refresh', 'bulk-action', 'apply-preset'])
+const emit = defineEmits(['refresh', 'bulk-action', 'apply-preset', 'jump-to-stig'])
 
 const {
   asset,
@@ -80,7 +105,7 @@ const { triggerError } = useGlobalError()
 const showImportModal = ref(false)
 const exportIsRunning = ref(false)
 
-const canImport = computed(() => accessMode.value === 'rw')
+const canImport = computed(() => accessMode.value === 'rw' && !props.allStigs)
 
 // Asset details popover rows; empty fields are skipped
 const assetProps = computed(() => {
@@ -96,11 +121,16 @@ const assetProps = computed(() => {
 })
 
 const assetDetails = ref()
+const stigAccessDetails = ref()
+useDismissPopovers(assetDetails, stigAccessDetails)
 
-// Matches the Checklist menu panel; the vars also recolor the arrow
-const assetDetailsPt = {
-  root: { style: '--p-popover-background: var(--color-background-light); --p-popover-border-color: var(--color-border-hover); --p-popover-content-padding: 0; box-shadow: 0 6px 24px rgba(0,0,0,0.6);' },
-}
+// The All STIGs title opens the jump menu when there is somewhere to jump
+const canJumpToStig = computed(() => props.stigCount > 1 && props.stigAccess.length > 0)
+
+// All STIGs where some STIGs are writable and others read only
+const isPartlyWritable = computed(() => new Set(props.stigAccess.map(s => s.access)).size > 1)
+
+const shownAccess = computed(() => props.stigAccess[0]?.access)
 
 const importContext = computed(() => {
   const params = route?.params ?? {}
@@ -135,19 +165,16 @@ async function exportChecklist(format) {
     return
   }
   const { assetId, benchmarkId, revisionStr } = exportContext.value
-  if (!assetId || !benchmarkId || !revisionStr) {
+  if (!assetId || (!props.allStigs && (!benchmarkId || !revisionStr))) {
     triggerError('Missing checklist context for export.')
     return
   }
 
   exportIsRunning.value = true
   try {
-    const { blob, filename } = await exportAssetStigChecklist({
-      assetId,
-      benchmarkId,
-      revisionStr,
-      format,
-    })
+    const { blob, filename } = props.allStigs
+      ? await exportAssetChecklists({ assetId, format })
+      : await exportAssetStigChecklist({ assetId, benchmarkId, revisionStr, format })
     saveAs(blob, filename)
   }
   catch (e) {
@@ -166,6 +193,9 @@ const filters = defineModel('filters', { type: Array, default: () => [] })
 const checklistMenu = ref()
 
 const headerTitle = computed(() => {
+  if (props.allStigs) {
+    return props.stigCount > 1 ? `All ${props.stigCount} assigned STIGs` : 'All assigned STIGs'
+  }
   if (revisionInfo.value?.display) {
     return revisionInfo.value.display
   }
@@ -173,6 +203,29 @@ const headerTitle = computed(() => {
 })
 
 const checklistMenuItems = computed(() => {
+  const exportItems = [
+    {
+      label: 'CKL - STIG Viewer v2',
+      tooltip: props.allStigs ? TOOLTIPS.assetReview.downloadAllCkl : TOOLTIPS.assetReview.downloadCkl,
+      disabled: exportIsRunning.value,
+      command: () => exportChecklist(CHECKLIST_EXPORT_FORMATS.CKL),
+    },
+    {
+      label: 'CKLB - STIG Viewer v3',
+      tooltip: props.allStigs ? TOOLTIPS.assetReview.downloadAllCklb : TOOLTIPS.assetReview.downloadCklb,
+      disabled: exportIsRunning.value,
+      command: () => exportChecklist(CHECKLIST_EXPORT_FORMATS.CKLB),
+    },
+  ]
+  if (!props.allStigs) {
+    exportItems.push({
+      label: 'XCCDF',
+      tooltip: TOOLTIPS.assetReview.downloadXccdf,
+      disabled: exportIsRunning.value,
+      command: () => exportChecklist(CHECKLIST_EXPORT_FORMATS.XCCDF),
+    })
+  }
+
   const items = [
     {
       label: 'Group/Rule Display',
@@ -198,26 +251,7 @@ const checklistMenuItems = computed(() => {
     {
       label: 'Export to file',
       icon: 'pi pi-download',
-      items: [
-        {
-          label: 'CKL - STIG Viewer v2',
-          tooltip: TOOLTIPS.assetReview.downloadCkl,
-          disabled: exportIsRunning.value,
-          command: () => exportChecklist(CHECKLIST_EXPORT_FORMATS.CKL),
-        },
-        {
-          label: 'CKLB - STIG Viewer v3',
-          tooltip: TOOLTIPS.assetReview.downloadCklb,
-          disabled: exportIsRunning.value,
-          command: () => exportChecklist(CHECKLIST_EXPORT_FORMATS.CKLB),
-        },
-        {
-          label: 'XCCDF',
-          tooltip: TOOLTIPS.assetReview.downloadXccdf,
-          disabled: exportIsRunning.value,
-          command: () => exportChecklist(CHECKLIST_EXPORT_FORMATS.XCCDF),
-        },
-      ],
+      items: exportItems,
     },
   ]
 
@@ -233,7 +267,7 @@ const checklistMenuItems = computed(() => {
 })
 
 const checklistMenuPT = {
-  root: { style: 'background: var(--color-background-dark); border: 1px solid var(--color-border-default); border-radius: 4px; box-shadow: 0 6px 24px rgba(0,0,0,0.6); padding: 0.25rem 0; min-width: 12rem;' },
+  root: { style: 'background: var(--color-background-dark); border: 1px solid var(--color-border-default); border-radius: 4px; box-shadow: var(--shadow-popup); padding: 0.25rem 0; min-width: 12rem;' },
   rootList: { style: 'background: transparent; outline: none;' },
   item: ({ context }) => ({ title: context.item.tooltip, style: 'margin: 0;' }),
   itemContent: { style: 'color: var(--color-text-primary); border-radius: 0; transition: background-color 0.1s;' },
@@ -252,7 +286,11 @@ function toggleChecklistMenu(event) {
   <div class="checklist-grid__header">
     <div class="checklist-grid__header-top">
       <div class="checklist-grid__title-row">
-        <span class="checklist-grid__title">{{ headerTitle }}</span>
+        <StigJumpMenu
+          v-if="canJumpToStig" :label="headerTitle" :stigs="stigAccess" :stig-in-view="stigInView"
+          @jump="benchmarkId => emit('jump-to-stig', benchmarkId)"
+        />
+        <span v-else class="checklist-grid__title">{{ headerTitle }}</span>
         <PinnedRevisionIcon v-if="revisionInfo?.pinned" />
         <template v-if="asset">
           <button type="button" class="asset-info__name" title="Asset details" aria-haspopup="true" @click="assetDetails.toggle($event)">
@@ -264,14 +302,34 @@ function toggleChecklistMenu(event) {
           </div>
         </template>
       </div>
-      <div class="checklist-grid__header-summary">
-        <span class="checklist-grid__access-badge" :class="accessMode === 'rw' ? 'access-rw' : 'access-r'">
-          <i :class="accessMode === 'rw' ? 'pi pi-pencil' : 'pi pi-lock'" />
-          {{ accessMode === 'rw' ? 'Writable' : 'Read only' }}
+      <div v-if="stigAccess.length" class="checklist-grid__header-summary">
+        <button
+          v-if="isPartlyWritable"
+          type="button"
+          class="checklist-grid__access-badge checklist-grid__access-badge--button access-r"
+          :title="TOOLTIPS.assetReview.partlyWritable"
+          @click="stigAccessDetails.toggle($event)"
+        >
+          <i class="pi pi-pencil" />
+          Partly writable
+          <i class="pi pi-chevron-down asset-info__caret" />
+        </button>
+        <span v-else class="checklist-grid__access-badge" :class="shownAccess === 'rw' ? 'access-rw' : 'access-r'">
+          <i :class="shownAccess === 'rw' ? 'pi pi-pencil' : 'pi pi-lock'" />
+          {{ shownAccess === 'rw' ? 'Writable' : 'Read only' }}
         </span>
       </div>
     </div>
-    <Popover ref="assetDetails" :pt="assetDetailsPt">
+    <Popover ref="stigAccessDetails" :dismissable="false" :pt="headerPopoverPt">
+      <ul class="stig-access">
+        <li v-for="stig in stigAccess" :key="stig.benchmarkId" class="stig-access__item">
+          <span>{{ stig.benchmarkId }}</span>
+          <span class="stig-access__revision">{{ stig.revisionStr }}</span>
+          <AclStateIcon :access="stig.access" class="stig-access__state" />
+        </li>
+      </ul>
+    </Popover>
+    <Popover ref="assetDetails" :dismissable="false" :pt="headerPopoverPt">
       <div class="asset-details">
         <dl class="asset-details__list">
           <template v-for="prop in assetProps" :key="prop.label">
@@ -360,6 +418,11 @@ function toggleChecklistMenu(event) {
   justify-content: space-between;
   width: 100%;
   gap: 0.75rem;
+}
+
+/* Room for the access badge, so the header keeps its height without it */
+.checklist-grid__header-top {
+  min-height: var(--checklist-control-height);
 }
 
 .checklist-grid__header-summary,
@@ -532,6 +595,37 @@ function toggleChecklistMenu(event) {
   border-radius: 999px;
   flex-shrink: 0;
   height: var(--checklist-control-height);
+}
+
+.checklist-grid__access-badge--button {
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.stig-access {
+  list-style: none;
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  display: grid;
+  gap: 0.4rem;
+}
+
+.stig-access__item {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: var(--text-md);
+  color: var(--color-text-primary);
+}
+
+.stig-access__revision {
+  font-size: var(--text-sm);
+  color: var(--color-text-dim);
+}
+
+.stig-access__state {
+  margin-left: auto;
+  padding-left: 1rem;
 }
 
 .access-rw {

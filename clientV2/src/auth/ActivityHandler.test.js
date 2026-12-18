@@ -27,7 +27,7 @@ function act(type = 'click') {
 describe('ActivityHandler', () => {
   it('posts nothing when add() is called before reportActivity is computed (init broadcast race)', () => {
     // init.js order on a fresh login: the worker's accessToken broadcast fires
-    // bc.onmessage -> add() while the app is still awaiting getUserObject(),
+    // bc.onmessage -> add() while the app is still awaiting fetchStartupUser(),
     // and only afterwards does init.js compute the real reportActivity value
     activityHandler.add()
     activityHandler.reportActivity = false // idle timeout disabled for this user class

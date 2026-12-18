@@ -20,8 +20,6 @@ function archiveResponse({ body = null } = {}) {
 
 // Classification prefix in the ZIP name comes from the API, never the client.
 describe('downloadArchive filename', () => {
-  const originalLocation = window.location
-
   beforeEach(() => {
     vi.clearAllMocks()
     globalThis.fetch = vi.fn()
@@ -29,16 +27,16 @@ describe('downloadArchive filename', () => {
 
   afterEach(() => {
     vi.restoreAllMocks()
-    Object.defineProperty(window, 'location', { writable: true, value: originalLocation })
   })
 
   it('sends no attachment override to the service worker', async () => {
-    Object.defineProperty(window, 'location', { writable: true, value: 'http://initial' })
-    getDownloadUrl.mockResolvedValue('http://download-url')
+    // jsdom only navigates within the page, so the download URL is a hash
+    getDownloadUrl.mockResolvedValue('#download')
 
     const result = await downloadArchive(args)
 
     expect(result).toEqual({ via: 'service-worker' })
+    expect(String(window.location)).toMatch(/#download$/)
     expect(getDownloadUrl.mock.calls[0][0]).not.toHaveProperty('attachment')
     expect(globalThis.fetch).not.toHaveBeenCalled()
   })

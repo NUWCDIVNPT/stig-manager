@@ -273,17 +273,28 @@ module.exports.getChecklistByAsset = async function (req, res, next) {
     const format = req.query.format //default of .ckl provided by EOV
 
     const assetResponse = await AssetService.getAsset({assetId, projections: ['stigs'], grant} )
+    // undefined when a Restricted user's ACL does not include the Asset
+    if (!assetResponse) throw new SmError.PrivilegeError()
     const availableBenchmarkIds = assetResponse.stigs.map( r => r.benchmarkId )
-    if (availableBenchmarkIds.length === 0) {
-      res.status(204).end()
+    const requestedBenchmarkIds = req.query.benchmarkId ?? availableBenchmarkIds
+    const mappedBenchmarkIds = requestedBenchmarkIds.filter( benchmarkId => availableBenchmarkIds.includes(benchmarkId))
+    if (mappedBenchmarkIds.length === 0) {
+      // json-access is a list, so it can be empty; a CKL(B) file cannot
+      if (format === 'json-access') res.json([])
+      else res.status(204).end()
       return
     }
-    const requestedBenchmarkIds = req.query.benchmarkId ?? availableBenchmarkIds
-    if (!requestedBenchmarkIds.every( requestedBenchmarkId => availableBenchmarkIds.includes(requestedBenchmarkId))) {
+    if (mappedBenchmarkIds.length < requestedBenchmarkIds.length) {
       throw new SmError.ClientError('Asset is not mapped to all requested benchmarkIds')
     }
+    if (format === 'json-access') {
+      const checklists = await AssetService.queryChecklistByAsset({assetId, benchmarkIds: requestedBenchmarkIds, grant}, req.query.projection)
+      res.json(checklists)
+      return
+    }
 
-    const stigs = requestedBenchmarkIds.map( benchmarkId => ({benchmarkId, revisionStr: 'latest'}) )
+    const defaultRevisions = new Map(assetResponse.stigs.map( r => [r.benchmarkId, r.revisionStr] ))
+    const stigs = requestedBenchmarkIds.map( benchmarkId => ({benchmarkId, revisionStr: defaultRevisions.get(benchmarkId)}) )
 
     const response = await AssetService.getChecklistByAsset(assetId, stigs, format)
 

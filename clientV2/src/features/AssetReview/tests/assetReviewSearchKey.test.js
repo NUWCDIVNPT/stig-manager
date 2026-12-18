@@ -15,6 +15,12 @@ describe('assetReviewSearchKey', () => {
     expect(assetReviewSearchKey({ collectionId: 'c2', assetId: 'a1' })).not.toBe(key)
   })
 
+  it('differs for All STIGs', () => {
+    const key = assetReviewSearchKey({ collectionId: 'c1', assetId: 'a1' })
+
+    expect(assetReviewSearchKey({ collectionId: 'c1', assetId: 'a1', allStigs: true })).not.toBe(key)
+  })
+
   it('is null without a collection or asset, so nothing is remembered', () => {
     expect(assetReviewSearchKey({ collectionId: 'c1' })).toBeNull()
     expect(assetReviewSearchKey({ assetId: 'a1' })).toBeNull()

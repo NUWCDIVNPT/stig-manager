@@ -13,7 +13,6 @@ import { capitalize } from '../../../shared/lib/exportCells.js'
 import { assetLabelsSortValue, reviewResultSortValue } from '../../../shared/lib/gridSorts.js'
 import { formatReviewDate } from '../../../shared/lib/reviewFormUtils.js'
 import { rowHeightPx } from '../../../shared/lib/rowHeights.js'
-import { TOOLTIPS } from '../../../shared/lib/tooltips.js'
 import LabelsRow from '../../columns/LabelsRow.vue'
 import EngineBadge from '../EngineBadge.vue'
 import GridFilterButton from '../GridFilterButton.vue'
@@ -43,28 +42,13 @@ const props = defineProps({
     type: [String, Number],
     default: null,
   },
-  accessMode: {
-    type: String,
-    default: 'r',
-  },
-  currentReview: {
-    type: Object,
-    default: null,
-  },
 })
 
 const emit = defineEmits(['apply-review'])
 
-const { ruleId, collectionId, assetId, accessMode, currentReview } = toRefs(props)
+const { ruleId, collectionId, assetId } = toRefs(props)
 
-const reviewEditForm = inject('reviewEditForm')
-
-const {
-  formResult,
-  formDetail,
-  formComment,
-} = reviewEditForm
-const editable = computed(() => accessMode.value === 'rw' && (!currentReview.value?.status?.label || currentReview.value.status.label === 'saved' || currentReview.value.status.label === 'rejected'))
+const { editable, isAlreadyApplied, getApplyTooltip } = inject('reviewEditForm')
 
 // Single-line rows at a fixed height, so cells centre vertically.
 const cellOptions = { verticalAlign: 'middle' }
@@ -80,22 +64,6 @@ const dataTableRef = ref(null)
 const longTextPopover = ref(null)
 const showLongText = (event, label, text) => {
   longTextPopover.value?.show(event, label, text)
-}
-
-const isAlreadyApplied = (data) => {
-  return data.result === formResult.value
-    && (data.detail ?? '') === formDetail.value
-    && (data.comment ?? '') === formComment.value
-}
-
-const getApplyTooltip = (data) => {
-  if (!editable.value) {
-    return TOOLTIPS.applyReview.notWhileSubmitted
-  }
-  if (isAlreadyApplied(data)) {
-    return TOOLTIPS.applyReview.alreadyApplied
-  }
-  return TOOLTIPS.applyReview.apply
 }
 
 const { state: otherReviews, isLoading, execute: loadOtherReviews } = useAsyncState(

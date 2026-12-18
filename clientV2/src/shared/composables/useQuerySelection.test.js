@@ -103,6 +103,16 @@ describe('useQuerySelection', () => {
     expect(query()).toEqual({ stig: 'Findings_scope' })
   })
 
+  it('writes on every route it is given (one view reused across routes)', async () => {
+    const [selected] = await setupKeys('/stigs', ['stig'], { routes: ['stigs', 'findings'] })
+    await router.push('/findings')
+    await flushPromises()
+
+    selected.value = 'RHEL_9'
+    await flushPromises()
+    expect(query()).toEqual({ stig: 'RHEL_9' })
+  })
+
   it('keeps both writes when two keys change in the same tick', async () => {
     const [label, asset] = await setupKeys('/stigs?labelName=web', ['label', 'asset'])
     label.value = 'L1'

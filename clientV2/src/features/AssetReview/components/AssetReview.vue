@@ -8,6 +8,7 @@ import { notFoundLocation } from '../../../router/notFound.js'
 import { getHttpStatus } from '../../../shared/api/apiClient.js'
 import { useAsyncState } from '../../../shared/composables/useAsyncState.js'
 import { useCurrentUser } from '../../../shared/composables/useCurrentUser.js'
+import { useGlobalError } from '../../../shared/composables/useGlobalError.js'
 import { useQuerySelection } from '../../../shared/composables/useQuerySelection.js'
 import { useRecentViews, useTrackRecentView } from '../../../shared/composables/useRecentViews.js'
 import { useStigRevisions } from '../../../shared/composables/useStigRevisions.js'
@@ -21,6 +22,7 @@ import {
 import { useChecklistData } from '../composables/useChecklistData.js'
 import { useRuleDetail } from '../composables/useRuleDetail.js'
 import { assetReviewSearchKey } from '../lib/assetReviewSearchKey.js'
+import { checklistRowKey } from '../lib/checklistRowKey.js'
 import AssetChecklistGrid from './AssetChecklistGrid.vue'
 
 const route = useRoute()
@@ -28,11 +30,14 @@ const router = useRouter()
 const { getCollectionRoleId } = useCurrentUser()
 const { forget } = useRecentViews()
 const { offerTourWhen } = useTours()
+const { triggerError } = useGlobalError()
 
 const collectionId = computed(() => route.params.collectionId)
 const assetId = computed(() => route.params.assetId)
 const benchmarkId = computed(() => route.params.benchmarkId)
 const revisionStr = computed(() => route.params.revisionStr)
+// The all-STIGs route names no STIG
+const isAllStigs = computed(() => !benchmarkId.value)
 
 // Fatal route-level error handler.
 // Only used for fetchAsset and fetchCollection — the two resources that define
@@ -95,6 +100,13 @@ const { revisions: stigRevisions } = useStigRevisions({ benchmarkId, revisionStr
 
 const revisionInfo = computed(() => getRevisionInfo(revisionStr.value, stigRevisions.value, collectionId.value))
 
+// A bad URL already goes to the not-found page or shows inline, so only other failures open the modal
+function handleChecklistError(err) {
+  if (!isBadUrlError(err)) {
+    triggerError(err)
+  }
+}
+
 const {
   accessMode,
   checklistData,
@@ -104,54 +116,67 @@ const {
   ruleLookupMap,
   loadChecklist,
   upsertReview,
-} = useChecklistData({ assetId, benchmarkId, revisionStr })
+} = useChecklistData({ assetId, benchmarkId, revisionStr, onError: handleChecklistError })
+
+// Kept in ?ruleId (like Collection Review), so Back, reload, links and the Findings shield select the rule.
+// All STIGs adds its STIG in ?stig, since a rule can be in two of them.
+const reviewRoutes = ['collection-asset-review', 'collection-asset-review-all']
+const ruleIdQuery = useQuerySelection('ruleId', { routes: reviewRoutes })
+const stigQuery = useQuerySelection('stig', { routes: reviewRoutes })
+
+const selectedRow = computed(() => ruleLookupMap.value.get(
+  checklistRowKey({ benchmarkId: benchmarkId.value ?? stigQuery.value, ruleId: ruleIdQuery.value }),
+) ?? null)
+
+function selectRow(row) {
+  ruleIdQuery.value = row?.ruleId ?? null
+  stigQuery.value = isAllStigs.value ? (row?.benchmarkId ?? null) : null
+}
+
+// All STIGs loads rule content from the selected row's STIG and revision
+const ruleBenchmarkId = computed(() => benchmarkId.value ?? selectedRow.value?.benchmarkId)
+const ruleRevisionStr = computed(() => revisionStr.value ?? selectedRow.value?.revisionStr)
 
 const {
-  selectedRuleId,
-  selectedChecklistItem,
   ruleContent,
   isRuleLoading,
   ruleContentError,
-  selectRule,
-  // Kept in ?ruleId (like Collection Review), so Back, reload, links and the Findings shield select the rule;
-  // the grid replaces a stale one with its first rule once the checklist loads
-} = useRuleDetail({ ruleLookupMap, collectionId, assetId, benchmarkId, revisionStr, selectedRuleId: useQuerySelection('ruleId') })
+  reloadRule,
+} = useRuleDetail({ benchmarkId: ruleBenchmarkId, revisionStr: ruleRevisionStr, selectedRuleId: ruleIdQuery })
 
 // assetId is included because the router reuses this component when only the
 // asset changes (Recent views, Back/Forward); without it the grid would keep
 // the previous asset's rows while saves target the new asset.
 watch([assetId, benchmarkId, revisionStr], () => {
   checklistData.value = []
-  if (benchmarkId.value && revisionStr.value) {
+  if (assetId.value) {
     loadChecklist()
   }
 }, { immediate: true })
 
+// All STIGs has its own section: with no STIG to name, it would otherwise match all of the asset's views
+const recentView = computed(() => ({
+  type: 'asset-review',
+  section: isAllStigs.value ? 'all-stigs' : undefined,
+  collectionId: collectionId.value,
+  assetId: assetId.value,
+  benchmarkId: benchmarkId.value,
+}))
+
 // A checklist the asset lacks (e.g. STIG unassigned) shows inline, so its shortcut leaves Recent here
 watch(checklistError, (err) => {
   if (err && isBadUrlError(err)) {
-    forget({ type: 'asset-review', collectionId: collectionId.value, assetId: assetId.value, benchmarkId: benchmarkId.value })
+    forget(recentView.value)
   }
 })
 
 useTrackRecentView(() => asset.value?.name && !checklistError.value && {
-  type: 'asset-review',
-  collectionId: collectionId.value,
-  assetId: assetId.value,
-  benchmarkId: benchmarkId.value,
-  label: `${asset.value.name} / ${benchmarkId.value}`,
+  ...recentView.value,
+  label: `${asset.value.name} / ${benchmarkId.value ?? 'All STIGs'}`,
 })
 
 // The tour points at the checklist and Rule panels, so it waits for them.
 offerTourWhen('assetReview', () => Boolean(asset.value && gridData.value?.length))
-
-function mergeReview(review) {
-  upsertReview(review.ruleId, review)
-}
-
-function onGridRefresh() {
-  loadChecklist()
-}
 
 const checklistGrid = ref(null)
 
@@ -172,7 +197,7 @@ onBeforeRouteUpdate((to, from) => to.path === from.path || !checklistGrid.value?
       <div v-if="checklistError" class="asset-review__checklist-error">
         <i class="pi pi-exclamation-triangle" />
         <span>Could not load checklist: {{ checklistError.message || 'Unknown error' }}</span>
-        <button class="asset-review__retry-btn" @click="loadChecklist">
+        <button class="asset-review__retry-btn" @click="loadChecklist()">
           Retry
         </button>
       </div>
@@ -191,20 +216,21 @@ onBeforeRouteUpdate((to, from) => to.path === from.path || !checklistGrid.value?
             data-tour="asset-review-checklist"
             :grid-data="gridData"
             :is-checklist-loading="isChecklistLoading"
-            :selected-rule-id="selectedRuleId"
+            :selected-row="selectedRow"
             :asset="asset"
             :revision-info="revisionInfo"
             :access-mode="accessMode"
-            :select-rule="selectRule"
+            :select-row="selectRow"
             :rule-lookup-map="ruleLookupMap"
             :field-settings="fieldSettings"
             :can-accept="canAccept"
             :collection-id="collectionId"
             :asset-id="assetId"
-            :state-key="assetReviewSearchKey({ collectionId, assetId })"
-            @review-saved="mergeReview"
-            @review-loaded="mergeReview"
-            @refresh="onGridRefresh"
+            :state-key="assetReviewSearchKey({ collectionId, assetId, allStigs: isAllStigs })"
+            :all-stigs="isAllStigs"
+            @review-saved="upsertReview"
+            @review-loaded="upsertReview"
+            @refresh="loadChecklist()"
           />
         </SplitterPanel>
         <SplitterPanel :size="25" :min-size="20">
@@ -213,7 +239,7 @@ onBeforeRouteUpdate((to, from) => to.path === from.path || !checklistGrid.value?
             :rule-content="ruleContent"
             :is-loading="isRuleLoading"
             :rule-content-error="ruleContentError"
-            @retry="selectRule(selectedRuleId)"
+            @retry="reloadRule"
           />
         </SplitterPanel>
       </Splitter>

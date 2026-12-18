@@ -1,6 +1,6 @@
 import { computed, ref, watch } from 'vue'
 import { REVIEW_STATUS } from '../lib/reviewConstants.js'
-import { getReviewButtonStates } from '../lib/reviewButtonStates.js'
+import { getApplyReviewTooltip, getReviewButtonStates } from '../lib/reviewButtonStates.js'
 import { defaultFieldSettings, isFieldEnabled, isFieldRequired } from '../lib/reviewFormUtils.js'
 
 /**
@@ -133,6 +133,19 @@ export function useReviewEditForm({ rowData, fieldSettings, accessMode, canAccep
     formComment.value = data.comment ?? ''
   }
 
+  // Whether the form already holds another review's result, detail and comment
+  function isAlreadyApplied(data) {
+    return !differsFromRow(data)
+  }
+
+  function getApplyTooltip(data) {
+    return getApplyReviewTooltip({
+      accessMode: accessMode.value,
+      editable: editable.value,
+      alreadyApplied: isAlreadyApplied(data),
+    })
+  }
+
   function discardChanges() {
     syncFormFromRow(rowData.value)
   }
@@ -160,6 +173,8 @@ export function useReviewEditForm({ rowData, fieldSettings, accessMode, canAccep
     // Actions
     selectResult,
     applyReviewData,
+    isAlreadyApplied,
+    getApplyTooltip,
     discardChanges,
   }
 }

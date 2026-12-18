@@ -29,20 +29,21 @@ function writeQueryKey(router, route, key, value) {
 }
 
 // A selection kept in one URL query key (replace, no history entry), so Back, reload and links restore it.
-// Writes only while the route it was created on is current, since collection tabs stay mounted while hidden.
+// Writes only while its own route (or one of `routes`, for a view reused across them) is current, since hidden tabs stay mounted.
 // linkable: a link from another tab may set the key (e.g. a grid row's graph icon opening the Timeline), so on
 // return to a hidden tab a value in the URL wins over the one shown. Only for keys that don't change while hidden.
-export function useQuerySelection(key, { linkable = false } = {}) {
+export function useQuerySelection(key, { routes, linkable = false } = {}) {
   const route = useRoute()
   const router = useRouter()
-  const ownRoute = route.name
+  const ownRoutes = routes ?? [route.name]
+  const isOwn = name => ownRoutes.includes(name)
   const readUrl = () => (typeof route.query[key] === 'string' && route.query[key]) || null
   const toQueryValue = value => (value == null ? null : String(value))
 
   const selected = ref(readUrl())
 
   watch(selected, (value) => {
-    if (route.name === ownRoute) {
+    if (isOwn(route.name)) {
       writeQueryKey(router, route, key, toQueryValue(value))
     }
   })
@@ -51,10 +52,10 @@ export function useQuerySelection(key, { linkable = false } = {}) {
   // the key out (the collection breadcrumb, a Recent view): the URL catches up with what is shown.
   // Any other URL change while on this route (Back/Forward, links, another collection): the selection follows the URL.
   watch(() => [route.name, route.path, readUrl()], ([name, path, urlValue], [prevName, prevPath]) => {
-    if (name !== ownRoute) {
+    if (!isOwn(name)) {
       return
     }
-    const returning = prevName !== ownRoute && !(linkable && urlValue !== null)
+    const returning = !isOwn(prevName) && !(linkable && urlValue !== null)
     if (returning || (urlValue === null && path === prevPath)) {
       writeQueryKey(router, route, key, toQueryValue(selected.value))
     }

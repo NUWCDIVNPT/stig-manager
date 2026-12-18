@@ -13,6 +13,7 @@ const Empty = { template: '<div />' }
 const routes = [
   { path: '/collection/:collectionId/stigs', name: 'collection-stigs', component: Empty },
   { path: '/collection/:collectionId/asset/:assetId/stig/:benchmarkId/revision/:revisionStr', name: 'collection-asset-review', component: Empty },
+  { path: '/collection/:collectionId/asset/:assetId/stigs', name: 'collection-asset-review-all', component: Empty },
   { path: '/collection/:collectionId/benchmark/:benchmarkId/revision/:revisionStr', name: 'collection-benchmark-review', component: Empty },
   { path: '/collections', name: 'collections', component: Empty },
   { path: '/:pathMatch(.*)*', name: 'not-found', component: Empty },
@@ -71,6 +72,12 @@ describe('recent views on the 404 page', () => {
   it('a bad Asset Review removes that asset and STIG only', async () => {
     await openBadUrl('/collection/5/asset/12/stig/X/revision/V1R1')
     expect(labels()).toEqual(['c12', 'c123', 'c12 a7 X', 'c5 a12 Y', 'c5 a123 X', 'c5 X'])
+  })
+
+  it('a bad asset on All STIGs removes all of that asset\'s reviews', async () => {
+    useRecentViews().addView({ type: 'asset-review', section: 'all-stigs', collectionId: '5', assetId: '12', label: 'c5 a12 all', url: '/all' })
+    await openBadUrl('/collection/5/asset/12/stigs')
+    expect(labels()).toEqual(['c12', 'c123', 'c12 a7 X', 'c5 a123 X', 'c5 X'])
   })
 
   it('a bad Collection Review removes that review only', async () => {

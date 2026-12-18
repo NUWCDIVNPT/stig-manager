@@ -173,6 +173,13 @@ The claims presented by the authentication provider the last time this User auth
     downloadCkl: `Download this checklist in DISA STIG Viewer V2 format`,
     downloadCklb: `Download this checklist in DISA STIG Viewer V3 format`,
     downloadXccdf: `Download this checklist in XCCDF format`,
+    downloadAllCkl: `Download all of this Asset's STIGs in one DISA STIG Viewer V2 file`,
+    downloadAllCklb: `Download all of this Asset's STIGs in one DISA STIG Viewer V3 file`,
+    // All STIGs title and its menu
+    jumpToStig: `Jump to a STIG's first rule in the grid. The grid sorts by STIG if it isn't already.`,
+    // All STIGs: a row from a STIG the user may only read, and the header when STIGs differ
+    stigReadOnly: `Read only: you can view, but not change, reviews for this STIG`,
+    partlyWritable: `You can change reviews for some of these STIGs. Click to see which.`,
   }),
 
   // Pin glyph beside a Revision that is the Collection default (grids, review headers, breadcrumb).

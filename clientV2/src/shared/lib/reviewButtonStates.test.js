@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { getReviewButtonStates } from './reviewButtonStates.js'
+import { getApplyReviewTooltip, getReviewButtonStates } from './reviewButtonStates.js'
+import { TOOLTIPS } from './tooltips.js'
 
 function states(overrides = {}) {
   return {
@@ -131,5 +132,16 @@ describe('getReviewButtonStates', () => {
       expect(accept.enabled).toBe(false)
       expect(accept.tooltip).toContain('must be submitted')
     })
+  })
+})
+
+describe('getApplyReviewTooltip', () => {
+  it.each([
+    ['read only, whatever the status', { accessMode: 'r', editable: false }, TOOLTIPS.reviewButtons.readOnly],
+    ['submitted or accepted', { editable: false }, TOOLTIPS.applyReview.notWhileSubmitted],
+    ['already in the form', { alreadyApplied: true }, TOOLTIPS.applyReview.alreadyApplied],
+    ['ready to apply', {}, TOOLTIPS.applyReview.apply],
+  ])('%s', (_, overrides, expected) => {
+    expect(getApplyReviewTooltip({ accessMode: 'rw', editable: true, alreadyApplied: false, ...overrides })).toBe(expected)
   })
 })
