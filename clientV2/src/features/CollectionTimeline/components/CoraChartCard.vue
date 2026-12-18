@@ -32,7 +32,6 @@ const rating = computed(() => latestCora.value?.riskRating || '')
   <ChartCard title="CORA" subtitle="Weighted risk over time (lower is better)">
     <TimelineLineChart
       :series="series"
-      tooltip-mode="index"
       :y-min="0"
       :y-max="100"
       value-suffix="%"

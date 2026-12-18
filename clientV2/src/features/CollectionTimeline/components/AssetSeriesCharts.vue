@@ -162,7 +162,7 @@ const severityLegend = computed(() => metricLegend(assetTotals.value, SEVERITY_M
 
     <!-- Findings by Severity, whole Asset; per-STIG contributions in the tooltip -->
     <ChartCard title="Findings by Severity" subtitle="Open Findings across every STIG on this Asset" :legend="severityLegend">
-      <TimelineLineChart :series="severitySeries" tooltip-mode="nearest" zero-message="No open Findings in this range" />
+      <TimelineLineChart :series="severitySeries" zero-message="No open Findings in this range" />
     </ChartCard>
 
     <!-- Progress composition, whole Asset — same card as the Collection view -->

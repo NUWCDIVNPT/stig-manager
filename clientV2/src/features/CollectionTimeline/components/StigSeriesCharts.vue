@@ -171,7 +171,7 @@ const totalsPrefix = computed(() => {
         <ChartCard title="CORA (per STIG)" subtitle="Weighted risk over time, one line per STIG (lower is better)">
           <TimelineLineChart
             :series="coraDatasets"
-            tooltip-mode="nearest"
+            tooltip-ranked
             :y-min="0"
             :y-max="100"
             value-suffix="%"

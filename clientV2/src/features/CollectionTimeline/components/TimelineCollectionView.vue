@@ -71,7 +71,6 @@ const customChartsByKey = useChartsByKey(addedMetrics, (m) => {
       :datasets="customChartsByKey.get(m.key).datasets"
       :legend="customChartsByKey.get(m.key).legend"
       :mode="modeFor(m)"
-      tooltip-mode="index"
       dismissible
       @update:mode="mode => setMode(m, mode)"
       @dismiss="remove(m.key)"

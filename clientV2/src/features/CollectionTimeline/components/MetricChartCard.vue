@@ -16,7 +16,6 @@ const props = defineProps({
   chart: { type: Object, required: true },
   datasets: { type: Array, required: true },
   mode: { type: String, default: 'count' },
-  tooltipMode: { type: String, default: 'nearest' },
   dismissible: { type: Boolean, default: false },
   legendScroll: { type: Boolean, default: false },
   // Legend rows, as ChartCard takes them.
@@ -52,7 +51,7 @@ const modeOptions = computed(() => modeOptionsFor(props.chart))
     <TimelineLineChart
       :series="datasets"
       :zero-message="chart.zero"
-      :tooltip-mode="tooltipMode"
+      tooltip-ranked
       :y-min="percent ? 0 : null"
       :y-max="percent ? 100 : null"
       :value-suffix="percent ? '%' : ''"
