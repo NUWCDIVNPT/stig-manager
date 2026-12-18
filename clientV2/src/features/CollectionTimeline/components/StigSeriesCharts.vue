@@ -36,7 +36,7 @@ const props = defineProps({
 const emit = defineEmits(['clear-focus'])
 
 // Held by the tab so they survive this view being unmounted and remounted.
-const { addedKeys, chartMode, shownKeys, hiddenKeys } = useViewChoices('stig')
+const { addedKeys, chartMode, checked } = useViewChoices('stig')
 
 // The chart cannot plot a great many STIGs legibly, so we open with the
 // largest N (by Checks) selected and let the user add/remove the rest from the
@@ -66,11 +66,8 @@ function checksOf(g) {
   return Number(g.rows.at(-1)?.ruleCount || 0)
 }
 
-// The Assets column is meaningful when a STIG spans several Assets; it hides
-// when none does (e.g. a one-Asset Collection).
-const showAssets = computed(() => groups.value.some(g => assetsOf(g) > 1))
-
 const {
+  assignedGroups,
   visibleGroups,
   isHidden,
   toggle,
@@ -84,16 +81,20 @@ const {
 } = useGroupSelection({
   groups,
   focusKey: () => props.focusKey,
-  shownKeys,
-  hiddenKeys,
+  checked,
   sortValue: checksOf,
   maxDefaultVisible: MAX_DEFAULT_VISIBLE,
   onUserChange: () => emit('clear-focus'),
 })
 
+// The Assets column is meaningful when a STIG spans several Assets; it hides
+// when none does (e.g. a one-Asset Collection). Only the assigned STIGs show
+// the column.
+const showAssets = computed(() => assignedGroups.value.some(g => assetsOf(g) > 1))
+
 const { modeFor, setMode, chartPoint } = useChartMode(chartMode)
 
-// Each fixed chart plots the focused STIGs for one catalog counter.
+// Each fixed chart plots one catalog counter, a line per plotted STIG.
 const FIXED_KEYS = ['assessedCount', 'highCount', 'accepted']
 const CHARTS = chartsFor(FIXED_KEYS, 'STIG')
 
@@ -110,7 +111,7 @@ const allCharts = computed(() => [...CHARTS, ...customCharts.value])
 const colorByKey = computed(() => colorMapFor(visibleGroups.value.map(g => g.key)))
 const colorOf = g => colorByKey.value.get(g.key) ?? 'transparent'
 
-// One line per focused STIG, each point built by `pointOf(row, extras)`. The
+// One line per plotted STIG, each point built by `pointOf(row, extras)`. The
 // revision rides on each point so the tooltip can name the revision in effect
 // at that moment.
 function stigLines(pointOf) {
@@ -142,7 +143,7 @@ const totals = computed(() => TOTALS.map((m) => {
 
 const totalsPrefix = computed(() => {
   const n = totalGroups.value.length
-  const assigned = totalGroups.value.length < visibleGroups.value.length ? 'assigned ' : ''
+  const assigned = n < visibleGroups.value.length ? 'assigned ' : ''
   return `Across ${n} ${assigned}${n === 1 ? 'STIG' : 'STIGs'}:`
 })
 </script>
@@ -310,7 +311,8 @@ const totalsPrefix = computed(() => {
   font-weight: 600;
   color: var(--color-text-primary);
 }
-.panel-count {
+.panel-count,
+.row-note {
   font-size: var(--text-sm);
   color: var(--color-text-dim);
 }
@@ -323,6 +325,9 @@ const totalsPrefix = computed(() => {
   justify-content: space-between;
   padding: 0 4px 4px;
   border-bottom: 1px solid var(--color-border-light);
+}
+.panel-toolbar,
+.panel-subhead {
   font-size: var(--text-sm);
   color: var(--color-text-dim);
   text-transform: uppercase;
@@ -394,15 +399,9 @@ const totalsPrefix = computed(() => {
   margin-top: 8px;
   padding: 6px 4px 4px;
   border-top: 1px solid var(--color-border-light);
-  font-size: var(--text-sm);
-  color: var(--color-text-dim);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
 }
 .row-note {
   flex-shrink: 0;
-  font-size: var(--text-sm);
-  color: var(--color-text-dim);
 }
 .panel-empty {
   padding: 12px;

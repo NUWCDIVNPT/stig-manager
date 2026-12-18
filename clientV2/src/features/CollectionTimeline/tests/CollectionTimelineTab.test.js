@@ -31,6 +31,11 @@ const stubs = [
   'Skeleton',
   'router-link',
 ]
+// The stubs above, with some of them rendered for real or from a template.
+const stubsWith = overrides => ({ ...Object.fromEntries(stubs.map(s => [s, true])), ...overrides })
+
+// An index that says the Collection has captures.
+const HAS_HISTORY = { index: { snapshotCount: 5, earliestSnapshotAt: '2026-04-01', latestSnapshotAt: '2026-05-01', benchmarkIds: [], assets: [] } }
 
 function mountTab(overrides = {}) {
   useSnapshotIndex.mockReturnValue({
@@ -80,14 +85,14 @@ describe('collectionTimelineTab', () => {
 
   it('surfaces an inline error message when series fetch fails', () => {
     const wrapper = mountTab({
-      idx: { index: { snapshotCount: 5, earliestSnapshotAt: '2026-04-01', latestSnapshotAt: '2026-05-01', benchmarkIds: [], assets: [] } },
+      idx: HAS_HISTORY,
       series: { error: 'boom' },
     })
     expect(wrapper.html()).toContain('message-stub')
   })
 
   it('shows only the error after a failed series request, not the previous charts or an empty-range message', () => {
-    const idx = { index: { snapshotCount: 5, earliestSnapshotAt: '2026-04-01', latestSnapshotAt: '2026-05-01', benchmarkIds: [], assets: [] } }
+    const idx = HAS_HISTORY
     const stale = mountTab({ idx, series: { value: [{ collectionId: '20' }], error: 'boom' } })
     expect(stale.html()).toContain('message-stub')
     expect(stale.html()).not.toContain('timeline-collection-view-stub')
@@ -105,7 +110,7 @@ describe('collectionTimelineTab', () => {
   it('retries both requests, since either may be the one that failed', async () => {
     const wrapper = mountTab({
       idx: { error: 'boom' },
-      stubs: { ...Object.fromEntries(stubs.map(s => [s, true])), Message: { template: '<div><slot /></div>' } },
+      stubs: stubsWith({ Message: { template: '<div><slot /></div>' } }),
     })
     const loadIndex = useSnapshotIndex.mock.results[0].value.load
     const loadSeries = useSnapshotSeries.mock.results[0].value.load
@@ -118,9 +123,9 @@ describe('collectionTimelineTab', () => {
 
   it('disables Export CSV while the series is loading, when the rows on hand answer the previous request', () => {
     const exportButton = isLoading => mountTab({
-      idx: { index: { snapshotCount: 5, earliestSnapshotAt: '2026-04-01', latestSnapshotAt: '2026-05-01', benchmarkIds: [], assets: [] } },
+      idx: HAS_HISTORY,
       series: { value: [{ collectionId: '21' }], isLoading },
-      stubs: { ...Object.fromEntries(stubs.map(s => [s, true])), TimelineToolbar: { template: '<div><slot name="actions" /></div>' } },
+      stubs: stubsWith({ TimelineToolbar: { template: '<div><slot name="actions" /></div>' } }),
     }).find('button.action-btn')
     expect(exportButton(true).element.disabled).toBe(true)
     expect(exportButton(false).element.disabled).toBe(false)

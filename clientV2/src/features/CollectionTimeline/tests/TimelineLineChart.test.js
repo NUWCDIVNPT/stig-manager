@@ -57,6 +57,8 @@ function point(label, y, raw = {}, dataset = {}) {
   }
 }
 
+const tipNow = () => document.querySelector('.chart-tip')
+
 // Hover: call the tooltip handler the way Chart.js does, then read the tooltip.
 async function hover(dataPoints, props = {}) {
   const { container } = renderWithProviders(TimelineLineChart, { props: { series, ...props } })
@@ -65,13 +67,14 @@ async function hover(dataPoints, props = {}) {
   const sorted = tooltip.itemSort ? dataPoints.toSorted(tooltip.itemSort) : dataPoints
   tooltip.external({ chart, tooltip: { opacity: 1, caretX: 100, caretY: 50, dataPoints: sorted } })
   await nextTick()
+  // Chart.js keeps the last points when the cursor leaves and only fades out.
   const leave = async () => {
-    tooltip.external({ chart, tooltip: { opacity: 0, dataPoints: [] } })
+    tooltip.external({ chart, tooltip: { opacity: 0, dataPoints: sorted } })
     await nextTick()
   }
   // A click anywhere on the chart, as the user pins or lets go.
   const clickChart = () => fireEvent.click(container.querySelector('.line-chart-canvas'))
-  return { tip: document.querySelector('.chart-tip'), leave, clickChart }
+  return { tip: tipNow(), leave, clickChart }
 }
 const cells = tip => Array.from(tip.querySelectorAll('.chart-tip-rows > span:not(.chart-tip-swatch)'), el => el.textContent)
 
@@ -94,26 +97,24 @@ describe('timelineLineChart tooltip', () => {
     // Series order: this chart is not ranked.
     expect(cells(tip)).toEqual(['STIG_A (V1R1)', '40% (40 of 100)', 'STIG_B (V2R3)', '85%'])
     await leave()
-    expect(document.querySelector('.chart-tip')).toBeNull()
+    expect(tipNow()).toBeNull()
   })
 
   it('lists a ranked chart largest first', async () => {
-    const { tip, leave } = await hover([point('Low', 3), point('High', 90), point('Mid', 41)], { tooltipRanked: true })
+    const { tip } = await hover([point('Low', 3), point('High', 90), point('Mid', 41)], { tooltipRanked: true })
     expect(cells(tip)).toEqual(['High', '90', 'Mid', '41', 'Low', '3'])
-    await leave()
   })
 
   it('says how many lines a long list leaves out', async () => {
     const many = Array.from({ length: 27 }, (_, i) => point(`STIG_${i}`, i))
-    const { tip, leave } = await hover(many, { tooltipRanked: true })
+    const { tip } = await hover(many, { tooltipRanked: true })
     expect(tip.querySelectorAll('.chart-tip-swatch')).toHaveLength(20)
     expect(cells(tip).slice(0, 2)).toEqual(['STIG_26', '26'])
     expect(tip.querySelector('.chart-tip-more').textContent.trim()).toBe('+7 more')
-    await leave()
   })
 
   it('marks the current-state point and names a revision change', async () => {
-    const { tip, leave } = await hover([
+    const { tip } = await hover([
       point('STIG_A', 5, { live: true, rev: 'V1R2', revChange: { from: 'V1R1', to: 'V1R2' } }),
       point('Total', 9, {}, { note: 'Everything so far' }),
     ])
@@ -122,22 +123,19 @@ describe('timelineLineChart tooltip', () => {
       'STIG_A: revision changed V1R1 → V1R2',
       'Total: Everything so far',
     ])
-    await leave()
   })
 
   it('lists a point breakdown under its own line', async () => {
-    const { tip, leave } = await hover([
+    const { tip } = await hover([
       point('CAT 1', 6, { breakdown: [{ label: 'STIG_A', value: 4 }, { label: 'STIG_B', value: 2 }] }),
       point('CAT 2', 0, { breakdown: [] }),
     ])
     expect(cells(tip)).toEqual(['CAT 1', '6', 'STIG_A', '4', 'STIG_B', '2', 'CAT 2', '0'])
-    await leave()
   })
 })
 
 describe('timelineLineChart pinned tooltip', () => {
   const many = Array.from({ length: 27 }, (_, i) => point(`STIG_${i}`, i, { breakdown: Array.from({ length: 10 }, (_, k) => ({ label: `part_${k}`, value: k })) }))
-  const tipNow = () => document.querySelector('.chart-tip')
 
   it('is pinned by a click on the chart, then lists everything and stays while the cursor moves on', async () => {
     const { tip, leave, clickChart } = await hover(many)

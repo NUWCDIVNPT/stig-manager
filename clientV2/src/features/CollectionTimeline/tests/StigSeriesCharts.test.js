@@ -22,7 +22,8 @@ function mountView() {
   })
 }
 
-const checkboxOf = (wrapper, name) => wrapper.findAll('.panel-row').find(r => r.text().includes(name)).find('input')
+const rowOf = (wrapper, name) => wrapper.findAll('.panel-row').find(r => r.text().includes(name))
+const checkboxOf = (wrapper, name) => rowOf(wrapper, name).find('input')
 const totals = wrapper => wrapper.find('.totals-summary').text().replace(/\s+/g, ' ')
 
 describe('stigSeriesCharts', () => {
@@ -31,8 +32,7 @@ describe('stigSeriesCharts', () => {
     expect(wrapper.find('.panel-subhead').text()).toBe('No longer assigned')
     expect(checkboxOf(wrapper, 'RHEL_8').element.checked).toBe(true)
     expect(checkboxOf(wrapper, 'RHEL_7').element.checked).toBe(false)
-    const removedRow = wrapper.findAll('.panel-row').find(r => r.text().includes('RHEL_7'))
-    expect(removedRow.text()).toContain(`last captured ${new Date('2026-11-02T00:05:00Z').toLocaleDateString()}`)
+    expect(rowOf(wrapper, 'RHEL_7').text()).toContain(`last captured ${new Date('2026-11-02T00:05:00Z').toLocaleDateString()}`)
     expect(wrapper.find('.panel-count').text()).toBe('1 of 2 shown')
   })
 

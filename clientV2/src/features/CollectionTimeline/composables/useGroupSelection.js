@@ -17,22 +17,18 @@ import { fieldMatches } from '../../../shared/lib/searchUtils.js'
 //                       of select-all, and is plotted only when the user checks it.
 //   focusKey          — () => key to isolate (graph-icon link), or null. While
 //                       it names a group on hand, only that group is plotted.
-//   shownKeys         — ref holding the keys the user checked, as an array
-//   hiddenKeys        — ref holding the keys the user unchecked, as an array
-//                       (both from useViewChoices, so the choices outlive the
-//                       view). Keys absent from the active range are kept,
-//                       inert, so a choice is remembered if its group reappears
-//                       (e.g. a wider range).
+//   checked           — ref holding the user's choices as { key: true | false }
+//                       (checked or unchecked; from useViewChoices, so the
+//                       choices outlive the view). Keys absent from the active
+//                       range are kept, inert, so a choice is remembered if its
+//                       group reappears (e.g. a wider range).
 //   sortValue         — g => number ranking groups (panel order + default top-N)
 //   maxDefaultVisible — the default plots at most this many groups
 //   onUserChange      — called when the user changes the selection in the
 //                       panel. The parent drops the focus then: the view is
 //                       no longer that one group, and a focus left in place
 //                       would isolate it again on the next remount.
-export function useGroupSelection({ groups, focusKey, shownKeys = ref([]), hiddenKeys = ref([]), sortValue, maxDefaultVisible, onUserChange }) {
-  const shownSet = computed(() => new Set(shownKeys.value))
-  const hiddenSet = computed(() => new Set(hiddenKeys.value))
-
+export function useGroupSelection({ groups, focusKey, checked, sortValue, maxDefaultVisible, onUserChange }) {
   const assignedGroups = computed(() => groups.value.filter(g => !g.removed))
   const defaultCapped = computed(() => assignedGroups.value.length > maxDefaultVisible)
   const defaultSet = computed(() => {
@@ -61,43 +57,25 @@ export function useGroupSelection({ groups, focusKey, shownKeys = ref([]), hidde
     if (focused.value) {
       return key === focused.value
     }
-    if (hiddenSet.value.has(key)) {
-      return false
-    }
-    return shownSet.value.has(key) || defaultSet.value.has(key)
+    return checked.value[key] ?? defaultSet.value.has(key)
   }
   const isHidden = key => !isVisible(key)
   const visibleGroups = computed(() => groups.value.filter(g => isVisible(g.key)))
 
-  // The first change under a focus turns the isolation into the user's own
-  // choices, so the view stays as it looks once the focus is dropped.
-  function keepFocusAsChoices() {
+  // A change by the user in the panel. The first one under a focus turns the
+  // isolation into the user's own choices, so the view stays as it looks once
+  // the focus is dropped.
+  function choose(keys, visible) {
     const fk = focused.value
-    if (!fk) {
-      return
+    const held = fk ? Object.fromEntries(groups.value.map(g => [g.key, g.key === fk])) : checked.value
+    checked.value = { ...held, ...Object.fromEntries(keys.map(key => [key, visible])) }
+    if (fk) {
+      spentFocus.value = fk
     }
-    shownKeys.value = [fk]
-    hiddenKeys.value = groups.value.filter(g => g.key !== fk).map(g => g.key)
-    spentFocus.value = fk
-  }
-
-  function setVisible(keys, visible) {
-    const shown = new Set(shownSet.value)
-    const hidden = new Set(hiddenSet.value)
-    for (const key of keys) {
-      (visible ? shown : hidden).add(key)
-      ;(visible ? hidden : shown).delete(key)
-    }
-    shownKeys.value = [...shown]
-    hiddenKeys.value = [...hidden]
-  }
-
-  function toggle(key) {
-    const visible = !isVisible(key)
-    keepFocusAsChoices()
-    setVisible([key], visible)
     onUserChange?.()
   }
+
+  const toggle = key => choose([key], !isVisible(key))
 
   // --- Panel search, sort, select-all ---
   const search = ref('')
@@ -115,15 +93,10 @@ export function useGroupSelection({ groups, focusKey, shownKeys = ref([]), hidde
   const filteredVisibleCount = computed(() => panelRows.value.filter(g => isVisible(g.key)).length)
   const allFilteredVisible = computed(() => panelRows.value.length > 0 && filteredVisibleCount.value === panelRows.value.length)
   const someFilteredVisible = computed(() => filteredVisibleCount.value > 0 && !allFilteredVisible.value)
-  function toggleAllFiltered() {
-    const visible = !allFilteredVisible.value
-    const keys = panelRows.value.map(g => g.key)
-    keepFocusAsChoices()
-    setVisible(keys, visible)
-    onUserChange?.()
-  }
+  const toggleAllFiltered = () => choose(panelRows.value.map(g => g.key), !allFilteredVisible.value)
 
   return {
+    assignedGroups,
     visibleGroups,
     isHidden,
     toggle,

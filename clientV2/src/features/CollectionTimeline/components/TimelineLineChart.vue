@@ -103,12 +103,13 @@ function tipRow(item, full) {
     : item.formattedValue
   const detail = item.raw?.detail
   const parts = item.raw?.breakdown ?? []
+  const shownParts = full ? parts : parts.slice(0, MAX_BREAKDOWN_ROWS)
   return {
     color: item.dataset.borderColor,
     name: rev && name ? `${name} (${rev})` : name,
     value: detail ? `${value} (${detail})` : String(value),
-    parts: full ? parts : parts.slice(0, MAX_BREAKDOWN_ROWS),
-    moreParts: full ? 0 : Math.max(0, parts.length - MAX_BREAKDOWN_ROWS),
+    parts: shownParts,
+    moreParts: parts.length - shownParts.length,
   }
 }
 
@@ -134,15 +135,20 @@ const tip = shallowRef(null)
 const tipEl = useTemplateRef('tipEl')
 const pinned = ref(false)
 const copied = ref(false)
-// What Chart.js last reported, kept so pinning and unpinning can rebuild the
-// tooltip from it. `tooltip` is the chart's live tooltip, not a copy.
+// What Chart.js last reported while the cursor is on a capture, kept so
+// pinning and unpinning can rebuild the tooltip from it. `tooltip` is the
+// chart's live tooltip, not a copy. Let go when the cursor leaves, so a chart
+// that is rebuilt (on every change of its lines) is not kept alive from here.
 let hovered = null
+// The chart's canvas, which outlives a rebuild.
+let canvas = null
 
-function tipFor({ chart, tooltip }, full) {
-  const items = tooltip.opacity ? (tooltip.dataPoints ?? []) : []
+function tipFor(full) {
+  const items = hovered?.tooltip.dataPoints ?? []
   if (!items.length) {
     return null
   }
+  const { chart, tooltip } = hovered
   const shown = full ? items : items.slice(0, MAX_TIP_ROWS)
   const box = chart.canvas.getBoundingClientRect()
   return {
@@ -161,9 +167,12 @@ function tipFor({ chart, tooltip }, full) {
 // Chart.js calls this whenever the hovered capture changes and once more, with
 // nothing active, when the cursor leaves. A pinned tooltip stays as it is.
 function showTip(context) {
-  hovered = context
+  // The tooltip keeps its last points when the cursor leaves; only its opacity
+  // says it is gone.
+  hovered = context.tooltip.opacity ? context : null
+  canvas = context.chart.canvas
   if (!pinned.value) {
-    tip.value = tipFor(context, false)
+    tip.value = tipFor(false)
   }
 }
 
@@ -173,14 +182,14 @@ function showTip(context) {
 function unpin() {
   pinned.value = false
   copied.value = false
-  tip.value = hovered ? tipFor(hovered, false) : null
+  tip.value = tipFor(false)
 }
 function togglePin() {
   if (pinned.value) {
     unpin()
     return
   }
-  const full = hovered ? tipFor(hovered, true) : null
+  const full = tipFor(true)
   if (full) {
     tip.value = full
     pinned.value = true
@@ -188,7 +197,7 @@ function togglePin() {
 }
 function onPointerDown(e) {
   // A press on this chart is left to the click handler, which toggles.
-  if (!tipEl.value?.contains(e.target) && e.target !== hovered?.chart.canvas) {
+  if (!tipEl.value?.contains(e.target) && e.target !== canvas) {
     unpin()
   }
 }
@@ -338,7 +347,7 @@ const chartOptions = computed(() => {
             {{ copied ? 'Copied' : 'Copy' }}
           </button>
         </div>
-        <div class="chart-tip-body">
+        <div class="chart-tip-body sm-scrollbar-thin">
           <div class="chart-tip-rows">
             <template v-for="(row, i) in tip.rows" :key="i">
               <span class="chart-tip-swatch" :style="{ background: row.color }" />

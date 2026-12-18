@@ -7,22 +7,20 @@ function makeGroups(keys = ['a', 'b', 'c', 'd', 'e']) {
   return keys.map((key, i) => ({ key, label: `STIG ${key.toUpperCase()}`, size: keys.length - i, rows: [] }))
 }
 
-function setup({ groups = makeGroups(), focus = null, shown = [], hidden = [], max = 3 } = {}) {
+function setup({ groups = makeGroups(), focus = null, checked = {}, max = 3 } = {}) {
   const groupsRef = ref(groups)
   const focusRef = ref(focus)
-  const shownRef = ref(shown)
-  const hiddenRef = ref(hidden)
+  const checkedRef = ref(checked)
   const onUserChange = vi.fn()
   const sel = useGroupSelection({
     groups: computed(() => groupsRef.value),
     focusKey: () => focusRef.value,
-    shownKeys: shownRef,
-    hiddenKeys: hiddenRef,
+    checked: checkedRef,
     sortValue: g => g.size,
     maxDefaultVisible: max,
     onUserChange,
   })
-  return { sel, groupsRef, focusRef, shownRef, hiddenRef, onUserChange }
+  return { sel, groupsRef, focusRef, checkedRef, onUserChange }
 }
 
 const visibleKeys = sel => sel.visibleGroups.value.map(g => g.key)
@@ -51,19 +49,17 @@ describe('useGroupSelection', () => {
   })
 
   it('holds only the choices the user made, and starts from choices already held', () => {
-    const { sel, shownRef, hiddenRef } = setup({ max: 3 })
+    const { sel, checkedRef } = setup({ max: 3 })
     // The default selection is not a choice.
-    expect(shownRef.value).toEqual([])
-    expect(hiddenRef.value).toEqual([])
+    expect(checkedRef.value).toEqual({})
 
     sel.toggle('a')
     sel.toggle('d')
-    expect(hiddenRef.value).toEqual(['a'])
-    expect(shownRef.value).toEqual(['d'])
+    expect(checkedRef.value).toEqual({ a: false, d: true })
 
     // A remount (e.g. after a reload) starts from the held choices, including
     // keys that are not present in the current range (kept inert).
-    const restored = setup({ shown: ['d'], hidden: ['a', 'gone'], max: 3 })
+    const restored = setup({ checked: { a: false, d: true, gone: false }, max: 3 })
     expect(visibleKeys(restored.sel)).toEqual(['b', 'c', 'd'])
     expect(restored.sel.isHidden('gone')).toBe(true)
   })
@@ -136,7 +132,7 @@ describe('useGroupSelection', () => {
     // First mount: focus on d, then the user adds a; the parent drops the focus.
     const first = setup({ focus: 'd' })
     first.sel.toggle('a')
-    const remounted = setup({ focus: null, shown: first.shownRef.value, hidden: first.hiddenRef.value })
+    const remounted = setup({ focus: null, checked: first.checkedRef.value })
     expect(visibleKeys(remounted.sel)).toEqual(['a', 'd'])
   })
 

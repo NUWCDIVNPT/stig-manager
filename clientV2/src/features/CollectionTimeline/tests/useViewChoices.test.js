@@ -11,11 +11,11 @@ const METRICS = [{ key: 'accepted', percentOf: 'ruleCount' }, { key: 'saved', pe
 function makeView(name) {
   return {
     setup(_, { expose }) {
-      const { addedKeys, chartMode, shownKeys, hiddenKeys } = useViewChoices(name)
+      const { addedKeys, chartMode, checked } = useViewChoices(name)
       const charts = useCustomCharts(METRICS, [], addedKeys)
       const modes = useChartMode(chartMode)
       // Nested, so the ref is not unwrapped by the instance proxy.
-      expose({ charts, modes, choices: { shownKeys, hiddenKeys } })
+      expose({ charts, modes, choices: { checked } })
       return () => h('div')
     },
   }
@@ -59,24 +59,20 @@ describe('useViewChoices', () => {
 
   it('holds the choices per Collection, with no panel choices until one is made', async () => {
     const { wrapper, collectionId, current } = mountHost('stig')
-    expect(current().choices.shownKeys.value).toEqual([])
-    expect(current().choices.hiddenKeys.value).toEqual([])
+    expect(current().choices.checked.value).toEqual({})
     current().charts.add('saved')
-    current().choices.shownKeys.value = ['RHEL_8']
-    current().choices.hiddenKeys.value = ['RHEL_9']
+    current().choices.checked.value = { RHEL_8: true, RHEL_9: false }
 
     // Another Collection starts with no choices of its own...
     collectionId.value = '22'
     await wrapper.vm.$nextTick()
     expect(current().charts.addedMetrics.value).toEqual([])
-    expect(current().choices.shownKeys.value).toEqual([])
-    expect(current().choices.hiddenKeys.value).toEqual([])
+    expect(current().choices.checked.value).toEqual({})
     // ...and the first Collection's are still there on the way back.
     collectionId.value = '21'
     await wrapper.vm.$nextTick()
     expect(current().charts.addedMetrics.value.map(m => m.key)).toEqual(['saved'])
-    expect(current().choices.shownKeys.value).toEqual(['RHEL_8'])
-    expect(current().choices.hiddenKeys.value).toEqual(['RHEL_9'])
+    expect(current().choices.checked.value).toEqual({ RHEL_8: true, RHEL_9: false })
   })
 
   it('is local to the caller without a provider', () => {
