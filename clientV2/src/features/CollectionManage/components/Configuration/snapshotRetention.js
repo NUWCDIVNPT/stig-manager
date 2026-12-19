@@ -2,32 +2,34 @@
 // Task, which apply to a Collection with no metricsSnapshotsRetention setting.
 export const DEFAULT_RETENTION = { dailyDays: 30, weeklyDays: 180, totalDays: 366 }
 
-// The bounds of CollectionMetricsSnapshotsRetention in the API specification.
-export const RETENTION_FIELDS = [
-  { key: 'dailyDays', label: 'Daily', min: 1, max: 60 },
-  { key: 'weeklyDays', label: 'Weekly', min: 1, max: 180 },
-  { key: 'totalDays', label: 'Monthly', min: 90, max: 366 },
+// The choices the form offers. The API accepts any ages within its bounds, so
+// a Collection can still hold a value that is not one of these.
+export const RETENTION_PRESETS = [
+  { dailyDays: 30, weeklyDays: 60, totalDays: 180 },
+  { dailyDays: 30, weeklyDays: 90, totalDays: 180 },
+  DEFAULT_RETENTION,
+  { dailyDays: 60, weeklyDays: 180, totalDays: 366 },
 ]
 
+const KEYS = ['dailyDays', 'weeklyDays', 'totalDays']
+
 export function isSameRetention(a, b) {
-  return RETENTION_FIELDS.every(({ key }) => a[key] === b[key])
+  return KEYS.every(key => a[key] === b[key])
 }
 
 // Lowering any age makes captures eligible for removal that were not before.
 export function isShorterRetention(next, current) {
-  return RETENTION_FIELDS.some(({ key }) => next[key] < current[key])
+  return KEYS.some(key => next[key] < current[key])
 }
 
-/** The problem with a set of ages, or null when they can be saved. */
-export function retentionError(retention) {
-  if (RETENTION_FIELDS.some(({ key }) => retention[key] == null)) {
-    return 'Enter a number of days in every field.'
+export function isPreset(retention) {
+  return RETENTION_PRESETS.some(preset => isSameRetention(preset, retention))
+}
+
+export function retentionLabel(retention) {
+  const label = `Daily ${retention.dailyDays} days, Weekly ${retention.weeklyDays} days, Monthly ${retention.totalDays} days`
+  if (!isPreset(retention)) {
+    return `Custom: ${label}`
   }
-  if (retention.weeklyDays < retention.dailyDays) {
-    return 'Weekly must be at least as many days as Daily.'
-  }
-  if (retention.totalDays < retention.weeklyDays) {
-    return 'Monthly must be at least as many days as Weekly.'
-  }
-  return null
+  return isSameRetention(retention, DEFAULT_RETENTION) ? `${label} (default)` : label
 }

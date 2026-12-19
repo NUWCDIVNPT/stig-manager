@@ -114,30 +114,29 @@ Retention for one Collection
 A user with a Manage or Owner Grant can replace the default horizons for a
 Collection. In the Collection Manage view, open **Configuration -> Actions ->
 Tasks**, choose the **CaptureMetricsSnapshot / RetainMetricsSnapshots**
-entry, and set:
+entry, and choose one of these retention settings under **Retention**, then
+**Save retention**:
 
 .. list-table::
    :header-rows: 1
 
-   * - Field
-     - Snapshots kept
-     - Default
-     - Allowed range
-   * - Daily
-     - Every capture
-     - 30 days
-     - 1 to 60 days
-   * - Weekly
-     - Last capture of each week
+   * - Daily (every capture)
+     - Weekly (last capture of each week)
+     - Monthly (last capture of each month)
+   * - 30 days
+     - 60 days
      - 180 days
-     - 1 to 180 days
-   * - Monthly
-     - Last capture of each month
+   * - 30 days
+     - 90 days
+     - 180 days
+   * - 30 days (default)
+     - 180 days (default)
+     - 366 days (default)
+   * - 60 days
+     - 180 days
      - 366 days
-     - 90 to 366 days
 
-Each number is the age up to which those captures are kept, so each must be at
-least as large as the one above it. The ranges are fixed.
+Each number is the age up to which those captures are kept.
 
 .. warning::
    Shortening retention permanently deletes the snapshots that fall outside it
@@ -149,6 +148,12 @@ The same setting is available to API consumers as the
 ``dailyDays``, ``weeklyDays`` and ``totalDays``; absent means the defaults). An
 update to the settings that omits it keeps the stored value. Retention still
 applies to a Collection that is excluded from capture.
+
+The API is not limited to the settings above. It accepts any ages within these
+ranges, as long as ``dailyDays`` <= ``weeklyDays`` <= ``totalDays``:
+``dailyDays`` 1 to 60, ``weeklyDays`` 1 to 180, and ``totalDays`` 90 to 366. The
+Collection Manage view shows such a value as **Custom** until one of the
+settings above is chosen.
 
 Excluding a Collection
 ----------------------
