@@ -11,7 +11,7 @@ import { useViewChoices } from '../composables/useViewChoices.js'
 import { coraScore } from '../lib/coraAdapter.js'
 import { chartFor, chartsFor, PER_GROUP_METRICS } from '../lib/metricCatalog.js'
 import { markRevisionChanges } from '../lib/revisionMarkers.js'
-import { groupRows, latestOf, metricValue, toPoint } from '../lib/seriesRows.js'
+import { groupRows, keysAtLatestPoint, latestOf, metricValue, toPoint } from '../lib/seriesRows.js'
 import AddChartControl from './AddChartControl.vue'
 import ChartCard from './ChartCard.vue'
 import ChartStack from './ChartStack.vue'
@@ -24,6 +24,8 @@ import TimelinePaneLayout from './TimelinePaneLayout.vue'
 // same checked STIGs). One line per STIG: a Collection runs a single revision
 // of a STIG at any given time, so a mid-range revision bump stays one
 // continuous line — the per-point revision is surfaced in the chart tooltip.
+// A STIG with history in the range that is no longer assigned is listed apart
+// from the assigned ones, unchecked, and is left out of the totals.
 const props = defineProps({
   // Rows shaped like /metrics/snapshots/stig, aggregated per STIG across every
   // Asset in the Collection: [{ snapshotAt, benchmarkId, revisionStr, ruleCount, ...counters }]
@@ -34,14 +36,23 @@ const props = defineProps({
 const emit = defineEmits(['clear-focus'])
 
 // Held by the tab so they survive this view being unmounted and remounted.
-const { addedKeys, chartMode, hiddenKeys } = useViewChoices('stig')
+const { addedKeys, chartMode, checked } = useViewChoices('stig')
 
 // The chart cannot plot a great many STIGs legibly, so we open with the
 // largest N (by Checks) selected and let the user add/remove the rest from the
 // shared panel.
 const MAX_DEFAULT_VISIBLE = 12
 
-const groups = computed(() => groupRows(props.series, r => r.benchmarkId, r => ({ label: r.benchmarkId })))
+// `removed` marks a STIG that is not assigned at the latest point of the series.
+const groups = computed(() => {
+  const assigned = keysAtLatestPoint(props.series, r => r.benchmarkId)
+  return groupRows(props.series, r => r.benchmarkId, r => ({ label: r.benchmarkId, removed: !assigned.has(r.benchmarkId) }))
+})
+
+// When a removed STIG was last captured, shown in place of its counts.
+function lastCapturedOf(g) {
+  return new Date(g.rows.at(-1).snapshotAt).toLocaleDateString()
+}
 
 // Distinct Assets in the STIG at the latest point.
 function assetsOf(g) {
@@ -55,16 +66,14 @@ function checksOf(g) {
   return Number(g.rows.at(-1)?.ruleCount || 0)
 }
 
-// The Assets column is meaningful when a STIG spans several Assets; it hides
-// when none does (e.g. a one-Asset Collection).
-const showAssets = computed(() => groups.value.some(g => assetsOf(g) > 1))
-
 const {
+  assignedGroups,
   visibleGroups,
   isHidden,
   toggle,
   search,
   panelRows,
+  removedRows,
   allFilteredVisible,
   someFilteredVisible,
   toggleAllFiltered,
@@ -72,15 +81,20 @@ const {
 } = useGroupSelection({
   groups,
   focusKey: () => props.focusKey,
-  hiddenKeys,
+  checked,
   sortValue: checksOf,
   maxDefaultVisible: MAX_DEFAULT_VISIBLE,
   onUserChange: () => emit('clear-focus'),
 })
 
+// The Assets column is meaningful when a STIG spans several Assets; it hides
+// when none does (e.g. a one-Asset Collection). Only the assigned STIGs show
+// the column.
+const showAssets = computed(() => assignedGroups.value.some(g => assetsOf(g) > 1))
+
 const { modeFor, setMode, chartPoint } = useChartMode(chartMode)
 
-// Each fixed chart plots the focused STIGs for one catalog counter.
+// Each fixed chart plots one catalog counter, a line per plotted STIG.
 const FIXED_KEYS = ['assessedCount', 'highCount', 'accepted']
 const CHARTS = chartsFor(FIXED_KEYS, 'STIG')
 
@@ -97,7 +111,7 @@ const allCharts = computed(() => [...CHARTS, ...customCharts.value])
 const colorByKey = computed(() => colorMapFor(visibleGroups.value.map(g => g.key)))
 const colorOf = g => colorByKey.value.get(g.key) ?? 'transparent'
 
-// One line per focused STIG, each point built by `pointOf(row, extras)`. The
+// One line per plotted STIG, each point built by `pointOf(row, extras)`. The
 // revision rides on each point so the tooltip can name the revision in effect
 // at that moment.
 function stigLines(pointOf) {
@@ -116,18 +130,21 @@ const datasetsByKey = useChartsByKey(allCharts, (chart) => {
 // CORA (weighted risk %, lower is better) per visible STIG — one line each.
 const coraDatasets = computed(() => stigLines((r, extras) => toPoint(r, coraScore(r), extras)))
 
-// Totals summarize the focused (visible) STIGs for the fixed charts so the
-// numbers track the charts.
+// Totals summarize the plotted STIGs for the fixed charts so the numbers track
+// the charts. A removed STIG is left out even when plotted: its latest figures
+// are from its last capture, not from the point the others are read at.
 const TOTALS = FIXED_KEYS.map(k => PER_GROUP_METRICS.find(m => m.key === k))
+const totalGroups = computed(() => visibleGroups.value.filter(g => !g.removed))
 const totals = computed(() => TOTALS.map((m) => {
   const valueOf = r => metricValue(r, m)
-  const latest = visibleGroups.value.reduce((acc, g) => acc + (latestOf(g.rows, valueOf) ?? 0), 0)
+  const latest = totalGroups.value.reduce((acc, g) => acc + (latestOf(g.rows, valueOf) ?? 0), 0)
   return { label: m.short ?? m.label, latest: formatNumber(latest) }
 }))
 
 const totalsPrefix = computed(() => {
-  const n = visibleGroups.value.length
-  return `Across ${n} ${n === 1 ? 'STIG' : 'STIGs'}:`
+  const n = totalGroups.value.length
+  const assigned = n < visibleGroups.value.length ? 'assigned ' : ''
+  return `Across ${n} ${assigned}${n === 1 ? 'STIG' : 'STIGs'}:`
 })
 </script>
 
@@ -155,7 +172,7 @@ const totalsPrefix = computed(() => {
         <ChartCard title="CORA (per STIG)" subtitle="Weighted risk over time, one line per STIG (lower is better)">
           <TimelineLineChart
             :series="coraDatasets"
-            tooltip-mode="nearest"
+            tooltip-ranked
             :y-min="0"
             :y-max="100"
             value-suffix="%"
@@ -176,7 +193,7 @@ const totalsPrefix = computed(() => {
 
         <AddChartControl :metrics="addableMetrics" @add="add" />
 
-        <p class="totals-summary">
+        <p v-if="totalGroups.length" class="totals-summary">
           {{ totalsPrefix }}
           <span v-for="(t, i) in totals" :key="t.label">{{ t.label }} {{ t.latest }}{{ i < totals.length - 1 ? ',' : '' }}</span>
         </p>
@@ -223,7 +240,23 @@ const totalsPrefix = computed(() => {
                 <span class="row-num">{{ formatNumber(checksOf(g)) }}</span>
               </span>
             </label>
-            <p v-if="panelRows.length === 0" class="panel-empty">
+            <template v-if="removedRows.length">
+              <div class="panel-subhead" title="Has history in this range but is not assigned at its latest point">
+                No longer assigned
+              </div>
+              <label
+                v-for="g in removedRows"
+                :key="g.key"
+                class="panel-row"
+                :class="{ off: isHidden(g.key) }"
+              >
+                <input type="checkbox" :checked="!isHidden(g.key)" @change="toggle(g.key)">
+                <span class="swatch" :style="{ backgroundColor: colorOf(g) }" />
+                <span class="row-name" :title="g.label">{{ g.label }}</span>
+                <span class="row-note">last captured {{ lastCapturedOf(g) }}</span>
+              </label>
+            </template>
+            <p v-if="panelRows.length === 0 && removedRows.length === 0" class="panel-empty">
               No STIGs match “{{ search }}”.
             </p>
           </div>
@@ -278,7 +311,8 @@ const totalsPrefix = computed(() => {
   font-weight: 600;
   color: var(--color-text-primary);
 }
-.panel-count {
+.panel-count,
+.row-note {
   font-size: var(--text-sm);
   color: var(--color-text-dim);
 }
@@ -291,6 +325,9 @@ const totalsPrefix = computed(() => {
   justify-content: space-between;
   padding: 0 4px 4px;
   border-bottom: 1px solid var(--color-border-light);
+}
+.panel-toolbar,
+.panel-subhead {
   font-size: var(--text-sm);
   color: var(--color-text-dim);
   text-transform: uppercase;
@@ -356,6 +393,15 @@ const totalsPrefix = computed(() => {
   font-weight: 600;
   color: var(--color-text-primary);
   font-variant-numeric: tabular-nums;
+}
+/* Heading over the STIGs that are no longer assigned. */
+.panel-subhead {
+  margin-top: 8px;
+  padding: 6px 4px 4px;
+  border-top: 1px solid var(--color-border-light);
+}
+.row-note {
+  flex-shrink: 0;
 }
 .panel-empty {
   padding: 12px;

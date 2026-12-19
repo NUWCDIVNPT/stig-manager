@@ -8,7 +8,7 @@ import { computed, inject, provide, ref, toValue } from 'vue'
 // its own metric catalog, and a choice stays with the Collection it was made in.
 const VIEW_CHOICES = Symbol('timelineViewChoices')
 const NO_KEYS = Object.freeze([])
-const NO_MODES = Object.freeze({})
+const NO_ENTRIES = Object.freeze({})
 
 // `collectionId` is a value or getter, read on every access (the tab outlives
 // a switch to another Collection).
@@ -25,16 +25,16 @@ export function provideViewChoices(collectionId) {
   }
   provide(VIEW_CHOICES, view => ({
     addedKeys: choice(view, 'addedKeys', NO_KEYS),
-    chartMode: choice(view, 'chartMode', NO_MODES),
-    hiddenKeys: choice(view, 'hiddenKeys', null),
+    chartMode: choice(view, 'chartMode', NO_ENTRIES),
+    checked: choice(view, 'checked', NO_ENTRIES),
   }))
 }
 
 // The refs to hand to useCustomCharts (addedKeys), useChartMode (chartMode)
-// and useGroupSelection (hiddenKeys, null until a selection exists). `view`
-// names the calling view. Without a provider (a view mounted on its own) the
-// choices are local to the caller.
+// and useGroupSelection (checked: the STIGs the user checked or unchecked in
+// the panel). `view` names the calling view. Without a provider (a view
+// mounted on its own) the choices are local to the caller.
 export function useViewChoices(view) {
   const provided = inject(VIEW_CHOICES, null)
-  return provided ? provided(view) : { addedKeys: ref([]), chartMode: ref({}), hiddenKeys: ref(null) }
+  return provided ? provided(view) : { addedKeys: ref([]), chartMode: ref({}), checked: ref({}) }
 }

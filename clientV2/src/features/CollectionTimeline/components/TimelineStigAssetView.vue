@@ -1,6 +1,7 @@
 <script setup>
 import Skeleton from 'primevue/skeleton'
 import { computed } from 'vue'
+import { keysAtLatestPoint } from '../lib/seriesRows.js'
 import AssetPickerPanel from './AssetPickerPanel.vue'
 import AssetSeriesCharts from './AssetSeriesCharts.vue'
 import TimelinePaneLayout from './TimelinePaneLayout.vue'
@@ -23,12 +24,9 @@ const emit = defineEmits(['select-asset'])
 // Only the STIGs the Asset has *now* — those present in the most recent point
 // (the live current-state point when included, else the last captured snapshot).
 // A STIG the Asset no longer carries drops out entirely rather than trailing off.
-// Rows arrive ordered by snapshotAt ASC, so the last row is of that point.
 const currentSeries = computed(() => {
-  const rows = props.series
-  const latestAt = rows.at(-1)?.snapshotAt
-  const current = new Set(rows.filter(r => r.snapshotAt === latestAt).map(r => r.benchmarkId))
-  return rows.filter(r => current.has(r.benchmarkId))
+  const current = keysAtLatestPoint(props.series, r => r.benchmarkId)
+  return props.series.filter(r => current.has(r.benchmarkId))
 })
 </script>
 

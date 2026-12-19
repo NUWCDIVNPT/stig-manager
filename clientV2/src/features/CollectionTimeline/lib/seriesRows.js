@@ -17,6 +17,18 @@ export function groupRows(rows, keyOf, init = () => ({})) {
   return Array.from(groups.values())
 }
 
+// The keys present at the latest point of a series: the live current-state
+// point when the range runs to now, else the last capture in the range. A STIG
+// that is no longer assigned has rows earlier in the range but none at that point.
+export function keysAtLatestPoint(rows, keyOf) {
+  const latestAt = rows.at(-1)?.snapshotAt
+  const keys = new Set()
+  for (let i = rows.length - 1; i >= 0 && rows[i].snapshotAt === latestAt; i--) {
+    keys.add(keyOf(rows[i]))
+  }
+  return keys
+}
+
 // A chart point for a snapshot row. `live` flags the appended current-state
 // point; `extras` carries per-point tooltip fields (rev, breakdown, ...).
 export function toPoint(row, y, extras) {

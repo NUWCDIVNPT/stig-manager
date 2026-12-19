@@ -191,6 +191,7 @@ function onSelectAsset(assetId) {
           :collection-id="props.collectionId"
           :collection-name="collectionName"
           :asset-name="chartedAssetName"
+          :loading="loading"
         />
       </template>
     </TimelineToolbar>

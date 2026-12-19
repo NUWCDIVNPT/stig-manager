@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatMetricValue, groupRows, latestOf, toPoint } from '../lib/seriesRows.js'
+import { formatMetricValue, groupRows, keysAtLatestPoint, latestOf, toPoint } from '../lib/seriesRows.js'
 
 const rows = [
   { snapshotAt: '2026-01-01T00:00:00Z', benchmarkId: 'A', n: 1 },
@@ -14,6 +14,13 @@ describe('seriesRows', () => {
     expect(groups[0].label).toBe('STIG A')
     expect(groups[0].rows).toHaveLength(2)
     expect(groups[1].rows).toHaveLength(1)
+  })
+
+  it('keysAtLatestPoint lists only the keys with a row at the last point', () => {
+    // B was captured on the first day only.
+    expect([...keysAtLatestPoint(rows, r => r.benchmarkId)]).toEqual(['A'])
+    expect([...keysAtLatestPoint(rows.slice(0, 2), r => r.benchmarkId)].sort()).toEqual(['A', 'B'])
+    expect(keysAtLatestPoint([], r => r.benchmarkId).size).toBe(0)
   })
 
   it('toPoint carries the live flag and extras', () => {

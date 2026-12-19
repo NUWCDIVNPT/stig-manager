@@ -981,8 +981,11 @@ describe('Metrics Snapshots', function () {
     })
 
     it('an up-to-now window appends a live point filtered to the same cohort', async function () {
+      // The start is relative to today: a window from a fixed date to now
+      // would grow past the range cap.
+      const from = encodeURIComponent(new Date(Date.now() - 30 * 86400000).toISOString())
       const [series, live] = await Promise.all([
-        utils.executeRequest(`${base}/collection?from=2026-01-12T00%3A00%3A00Z&labelId=${LVL1_LABEL}`, 'GET', adminToken),
+        utils.executeRequest(`${base}/collection?from=${from}&labelId=${LVL1_LABEL}`, 'GET', adminToken),
         utils.executeRequest(`${config.baseUrl}/collections/${TEST_COLLECTION_ID}/metrics/summary/collection?labelId=${LVL1_LABEL}`, 'GET', adminToken),
       ])
       expect(series.status).to.equal(200)
