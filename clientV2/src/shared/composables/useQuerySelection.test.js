@@ -141,6 +141,26 @@ describe('useQuerySelection', () => {
     expect(query().stig).toBe('B')
   })
 
+  describe('linkable', () => {
+    it('adopts the URL value when its route becomes current again (a link from another tab)', async () => {
+      const [selected] = await setupKeys('/stigs?stig=A', ['stig'], { linkable: true })
+      await router.push('/findings')
+      await router.push('/stigs?stig=C')
+      await flushPromises()
+      expect(selected.value).toBe('C')
+      expect(query().stig).toBe('C')
+    })
+
+    it('keeps the selection when the link leaves the key out', async () => {
+      const [selected] = await setupKeys('/stigs?stig=A', ['stig'], { linkable: true })
+      await router.push('/findings')
+      await router.push('/stigs')
+      await flushPromises()
+      expect(selected.value).toBe('A')
+      expect(query().stig).toBe('A')
+    })
+  })
+
   describe('follows the URL while its route stays current', () => {
     it('adopts a new value from a link or Recent view to the same route', async () => {
       const selected = await setup('/stigs?stig=A')

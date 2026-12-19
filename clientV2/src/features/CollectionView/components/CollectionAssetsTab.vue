@@ -19,6 +19,12 @@ const props = defineProps({
     type: Array,
     default: () => [],
   },
+  // Graph icons that open the Timeline; off when the caller cannot
+  // show that tab (CollectionView canViewTimeline).
+  showGraph: {
+    type: Boolean,
+    default: false,
+  },
   refreshKey: {
     type: Number,
     default: 0,
@@ -103,6 +109,19 @@ function assetReviewTo(rowData) {
     },
   })
 }
+
+// Timeline link, Asset x STIG view scoped to this Asset (one line per STIG);
+// null (no icon) when the caller cannot view the Timeline.
+function assetGraphTo(rowData) {
+  if (!props.showGraph) {
+    return null
+  }
+  return linkTo({
+    name: 'collection-timeline',
+    params: { collectionId: props.collectionId },
+    query: { dimension: 'stigAsset', asset: rowData.assetId },
+  })
+}
 </script>
 
 <template>
@@ -126,6 +145,7 @@ function assetReviewTo(rowData) {
               :is-loading="assetsLoading"
               :selected-key="selectedAssetId"
               data-key="assetId"
+              :graph-to="assetGraphTo"
               @row-select="(row) => handleAssetSelect(row.assetId)"
               @refresh="loadAssets(); loadSelectedAssetStigs()"
             />

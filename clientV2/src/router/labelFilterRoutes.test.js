@@ -17,6 +17,7 @@ describe('label filter routes', () => {
     ['collection-assets', collection],
     ['collection-labels', collection],
     ['collection-findings', collection],
+    ['collection-timeline', collection],
     ['collection-benchmark-review', review],
   ])('%s shows the label filter', (name, params) => {
     expect(router.resolve({ name, params }).meta.labelFilter).toBe(true)

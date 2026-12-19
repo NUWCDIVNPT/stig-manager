@@ -7,7 +7,6 @@ import { setupStateHandler } from './auth/useStateWorker.js'
 import { BluePreset, MyPrimeVuePT } from './primevueTheme.js'
 import router from './router'
 import { api, configureApiSpec, configureAuth } from './shared/api/apiClient.js'
-
 import { useGlobalError } from './shared/composables/useGlobalError.js'
 import { useGlobalAppStore } from './shared/stores/globalAppStore.js'
 import 'primeicons/primeicons.css'
@@ -17,7 +16,6 @@ import './style.css'
 if (typeof document !== 'undefined') {
   document.documentElement.classList.add('app-dark')
 }
-
 try {
   // Initialize apiClient with the OIDC worker token accessor
   configureAuth({

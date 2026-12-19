@@ -73,3 +73,15 @@
   line-height: 1.1;
   font-weight: 700;
 }
+
+/* Filled label chip of a legend row (dashboard Progress legend, Timeline
+   legends). The text color is set per use: fixed bright on the status fills,
+   computed from the fill where the palette varies. */
+.legend-chip {
+  font-size: var(--text-md);
+  font-weight: 600;
+  border: 1px solid var(--color-border-default);
+  border-radius: 3px;
+  padding: 1px 6px;
+  white-space: nowrap;
+}

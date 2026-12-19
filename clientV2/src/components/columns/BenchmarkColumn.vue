@@ -11,8 +11,12 @@ defineProps({
     type: String,
     default: '',
   },
-  // (row) => route location for the shield link, or null for no link
+  // (row) => route location for each icon link, or null for no link
   shieldTo: {
+    type: Function,
+    default: null,
+  },
+  graphTo: {
     type: Function,
     default: null,
   },
@@ -36,6 +40,12 @@ defineProps({
           :icon="shieldGreenCheck"
           :title="shieldTitle"
           alt="Review"
+        />
+        <RowLinkIcon
+          v-if="graphTo"
+          :to="graphTo(slotProps.data)"
+          icon-class="pi-chart-line"
+          title="View this STIG in the Timeline"
         />
       </div>
     </template>

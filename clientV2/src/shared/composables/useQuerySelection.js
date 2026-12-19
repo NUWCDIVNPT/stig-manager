@@ -30,7 +30,9 @@ function writeQueryKey(router, route, key, value) {
 
 // A selection kept in one URL query key (replace, no history entry), so Back, reload and links restore it.
 // Writes only while its own route (or one of `routes`, for a view reused across them) is current, since hidden tabs stay mounted.
-export function useQuerySelection(key, { routes } = {}) {
+// linkable: a link from another tab may set the key (e.g. a grid row's graph icon opening the Timeline), so on
+// return to a hidden tab a value in the URL wins over the one shown. Only for keys that don't change while hidden.
+export function useQuerySelection(key, { routes, linkable = false } = {}) {
   const route = useRoute()
   const router = useRouter()
   const ownRoutes = routes ?? [route.name]
@@ -46,14 +48,15 @@ export function useQuerySelection(key, { routes } = {}) {
     }
   })
 
-  // Returning to a hidden tab, or a link to the same page that leaves the key out (the collection breadcrumb,
-  // a Recent view): the URL catches up with what is shown.
+  // Returning to a hidden tab (unless a linkable key arrives with a value), or a link to the same page that leaves
+  // the key out (the collection breadcrumb, a Recent view): the URL catches up with what is shown.
   // Any other URL change while on this route (Back/Forward, links, another collection): the selection follows the URL.
   watch(() => [route.name, route.path, readUrl()], ([name, path, urlValue], [prevName, prevPath]) => {
     if (!isOwn(name)) {
       return
     }
-    if (!isOwn(prevName) || (urlValue === null && path === prevPath)) {
+    const returning = !isOwn(prevName) && !(linkable && urlValue !== null)
+    if (returning || (urlValue === null && path === prevPath)) {
       writeQueryKey(router, route, key, toQueryValue(selected.value))
     }
     else if (urlValue !== toQueryValue(selected.value)) {

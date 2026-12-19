@@ -15,7 +15,7 @@ const props = defineProps({
   },
 })
 
-const emit = defineEmits(['imported'])
+const emit = defineEmits(['imported', 'settings-changed'])
 
 const selectOptions = ref([
   {
@@ -77,12 +77,6 @@ const selectButtonPt = {
   root: {
     class: 'manage-select-button',
   },
-  button: ({ context }) => ({
-    class: [
-      'manage-select-btn',
-      context.active ? 'manage-select-btn--active' : '',
-    ],
-  }),
 }
 </script>
 
@@ -124,6 +118,7 @@ const selectButtonPt = {
           :key="activePanel"
           :collection-id="props.collectionId"
           @imported="emit('imported')"
+          @settings-changed="emit('settings-changed')"
         />
       </Transition>
     </div>
@@ -189,35 +184,6 @@ const selectButtonPt = {
   background-color: var(--color-background-light);
   display: inline-flex;
   overflow: hidden;
-}
-
-.manage-select-btn {
-  background: transparent;
-  border: none;
-  color: var(--color-text-dim);
-  padding: 0.65rem 1.2rem;
-  font-size: var(--text-md);
-  border-radius: 0;
-  transition: all 0.15s ease;
-  box-shadow: none;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.manage-select-btn:not(:last-child) {
-  border-right: 1px solid var(--color-border-default);
-}
-
-.manage-select-btn:hover {
-  background-color: var(--color-background-subtle);
-  color: var(--color-text-bright);
-}
-
-.manage-select-btn--active {
-  background-color: color-mix(in srgb, var(--color-primary) 15%, transparent) !important;
-  color: var(--color-primary-highlight-light) !important;
 }
 
 .panel-col {

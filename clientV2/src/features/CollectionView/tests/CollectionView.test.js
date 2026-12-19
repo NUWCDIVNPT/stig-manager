@@ -1,6 +1,6 @@
 import { fireEvent, screen } from '@testing-library/vue'
 import { flushPromises } from '@vue/test-utils'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { forgetViews, rememberView } from '../../../router/lastViews.js'
 import { renderWithProviders } from '../../../testUtils/utils.js'
@@ -27,10 +27,16 @@ vi.mock('../components/CollectionStigsTab.vue', () => tabStub('stigs'))
 vi.mock('../components/CollectionAssetsTab.vue', () => tabStub('assets'))
 vi.mock('../components/CollectionLabelsTab.vue', () => tabStub('labels'))
 vi.mock('../../Findings/components/Findings.vue', () => tabStub('findings'))
+vi.mock('../../CollectionTimeline/components/CollectionTimelineTab.vue', () => tabStub('timeline'))
 vi.mock('../../CollectionMetrics/components/CollectionMetrics.vue', () => ({ default: { template: '<div />' } }))
 vi.mock('../../CollectionMetrics/components/CollectionImportResults.vue', () => ({ default: { template: '<div />' } }))
 vi.mock('../../CollectionMetrics/components/CollectionExportMetrics.vue', () => ({ default: { template: '<div />' } }))
-vi.mock('../../CollectionManage/components/CollectionManage.vue', () => ({ default: { template: '<div />' } }))
+vi.mock('../../CollectionManage/components/CollectionManage.vue', () => ({
+  default: {
+    emits: ['imported', 'settings-changed'],
+    template: '<button data-testid="settings-changed" @click="$emit(\'settings-changed\')">save</button>',
+  },
+}))
 vi.mock('primevue/splitter', () => ({ default: { name: 'Splitter', template: '<div><slot></slot></div>' } }))
 vi.mock('primevue/splitterpanel', () => ({ default: { name: 'SplitterPanel', template: '<div><slot></slot></div>' } }))
 
@@ -56,7 +62,7 @@ function makeRouter() {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
-      ...['stigs', 'assets', 'labels', 'findings', 'management'].map(tab => ({
+      ...['stigs', 'assets', 'labels', 'findings', 'timeline', 'management'].map(tab => ({
         path: `/collection/:collectionId/${tab}`,
         name: `collection-${tab}`,
         component: Empty,
@@ -335,5 +341,104 @@ describe('collectionView recent view', () => {
     await flushPromises()
 
     expect(describeView()).toEqual({ type: 'collection', ...section, collectionId: '12', label })
+  })
+})
+
+describe('collectionView Timeline gate', () => {
+  let router
+  let roleBefore
+
+  // roleId 4 = Owner (sees Management); settings, when given, is the loaded Collection's settings
+  async function start(tab, { roleId = 4, settings, query = {} } = {}) {
+    mockRoleId = roleId
+    if (settings !== undefined) {
+      fetchCollection.mockResolvedValueOnce({ collectionId: 'c1', name: 'Test Collection', settings })
+    }
+    router = makeRouter()
+    await router.push({ name: `collection-${tab}`, params: { collectionId: 'c1' }, query })
+    await router.isReady()
+    renderWithProviders(CollectionView, {
+      props: { collectionId: 'c1' },
+      global: { plugins: [router] },
+    })
+    await flushPromises()
+  }
+
+  beforeEach(() => {
+    roleBefore = mockRoleId
+    fetchCollection.mockClear()
+  })
+
+  afterEach(() => {
+    mockRoleId = roleBefore
+  })
+
+  it('shows the Timeline tab to a Full user when snapshots are not disabled', async () => {
+    await start('stigs', { roleId: 2 })
+    expect(screen.getByRole('tab', { name: 'Timeline' })).toBeInTheDocument()
+    expect(screen.queryByRole('tab', { name: 'Management' })).toBeNull()
+    expect(router.currentRoute.value.name).toBe('collection-stigs')
+  })
+
+  it('hides the Timeline tab from a Restricted user', async () => {
+    await start('stigs', { roleId: 1 })
+    expect(screen.queryByRole('tab', { name: 'Timeline' })).toBeNull()
+  })
+
+  it('hides the Timeline tab when the Collection has metricsSnapshotsEnabled false', async () => {
+    await start('stigs', { settings: { metricsSnapshotsEnabled: false } })
+    expect(screen.queryByRole('tab', { name: 'Timeline' })).toBeNull()
+  })
+
+  it('redirects a Timeline URL onto the STIGs tab, carrying the Label filter, once the loaded Collection has snapshots disabled', async () => {
+    await start('timeline', {
+      settings: { metricsSnapshotsEnabled: false },
+      query: { labelName: ['web'], labelMatch: 'null', dimension: 'stig' },
+    })
+    const { name, query } = router.currentRoute.value
+    expect(name).toBe('collection-stigs')
+    expect([].concat(query.labelName)).toEqual(['web'])
+    expect(query.labelMatch).toBe('null')
+    expect(query.dimension).toBeUndefined()
+  })
+
+  // The gate is false from the first evaluation for a Restricted user, so the
+  // redirect must fire off the Collection load rather than a gate change.
+  it('redirects a Timeline URL onto the STIGs tab for a Restricted user', async () => {
+    await start('timeline', { roleId: 1 })
+    expect(router.currentRoute.value.name).toBe('collection-stigs')
+  })
+
+  // The Timeline binds its URL state to the route it is created on, so it must
+  // not be created while Management is showing.
+  it('mounts the Timeline on its next visit, not on Management, when capture is turned off and on again', async () => {
+    await start('timeline')
+    expect(screen.getByTestId('timeline')).toBeInTheDocument()
+    await fireEvent.click(screen.getByRole('tab', { name: 'Management' }))
+    await flushPromises()
+
+    fetchCollection.mockResolvedValueOnce({ collectionId: 'c1', name: 'Test Collection', settings: { metricsSnapshotsEnabled: false } })
+    await fireEvent.click(screen.getByTestId('settings-changed'))
+    await flushPromises()
+    expect(screen.queryByRole('tab', { name: 'Timeline' })).toBeNull()
+
+    await fireEvent.click(screen.getByTestId('settings-changed'))
+    await flushPromises()
+    expect(screen.getByRole('tab', { name: 'Timeline' })).toBeInTheDocument()
+    expect(screen.queryByTestId('timeline')).toBeNull()
+
+    await fireEvent.click(screen.getByRole('tab', { name: 'Timeline' }))
+    await flushPromises()
+    expect(router.currentRoute.value.name).toBe('collection-timeline')
+    expect(screen.getByTestId('timeline')).toBeInTheDocument()
+  })
+
+  it('refetches the Collection when Management reports settings-changed', async () => {
+    await start('management')
+    expect(fetchCollection).toHaveBeenCalledTimes(1)
+
+    await fireEvent.click(screen.getByTestId('settings-changed'))
+    await flushPromises()
+    expect(fetchCollection).toHaveBeenCalledTimes(2)
   })
 })
