@@ -1,7 +1,6 @@
 const config = require('../utils/config')
 const OperationService = require(`../service/OperationService`)
 const escape = require('../utils/escape')
-const {JSONPath} = require('jsonpath-plus')
 const SmError = require('../utils/error.js')
 const state = require('../utils/state')
 
@@ -78,15 +77,22 @@ module.exports.replaceAppData = async function replaceAppData (req, res, next) {
   }
 }
 
+// Resolves a dotted property path, e.g. $.info.version
+// The API specification restricts the jsonpath parameter to this subset of JSONPath
+// Returns an array containing the matched value, or an empty array
+function getByPath (root, path) {
+  let value = root
+  for (const key of path.split('.').slice(1)) {
+    if (value === null || typeof value !== 'object' || !Object.hasOwn(value, key)) return []
+    value = value[key]
+  }
+  return [value]
+}
+
 module.exports.getDefinition = async function getDefinition (req, res, next) {
   try {
-    let jsonpath = req.query.jsonpath
-    if (jsonpath) {
-      res.json(JSONPath(jsonpath, config.definition))
-    }
-    else {
-      res.json(config.definition)
-    }
+    const jsonpath = req.query.jsonpath
+    res.json(jsonpath ? getByPath(config.definition, jsonpath) : config.definition)
   }
   catch (err) {
     next(err)

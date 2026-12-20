@@ -3788,6 +3788,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ApiDefinition'
+        default:
+          description: unexpected error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /op/details:
     get:
       tags:
@@ -10601,9 +10607,14 @@ components:
     JsonPathQuery:
       name: jsonpath
       in: query
-      description: A JSONPath expression
+      description: >-
+        A JSONPath expression limited to a dotted property path, for example `$.info.version`.
+        Array items are selected by position, for example `$.servers.0`. Bracket notation,
+        wildcards, recursive descent, filters and script expressions are not supported.
       schema:
-        $ref: '#/components/schemas/String255'
+        type: string
+        maxLength: 255
+        pattern: ^\$(\.[A-Za-z0-9_/{}\$-]+)*$
     LabelIdPath:
       name: labelId
       in: path

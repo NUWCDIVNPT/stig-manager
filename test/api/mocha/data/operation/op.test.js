@@ -154,8 +154,13 @@ describe('GET - Op', () => {
         })
       })
       describe('getDefinition - /op/definition - with jsonPath param', () => {
+        // The API validator rejects the reserved characters !'()* unless they are encoded, which encodeURIComponent does not do
+        const getByJsonpath = (jsonpath) => {
+          const encoded = encodeURIComponent(jsonpath).replace(/[!'()*]/g, c => '%' + c.charCodeAt(0).toString(16))
+          return utils.executeRequest(`${config.baseUrl}/op/definition?jsonpath=${encoded}`, 'GET', iteration.token)
+        }
         it('Return API Deployment Definition', async () => {
-          const res = await utils.executeRequest(`${config.baseUrl}/op/definition?jsonpath=%24.components.schemas.RoleId`, 'GET', iteration.token)
+          const res = await getByJsonpath('$.components.schemas.RoleId')
           expect(res.status).to.eql(200)
           const expectedSchema =  [
             {
@@ -166,6 +171,50 @@ describe('GET - Op', () => {
           ]
           expect(res.body[0]).to.deep.equal(expectedSchema[0])
         })
+        it('Return a value selected by array position', async () => {
+          const res = await getByJsonpath('$.components.parameters.TaskNamePath.schema.enum.0')
+          expect(res.status).to.eql(200)
+          expect(res.body).to.eql(['review-aging'])
+        })
+        it('Return a value selected by endpoint path', async () => {
+          const res = await getByJsonpath('$.paths./op/state/sse')
+          expect(res.status).to.eql(200)
+          expect(res.body).to.have.lengthOf(1)
+          expect(res.body[0]).to.have.property('get')
+        })
+        it('Return a value selected by endpoint path with a path parameter', async () => {
+          const res = await getByJsonpath('$.paths./collections/{collectionId}.get.operationId')
+          expect(res.status).to.eql(200)
+          expect(res.body).to.eql(['getCollection'])
+        })
+        it('Return a value selected by a $ref key', async () => {
+          const res = await getByJsonpath('$.components.schemas.ApiVersion.$ref')
+          expect(res.status).to.eql(200)
+          expect(res.body).to.eql(['#/components/schemas/Version'])
+        })
+        it('Return an empty array when nothing matches', async () => {
+          for (const jsonpath of ['$.info.nope', '$.info.version.nope', '$.constructor', '$.__proto__']) {
+            const res = await getByJsonpath(jsonpath)
+            expect(res.status, jsonpath).to.eql(200)
+            expect(res.body, jsonpath).to.eql([])
+          }
+        })
+        const unsupported = {
+          'filter': '$.paths[?(@.get)]',
+          'script': '$.servers[(@.length-1)]',
+          'union': '$[$,$].nope',
+          'wildcard': '$.paths[*]',
+          'recursive descent': '$..operationId',
+          'slice': '$.servers[0:1]',
+          'quoted name': "$.paths['/op/definition']",
+          'array index': '$.servers[0]'
+        }
+        for (const [name, jsonpath] of Object.entries(unsupported)) {
+          it(`Reject a ${name} expression`, async () => {
+            const res = await getByJsonpath(jsonpath)
+            expect(res.status).to.eql(400)
+          })
+        }
       })
     })
   }
