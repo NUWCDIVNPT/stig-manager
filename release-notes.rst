@@ -1,3 +1,25 @@
+1.6.22
+-------
+
+Changes:
+
+  - (Security) Fixed a critical vulnerability that allowed unauthenticated remote code execution through the ``jsonpath`` parameter of ``GET /op/definition``. See Note 1.
+  - (API) The ``jsonpath`` parameter of ``GET /op/definition`` now accepts only dotted property paths, such as ``$.info.version``. Other expressions return a 400 response.
+  - (UI) clientV2: Added an All STIGs view to Asset Review, with a menu to jump to a STIG.
+  - (API) Added the ``json-access`` format to ``GET /assets/{assetId}/checklists``, which returns a checklist for each STIG assigned to an asset.
+  - (API) fix: Multi-STIG ``ckl`` and ``cklb`` checklists now use the collection default revision of each STIG.
+  - (API) Reduced lock contention and deadlocks in API write operations.
+  - (API) Requests stopped by database lock contention now return a 503 response with a ``Retry-After`` header.
+  - (API) Improved the performance of collection findings, asset queries, and access rule evaluation.
+  - (UI) clientV2: Minor fixes to grid search highlighting, the startup error message, and the STIG import dialog.
+  - (Docs) Updated the ASD STIG self-assessment to V6R5, now provided as a ``.cklb`` file.
+  - (Tests) Added tests for the ``jsonpath`` parameter and reduced the clientV2 test runtime.
+  - (Dependencies) Removed ``jsonpath-plus`` and updated other dependencies.
+
+Note 1: SECURITY ADVISORY: STIG Manager 1.6.21 and earlier allow an attacker who can reach the API to run arbitrary code in the API process without authenticating. The cause is a sandbox escape vulnerability in the ``jsonpath-plus`` library, CVE-2026-135499, which evaluated the parameter. This release removes that library. All deployments should update to this release immediately. The advisory describes a reverse proxy workaround for deployments that cannot update immediately, and how to check the API logs for signs of exploitation. See https://github.com/NUWCDIVNPT/stig-manager/security/advisories/GHSA-qgvc-58ph-375q.
+
+Note 2: This release includes a database migration that rebuilds an index on the ``review`` table. The migration may take some time to complete on deployments with large numbers of reviews.
+
 1.6.21
 -------
 
