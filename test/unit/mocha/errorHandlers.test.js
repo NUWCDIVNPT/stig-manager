@@ -152,7 +152,10 @@ describe('error handler response bodies', () => {
       const res = await fetch(`${baseUrl}/api/upload`, { method: 'POST', body: form('wrongName', 4) })
       const body = await res.json()
       expect(res.status).to.equal(400)
-      expect(body).to.eql({ error: 'Incorrect request.', detail: 'Unexpected field: wrongName' })
+      // The detail is multer's message plus the field name; multer's wording varies by version
+      expect(body).to.have.all.keys('error', 'detail')
+      expect(body.error).to.equal('Incorrect request.')
+      expect(body.detail).to.match(/: wrongName$/)
     })
 
     it('returns 400 for a file over the size limit', async () => {
