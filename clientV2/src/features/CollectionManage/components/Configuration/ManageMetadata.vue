@@ -27,10 +27,11 @@ const saveStatus = ref('idle')
 
 const { collection, isLoading, setCollection } = useCollectionResource()
 
-// Seed the editor rows from the shared collection whenever it (re)loads.
-watch(collection, (data) => {
-  if (data) {
-    metadataRows.value = metadataObjectToRows(data.metadata || {})
+// Seed the editor rows once per Collection. Re-seeding after a save would re-sort
+// the rows while the user is still editing them.
+watch(() => collection.value?.collectionId, (collectionId) => {
+  if (collectionId) {
+    metadataRows.value = metadataObjectToRows(collection.value.metadata || {})
     saveStatus.value = 'saved'
   }
 }, { immediate: true })
