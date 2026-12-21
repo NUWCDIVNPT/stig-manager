@@ -69,11 +69,10 @@ class OpenApiOps {
     // throw if the operationId is not defined
     if (!op) { throw new Error('unknown operationId') }
 
-    // remove params which are not defined for the operationId
+    // throw on params not defined for the operationId, so a typo can't silently drop a filter
     for (const param in params) {
       if (!op.params[param]) {
-        // throw new Error(`parameter ${param} not defined for ${operationId}`)
-        delete params[param]
+        throw new Error(`parameter ${param} not defined for ${operationId}`)
       }
     }
 
@@ -83,7 +82,7 @@ class OpenApiOps {
         throw new Error(`path requires parameter ${template}`)
       }
       delete params[key]
-      return inParams[key]
+      return encodeURIComponent(inParams[key])
     })
 
     // create URL from our base and the path with substitutions
