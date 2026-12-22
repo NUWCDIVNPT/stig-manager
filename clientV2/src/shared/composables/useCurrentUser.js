@@ -1,9 +1,11 @@
 import { computed } from 'vue'
 import { fetchCurrentUser } from '../api/userApi.js'
 import { useGlobalAppStore } from '../stores/globalAppStore.js'
+import { useGlobalError } from './useGlobalError.js'
 
 export function useCurrentUser() {
   const appStore = useGlobalAppStore()
+  const { triggerError } = useGlobalError()
 
   const user = computed(() => appStore.user)
 
@@ -30,16 +32,18 @@ export function useCurrentUser() {
     return grant?.roleId ?? null
   }
 
-  // Refetch the current user so grant-derived state (nav rail, breadcrumb,
-  // access checks) stays fresh after mutations that change grants or
-  // collection names (create, clone, rename, delete). Failures are logged
-  // rather than thrown: the triggering mutation already succeeded.
+  // Refetch the current user so grant-derived state (nav rail, breadcrumb, access checks) stays fresh
+  async function loadUser() {
+    appStore.setUser(await fetchCurrentUser())
+  }
+
+  // After a save that changed grants or Collection names: report a failure, don't throw, since the save worked
   async function refreshUser() {
     try {
-      appStore.setUser(await fetchCurrentUser())
+      await loadUser()
     }
     catch (err) {
-      console.error('Failed to refresh current user', err)
+      triggerError(err)
     }
   }
 
@@ -50,6 +54,7 @@ export function useCurrentUser() {
     getCollectionGrant,
     hasCollectionAccess,
     getCollectionRoleId,
+    loadUser,
     refreshUser,
   }
 }

@@ -1,17 +1,17 @@
 import { useCurrentUser } from '../shared/composables/useCurrentUser.js'
 import { notFoundLocation } from './notFound.js'
 
-const { isAdmin, hasCollectionAccess, getCollectionRoleId, refreshUser } = useCurrentUser()
+const { isAdmin, hasCollectionAccess, getCollectionRoleId, loadUser } = useCurrentUser()
 
 // How long a denial waits for the user refresh; a slow API then gets the current answer, and a late refresh still updates the store
 export const REFRESH_WAIT_MS = 2000
 
-function refreshUserWithin(ms) {
+function loadUserWithin(ms) {
   let timer
   const timeout = new Promise((resolve) => {
     timer = setTimeout(resolve, ms)
   })
-  return Promise.race([refreshUser(), timeout]).finally(() => clearTimeout(timer))
+  return Promise.race([loadUser(), timeout]).finally(() => clearTimeout(timer))
 }
 
 export async function navigationGuard(to) {
@@ -32,9 +32,10 @@ export async function navigationGuard(to) {
     const collectionId = to.params.collectionId
     // role-level gate (e.g. manage requires roleId >= 3) for manage routes
     const meetsRole = () => !to.meta.minRoleId || getCollectionRoleId(collectionId) >= to.meta.minRoleId
-    // Grants may have changed since load (e.g. an admin added one), so refetch once before denying
+    // Grants may have changed since load (e.g. an admin added one), so refetch once before denying.
+    // A failed refetch throws and cancels the navigation rather than showing a false 404.
     if (!hasCollectionAccess(collectionId) || !meetsRole()) {
-      await refreshUserWithin(REFRESH_WAIT_MS)
+      await loadUserWithin(REFRESH_WAIT_MS)
     }
     if (!hasCollectionAccess(collectionId)) {
       return notFoundLocation(to)
