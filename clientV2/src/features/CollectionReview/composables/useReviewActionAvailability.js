@@ -136,7 +136,7 @@ export function useReviewActionAvailability(selection, fieldSettings) {
               && (c.submitted < total),
 
       unsubmit: (c.submitted > 0 || c.accepted > 0 || c.rejected > 0)
-                && (c.unsaved === 0),
+                && (c.unsaved === 0 && c.savedIncomplete === 0),
 
       batchEdit: total >= 2,
     }

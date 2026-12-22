@@ -96,14 +96,30 @@ describe('useReviewActionAvailability', () => {
       expect(s.value).toEqual({ accept: false, reject: false, submit: false, unsubmit: false, batchEdit: true })
     })
 
-    it('submitted + saved-incomplete: unsubmit and batchEdit enabled; accept/reject/submit blocked', () => {
+    it('submitted + saved-incomplete: only batchEdit enabled', () => {
       const rows = [
         { status: 'submitted', ...completeReview },
         { status: 'saved', ...incompleteReview },
       ]
       const s = setup(rows)
-      // unsubmit only requires no unsaved rows (savedIncomplete does not block it)
-      expect(s.value).toEqual({ accept: false, reject: false, submit: false, unsubmit: true, batchEdit: true })
+      expect(s.value).toEqual({ accept: false, reject: false, submit: false, unsubmit: false, batchEdit: true })
+    })
+
+    it.each(['submitted', 'accepted', 'rejected'])('%s + saved-incomplete: unsubmit disabled, as in the legacy client', (status) => {
+      const rows = [
+        { status: 'saved', ...incompleteReview },
+        { status, ...completeReview },
+        { status, ...completeReview },
+      ]
+      expect(setup(rows).value.unsubmit).toBe(false)
+    })
+
+    it('submitted + saved-complete still allows unsubmit, as in the legacy client', () => {
+      const rows = [
+        { status: 'submitted', ...completeReview },
+        { status: 'saved', ...completeReview },
+      ]
+      expect(setup(rows).value.unsubmit).toBe(true)
     })
 
     it('all accepted: submit and unsubmit enabled; accept/reject disabled', () => {
