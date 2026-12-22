@@ -6,6 +6,7 @@ import { computed, inject, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import LabelFilterPills from '../../../components/common/LabelFilterPills.vue'
 import PinnedRevisionIcon from '../../../components/common/PinnedRevisionIcon.vue'
+import { useGlobalError } from '../../../shared/composables/useGlobalError.js'
 import { tokenClaimsWithDates } from '../../../shared/lib/tokenClaims.js'
 import { TOOLTIPS } from '../../../shared/lib/tooltips.js'
 import { useEnv } from '../../../shared/stores/useEnv.js'
@@ -18,6 +19,7 @@ import BreadcrumbSelect from './BreadcrumbSelect.vue'
 const route = useRoute()
 
 const oidcWorker = inject('worker')
+const { triggerError } = useGlobalError()
 const env = useEnv()
 const versionTitle = env?.commit
   ? `branch: ${env.commit.branch}\nsha: ${env.commit.sha}\ndescribe: ${env.commit.describe}`
@@ -68,7 +70,7 @@ async function copyToken() {
 }
 
 function handleLogout() {
-  oidcWorker.logout()
+  oidcWorker.logout().catch(triggerError)
 }
 
 function onCollectionSelect(collectionId) {
