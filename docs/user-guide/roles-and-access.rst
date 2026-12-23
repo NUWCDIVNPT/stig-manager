@@ -24,7 +24,7 @@ Grants are composed of the following elements:
 
   - **Grantee:** The User or Group who is being granted a Role in the Collection.
   - **Role:** The Role that the Grantee is being given in the Collection.
-  - **Access Control List:** Rules that define which Reviews the Grantee can see and Evaluate in the Collection.
+  - **Access Control List:** Rules that define which Assets, STIGs and Reviews the Grantee can see, and which Reviews they can Evaluate, in the Collection.
 
 
 Roles
@@ -110,7 +110,10 @@ The **Access** level is set as one of three values:
 
   - **Read**: Can view Reviews, but cannot create or modify them
   - **Read/Write**: Can view, create and modify reviews
-  - **None**: No access (available only in ACLs for the Restricted role)
+  - **None**: No access (available only in ACLs for the Restricted role). The matching Asset/STIG combinations are hidden from the User, not only their Reviews.
+
+.. note::
+  A User with the Restricted Role sees an Asset only if their :ref:`Effective ACL<EffectiveACL>` allows Read or Read/Write access to at least one STIG assigned to that Asset. Likewise, they see a STIG only if they have Read or Read/Write access to it on at least one Asset. An Asset or STIG with no such access is not shown in the Collection, and the Asset's details and metadata cannot be read. This applies whether access is denied by a **None** rule or because no rule matches.
 
 
 .. note::

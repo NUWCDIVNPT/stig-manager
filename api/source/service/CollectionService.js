@@ -217,7 +217,7 @@ exports.queryCollection = async function ({collectionId, projections = [], eleva
   }
   if (requireCteAssets) {
     ctes.push(`cteAssets as (select distinct a.assetId, a.name from 
-    cteAclRules ar
+    cteAclEffective cae
     inner join stig_asset_map sa using (saId)
     left join enabled_asset a using (assetId)
     order by a.name)`)
@@ -231,7 +231,7 @@ exports.queryCollection = async function ({collectionId, projections = [], eleva
       CASE WHEN dr.revisionPinned = 1 THEN CAST(true as json) ELSE CAST(false as json) END as revisionPinned,
       revision.ruleCount
     from
-      cteAclRules ar
+      cteAclEffective cae
       inner join stig_asset_map sa using (saId)
       left join default_rev dr on (sa.benchmarkId=dr.benchmarkId and dr.collectionId = ${collectionId})
       left join revision on dr.revId = revision.revId

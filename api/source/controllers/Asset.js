@@ -468,7 +468,7 @@ module.exports.updateAsset = async function updateAsset (req, res, next) {
 
 module.exports.getAssetMetadata = async function (req, res, next) {
   try {
-    let { assetId } = await getAssetInfoAndVerifyAccess(req, Security.ROLES.Restricted)
+    let { assetId } = await getAssetInfoAndVerifyAclAccess(req)
     let result = await AssetService.getAssetMetadata(assetId, req.userObject)
     res.json(result)
   }
@@ -505,7 +505,7 @@ module.exports.putAssetMetadata = async function (req, res, next) {
 
 module.exports.getAssetMetadataKeys = async function (req, res, next) {
   try {
-    let { assetId } = await getAssetInfoAndVerifyAccess(req, Security.ROLES.Restricted)
+    let { assetId } = await getAssetInfoAndVerifyAclAccess(req)
     let result = await AssetService.getAssetMetadataKeys(assetId, req.userObject)
     if (!result) {
       throw new SmError.NotFoundError('metadata keys not found')
@@ -519,7 +519,7 @@ module.exports.getAssetMetadataKeys = async function (req, res, next) {
 
 module.exports.getAssetMetadataValue = async function (req, res, next) {
   try {
-    let { assetId } = await getAssetInfoAndVerifyAccess(req, Security.ROLES.Restricted)
+    let { assetId } = await getAssetInfoAndVerifyAclAccess(req)
     let key = req.params.key
     let result = await AssetService.getAssetMetadataValue(assetId, key, req.userObject)
     if (!result) { 
@@ -606,6 +606,21 @@ async function getAssetInfoAndVerifyAccess(request, roleId = Security.ROLES.Mana
   // check if user has sufficient access level
   if (!grant || grant.roleId < roleId) {
     throw new SmError.PrivilegeError("Insufficient access to this asset's collection.")
+  }
+  return {assetId, grant}
+}
+
+/**
+ * Retrieves asset information and verifies the user can read the asset.
+ * Any grant is sufficient, but the effective ACL of a Restricted grant must also include the asset.
+ * @param {Object} request - The request object.
+ * @returns {Promise<Object>} - A promise that resolves to an object containing the assetId and a grant.
+ * @throws {SmError.PrivilegeError} - user does not have access to the asset or the asset does not exist.
+ */
+async function getAssetInfoAndVerifyAclAccess(request) {
+  const {assetId, grant} = await getAssetInfoAndVerifyAccess(request, Security.ROLES.Restricted)
+  if (grant.roleId === Security.ROLES.Restricted && !await dbUtils.isAssetInEffectiveAcl({assetId, grant})) {
+    throw new SmError.PrivilegeError()
   }
   return {assetId, grant}
 }
