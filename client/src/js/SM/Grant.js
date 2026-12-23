@@ -324,7 +324,9 @@ SM.Grant.GrantGrid = Ext.extend(Ext.grid.EditorGridPanel, {
           sortable: true,
           renderer: function (v, m, r) {
             const icon = r.data.grantTarget === 'user' ? 'sm-user-icon' : 'sm-users-icon'
-            return `<div class="x-combo-list-item ${icon} sm-combo-list-icon" exportValue="${r.data.title ?? ''}:${r.data.subtitle ?? ''}"><span style="font-weight:600;">${r.data.title ?? ''}</span><br>${r.data.subtitle ?? ''}</div>`
+            const title = SM.he(r.data.title ?? '')
+            const subtitle = SM.he(r.data.subtitle ?? '')
+            return `<div class="x-combo-list-item ${icon} sm-combo-list-icon" exportValue="${title}:${subtitle}"><span style="font-weight:600;">${title}</span><br>${subtitle}</div>`
           }
         },
         {
@@ -761,8 +763,8 @@ SM.Grant.showEditGrantWindow = function ({existingGrants, selectedGrant, include
 
   const renderGranteeNode = function (attr) {
     const icon = attr.user ? 'sm-user-icon' : 'sm-users-icon'
-    const title = attr.user ? attr.user.displayName : attr.userGroup.name
-    const subtitle = attr.user ? attr.user.username : attr.userGroup.description
+    const title = SM.he(attr.user ? attr.user.displayName : attr.userGroup.name)
+    const subtitle = SM.he(attr.user ? attr.user.username : attr.userGroup.description)
     return `<div class="${icon}" style="border: #3d4245 1px solid; border-radius: 6px;    background-position:left; background-position-x: 5px; padding: 5px 5px 5px 25px; text-overflow: ellipsis; white-space: nowrap; overflow: hidden;"><span style="font-weight:600;">${title}</span><br>${subtitle}</div>`
   }
 

@@ -152,13 +152,13 @@ SM.Review.Form.ResultEngineSprite = Ext.extend(Ext.form.DisplayField, {
                 tplResultEngine: new Ext.XTemplate(
                   '<span>',
                   '<tpl if="values.version">',
-                    '<b>Version</b><br>{values.version}<br>',
+                    '<b>Version</b><br>{[SM.he(values.version)]}<br>',
                   '</tpl>',
                   '<tpl if="values.time">',
                     '<b>Time</b><br>{[Ext.util.Format.date(values.time, "Y-m-d H:i T")]}<br>',
                   '</tpl>',
                   '<tpl if="values.checkContent">',
-                    '<b>Check content</b><br>{values.checkContent.location}',
+                    '<b>Check content</b><br>{[SM.he(values.checkContent.location)]}',
                   '</tpl>',
                   '</span>'
                 ),
@@ -170,10 +170,10 @@ SM.Review.Form.ResultEngineSprite = Ext.extend(Ext.form.DisplayField, {
                         '{[this.getResultSprite(values.oldResult)]}<br><br>',
                       '</tpl>',
                       '<tpl if="authority">',
-                        '<b>Overridden by</b><br>{authority}<br><br>',
+                        '<b>Overridden by</b><br>{[SM.he(values.authority)]}<br><br>',
                       '</tpl>',
                       '<tpl if="remark">',
-                        '<b>Remark</b><br>{remark}<br>',
+                        '<b>Remark</b><br>{[SM.he(values.remark)]}<br>',
                       '</tpl>',
                     '</tpl>',
                   '</span>',
@@ -207,11 +207,11 @@ SM.Review.Form.ResultEngineSprite = Ext.extend(Ext.form.DisplayField, {
 SM.Review.Form.EvaluatedAttributions = Ext.extend(Ext.form.DisplayField, {
 
   formatValue: function (v) {
-    const otherRules = v.ruleIds.filter(item => item !== v.ruleId).join('<br>')
+    const otherRules = v.ruleIds.filter(item => item !== v.ruleId).map(item => SM.he(SM.he(item))).join('<br>')
     this.setValue(
       `<span class="sm-review-sprite sm-review-sprite-date">${new Date(v.ts).format('Y-m-d H:i T')}</span>
-       <span class="sm-review-sprite sm-review-sprite-user">${v.username}</span>
-       <span class="sm-review-sprite sm-review-sprite-rule" ${otherRules ? `ext:qtip="${otherRules}" ext:qdmdelay="60000" ext:qwidth="200" ext:qtitle="Also applies to:"` : ''}>${v.ruleId}</span>`
+       <span class="sm-review-sprite sm-review-sprite-user">${SM.he(v.username)}</span>
+       <span class="sm-review-sprite sm-review-sprite-rule" ${otherRules ? `ext:qtip="${otherRules}" ext:qdmdelay="60000" ext:qwidth="200" ext:qtitle="Also applies to:"` : ''}>${SM.he(v.ruleId)}</span>`
     )
   },
 
@@ -235,8 +235,8 @@ SM.Review.Form.StatusedAttributions = Ext.extend(Ext.form.DisplayField, {
   formatValue: function (v) {
     this.setValue(
       `<span class="sm-review-sprite sm-review-sprite-date">${new Date(v.ts).format('Y-m-d H:i T')}</span>
-       <span class="sm-review-sprite sm-review-sprite-user">${v.user.username}</span>
-       <span class="sm-review-sprite sm-review-sprite-${v.label}"></span>`
+       <span class="sm-review-sprite sm-review-sprite-user">${SM.he(v.user.username)}</span>
+       <span class="sm-review-sprite sm-review-sprite-${SM.he(v.label)}"></span>`
     )
   },
 

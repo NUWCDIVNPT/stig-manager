@@ -1,6 +1,6 @@
 async function addReview( params ) {
   let { leaf, selectedRule, selectedResource, treePath, dblclick = false } = params
-  const idAppend = '-areview-' + leaf.assetId + '-' + leaf.benchmarkId.replace(/[. ]/g,'_');
+  const idAppend = '-areview-' + leaf.assetId + '-' + SM.Global.idEscaped(leaf.benchmarkId).replace(/[. ]/g,'_');
   const tab = Ext.getCmp('main-tab-panel').getItem('reviewTab' + idAppend);
   if (tab) {
     if (dblclick) {
@@ -815,7 +815,7 @@ async function addReview( params ) {
       let r = revisions[i]
       let benchmarkDateJs = new Date(r.benchmarkDate)
       let item = {
-        id: `revision-submenu${r.benchmarkId}-${r.version}-${r.release}${idAppend}`,
+        id: `revision-submenu${SM.Global.idEscaped(r.benchmarkId)}-${r.version}-${r.release}${idAppend}`,
         text: SM.he(`Version ${r.version} Release ${r.release} (${benchmarkDateJs.format('j M Y')})`),
         // revId: `${r.benchmarkId}-${r.version}-${r.release}`,
         revisionStr: r.revisionStr,
@@ -1145,7 +1145,7 @@ async function addReview( params ) {
     })
 
     const win = new Ext.Window({
-      title: `Review on ${data.assetName}`,
+      title: `Review on ${SM.he(data.assetName)}`,
       modal: true,
       width: 700,
       height: 760,
@@ -1447,7 +1447,7 @@ async function addReview( params ) {
         historyData.store.loadData(reviewProjected.history)
       }
       // Feedback
-      resourcesPanel.statusTextPanel.update(reviewProjected.status?.text)
+      resourcesPanel.statusTextPanel.update(SM.he(reviewProjected.status?.text ?? ''))
   
       // Attachments
       attachmentsGrid.ruleId = groupGridRecord.data.ruleId
@@ -1647,7 +1647,7 @@ async function addReview( params ) {
       reviewForm.loadValues(reviewFromApi)
 
       // Update statusText
-      resourcesPanel.statusTextPanel.update(reviewFromApi.status?.text)
+      resourcesPanel.statusTextPanel.update(SM.he(reviewFromApi.status?.text ?? ''))
 
       // Update history
       // append current state of review to history grid

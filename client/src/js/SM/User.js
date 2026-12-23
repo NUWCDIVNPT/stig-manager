@@ -60,7 +60,7 @@ SM.User.EffectiveGrantsGrid = Ext.extend(Ext.grid.GridPanel, {
           const divs = []
           for (const source of grantees) {
             const icon = source.userId ? 'sm-user-icon' : 'sm-users-icon'
-            const title = source.userId ? 'Direct' : source.name
+            const title = source.userId ? 'Direct' : SM.he(source.name)
             divs.push(`<div class="x-combo-list-item ${icon} sm-combo-list-icon" exportValue="${title}">
                     <span style="font-weight:600;">${title}</span></div>`)
           }
@@ -853,12 +853,12 @@ SM.User.UserGrid = Ext.extend(Ext.grid.GridPanel, {
       if (user.data.status === 'available') {
         buttons.yes = 'Set Unavailable'
         status = 'unavailable'
-        msg = `Set User ${user.data.username} status to Unavailable?<br><br>This action will remove the User's Collection Grants and User Group assignments.<br> The User will no longer be able to access the system or receive new Grant or Group assignments.<br><br> A record will be retained in the system for auditing and attribution purposes.`
+        msg = `Set User ${SM.he(user.data.username)} status to Unavailable?<br><br>This action will remove the User's Collection Grants and User Group assignments.<br> The User will no longer be able to access the system or receive new Grant or Group assignments.<br><br> A record will be retained in the system for auditing and attribution purposes.`
       }
       else {
         buttons.yes ='Set Available'
         status = 'available'
-        msg = `Set user ${user.data.username} status to Available?<br><br>This action will permit the user to access the system, and be assigned to Collection Grants and User Groups.`
+        msg = `Set user ${SM.he(user.data.username)} status to Available?<br><br>This action will permit the user to access the system, and be assigned to Collection Grants and User Groups.`
       }
 
       Ext.Msg.show({
@@ -1041,9 +1041,9 @@ SM.User.UserGrid = Ext.extend(Ext.grid.GridPanel, {
           handler: function () {
             let user = _this.getSelectionModel().getSelected();
             let buttons = { yes: 'Unregister', no: 'Cancel' }
-            let confirmStr = `Unregister user ${user.data.username}?<br><br>This action will remove the User's Collection Grants and User Group assignments.<br> The User will still be able to use the system if granted access by the Authentication Provider.`;
+            let confirmStr = `Unregister user ${SM.he(user.data.username)}?<br><br>This action will remove the User's Collection Grants and User Group assignments.<br> The User will still be able to use the system if granted access by the Authentication Provider.`;
             if (user.data.lastAccess === 0) {
-              confirmStr = `Delete user ${user.data.username}?<br><br>This user has never accessed the system, and will be deleted from the system entirely.`;
+              confirmStr = `Delete user ${SM.he(user.data.username)}?<br><br>This user has never accessed the system, and will be deleted from the system entirely.`;
               buttons.yes = 'Delete'
             }
 
@@ -1494,7 +1494,7 @@ SM.User.CollectionAclGrid = Ext.extend(Ext.grid.GridPanel, {
             const divs = []
             for (const source of aclSources) {
               const icon = source.grantee.userId ? 'sm-user-icon' : 'sm-users-icon'
-              const title = source.grantee.userId ? 'Direct' : source.grantee.name
+              const title = source.grantee.userId ? 'Direct' : SM.he(source.grantee.name)
               divs.push(`<div class="x-combo-list-item ${icon} sm-combo-list-icon" exportValue="${title}">
                       <span style="font-weight:600;">${title}</span></div>`)
             }
@@ -1572,7 +1572,7 @@ SM.User.showCollectionAcl = async function ({userId, displayName, collectionId, 
     title: `Effective Access, default = ${defaultAccess}`
   })
   const appwindow = new Ext.Window({
-    title: 'User: ' + displayName,
+    title: 'User: ' + SM.he(displayName),
     cls: 'sm-dialog-window sm-round-panel',
     modal: true,
     hidden: true,

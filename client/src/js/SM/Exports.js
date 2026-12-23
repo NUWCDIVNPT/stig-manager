@@ -519,6 +519,7 @@ SM.Exports.showExportTree = async function (collectionId, collectionName, treeba
       }),
       valueField:'valueStr',
       displayField:'displayStr',
+      tpl: new Ext.XTemplate('<tpl for="."><div class="x-combo-list-item">{[SM.he(values.displayStr)]}</div></tpl>'),
       value: initialState.exportCollectionId,
       monitorValid: false,
       triggerAction: 'all',
@@ -774,7 +775,7 @@ SM.Exports.exportToCollection = async function ({collectionId, dstCollectionId, 
     const height = 80
     const offset = 20
     const fpwindow = new Ext.Window({
-      title: `Exporting to "${dstCollectionName}"`,
+      title: `Exporting to "${SM.he(dstCollectionName)}"`,
       closable: true,
       bodyStyle: 'padding:5px;',
       layout: 'fit',
@@ -828,7 +829,7 @@ SM.Exports.exportToCollection = async function ({collectionId, dstCollectionId, 
         if (value.status === 'error') {
           if (value.message === 'Unhandled error') {
             fpwindow.removeAll()
-            fpwindow.setTitle(`Error exporting to "${dstCollectionName}"`)
+            fpwindow.setTitle(`Error exporting to "${SM.he(dstCollectionName)}"`)
             fpwindow.getTool('close').show()
             const errorPanel = new SM.CollectionClone.CloneErrorPanel({
               log: JSON.stringify(jsons, null, 2)
@@ -837,7 +838,7 @@ SM.Exports.exportToCollection = async function ({collectionId, dstCollectionId, 
             fpwindow.doLayout()
           }
           else {
-            progressPanel.pb.updateProgress(1, value.message)
+            progressPanel.pb.updateProgress(1, SM.he(value.message))
             progressPanel.pb.addClass('sm-pb-error')
             fpwindow.getTool('close').show()
           }
@@ -846,7 +847,7 @@ SM.Exports.exportToCollection = async function ({collectionId, dstCollectionId, 
         }
         else if (value.stage === 'prepare' || value.stage === 'assets') {
           const progress = (value.step-1)/value.stepCount
-          progressPanel.pb.updateProgress(progress, value.message)
+          progressPanel.pb.updateProgress(progress, SM.he(value.message))
         }
         else if (value.stage === 'reviews') {
           const progress = value.reviewsExported/value.reviewsTotal

@@ -328,7 +328,8 @@ SM.AppInfo.KeyValueGrid = Ext.extend(Ext.grid.GridPanel, {
         align: 'right',
         renderer: v => {
           const rendered = SM.AppInfo.numberRenderer(v)
-          return rendered === 'NaN' ? v : rendered
+          // strings are already encoded by the grid view
+          return rendered === 'NaN' ? (typeof v === 'string' ? v : SM.he(String(v))) : rendered
         }
       },
       ...this.valueColumnConfig
@@ -1075,7 +1076,7 @@ SM.AppInfo.Collections.GrantsGrid = Ext.extend(Ext.grid.GridPanel, {
         filter: { type: 'string' },
         renderer: function (v, m, r) {
           const icon = r.data.userId ? 'sm-user-icon' : 'sm-users-icon'
-          return `<div class="${icon} sm-cell-with-icon">${v}</div>`
+          return `<div class="${icon} sm-cell-with-icon">${typeof v === 'string' ? v : SM.he(v)}</div>`
         }
       },
       {
@@ -2035,7 +2036,7 @@ SM.AppInfo.MySql.Container = Ext.extend(Ext.Container, {
       statusGrid.loadData(data.status)
       const lengths = getTotalLengths(data.tables)
       const sep = '<span style="color:gray">&#xFF5C;</span>'
-      tablesGrid.setTitle(`Tables ${sep} Data &thickapprox; ${formatBytes(lengths.data)}  ${sep} Indexes &thickapprox; ${formatBytes(lengths.index)}  ${sep} Version ${data.version} ${sep} Up ${SM.AppInfo.uptimeString(data.status.Uptime)} `)
+      tablesGrid.setTitle(`Tables ${sep} Data &thickapprox; ${formatBytes(lengths.data)}  ${sep} Indexes &thickapprox; ${formatBytes(lengths.index)}  ${sep} Version ${SM.he(data.version)} ${sep} Up ${SM.AppInfo.uptimeString(data.status.Uptime)} `)
     }
 
     function getTotalLengths(tables) {
@@ -2692,14 +2693,14 @@ SM.AppInfo.Users.InfoGrid = Ext.extend(Ext.grid.GridPanel, {
         dataIndex: 'privileges',
         sortable: true,
         align: 'right',
-        renderer: v => JSON.stringify(v)
+        renderer: v => SM.he(JSON.stringify(v))
       },
       {
         header: 'Tours',
         dataIndex: 'tours',
         sortable: true,
         align: 'right',
-        renderer: v => JSON.stringify(v)
+        renderer: v => SM.he(JSON.stringify(v))
       },
       {
         header: 'Created',
@@ -3159,7 +3160,7 @@ SM.AppInfo.Nodejs.Container = Ext.extend(Ext.Container, {
     // expects just the value of appinfo.nodejs
     function loadData(data) {
       const sep = '<span style="color:gray">&#xFF5C;</span>'
-      envGrid.setTitle(`Environment ${sep} Version ${data.version} ${sep} up ${SM.AppInfo.uptimeString(data.uptime)}`)
+      envGrid.setTitle(`Environment ${sep} Version ${SM.he(data.version)} ${sep} up ${SM.AppInfo.uptimeString(data.uptime)}`)
       memoryGrid.loadData(data.memory)
       osGrid.loadData(data.os)
       cpusGrid.loadData(data.cpus)
@@ -3406,9 +3407,9 @@ SM.AppInfo.SourcePanel = Ext.extend(Ext.Panel, {
     })
 
     function loadData({ data, source }) {
-      sourceDisplayField.setValue(source)
-      dateDisplayField.setValue(data.dateGenerated ?? data.date)
-      versionDisplayField.setValue(data.stigmanVersion ?? data.version)
+      sourceDisplayField.setValue(SM.he(source))
+      dateDisplayField.setValue(SM.he(data.dateGenerated ?? data.date))
+      versionDisplayField.setValue(SM.he(data.stigmanVersion ?? data.version))
     }
 
     const selectFileBtn = new Ext.ux.form.FileUploadField({

@@ -1216,7 +1216,7 @@ SM.MetaPanel.AggCollectionPanel = Ext.extend(Ext.Panel, {
       await gridSouth.store.loadPromise({
         benchmarkId: record.data.benchmarkId
       })
-      gridSouth.setTitle(`Checklists for "${record.data.benchmarkId}" in "${selectedRowNorth.data.name}"`)
+      gridSouth.setTitle(`Checklists for "${SM.he(record.data.benchmarkId)}" in "${SM.he(selectedRowNorth.data.name)}"`)
     }
 
     gridNorth.getSelectionModel().on('rowselect', onRowSelectNorth)
@@ -1267,7 +1267,7 @@ SM.MetaPanel.AggCollectionPanel = Ext.extend(Ext.Panel, {
         gridCenter.store.proxy.setUrl(`${STIGMAN.Env.apiBase}/collections/${currentRecordNorth.data.collectionId}/metrics/summary/stig`)
         await gridCenter.store.loadPromise()
         gridCenter.loadMask.disabled = savedLoadMaskDisabled
-        gridCenter.setTitle(`STIGs in "${currentRecordNorth.data.name}"`)
+        gridCenter.setTitle(`STIGs in "${SM.he(currentRecordNorth.data.name)}"`)
 
         
         const currentRecordCenter = gridCenter.store.getById(selectedRowCenter?.data.revisionId)
@@ -1286,7 +1286,7 @@ SM.MetaPanel.AggCollectionPanel = Ext.extend(Ext.Panel, {
           benchmarkId: currentRecordCenter.data.benchmarkId
         })
         gridSouth.loadMask.disabled = savedLoadMaskDisabled
-        gridSouth.setTitle(`Checklists for "${currentRecordCenter.data.benchmarkId}" in "${currentRecordNorth.data.name}"`)
+        gridSouth.setTitle(`Checklists for "${SM.he(currentRecordCenter.data.benchmarkId)}" in "${SM.he(currentRecordNorth.data.name)}"`)
 
       }
       catch (e) {
@@ -1372,7 +1372,7 @@ SM.MetaPanel.AggStigPanel = Ext.extend(Ext.Panel, {
       await gridSouth.store.loadPromise({
         benchmarkId: selectedRowNorth.data.benchmarkId
       })
-      gridSouth.setTitle(`Checklists for "${selectedRowNorth.data.benchmarkId}" in "${record.data.name}"`)
+      gridSouth.setTitle(`Checklists for "${SM.he(selectedRowNorth.data.benchmarkId)}" in "${SM.he(record.data.name)}"`)
 
     }
 
@@ -1427,7 +1427,7 @@ SM.MetaPanel.AggStigPanel = Ext.extend(Ext.Panel, {
           revisionId: currentRecordNorth.data.revisionId
         })
         gridCenter.loadMask.disabled = savedLoadMaskDisabled
-        gridCenter.setTitle(`Collections with "${currentRecordNorth.data.benchmarkId} ${currentRecordNorth.data.revisionStr}"`)
+        gridCenter.setTitle(`Collections with "${SM.he(currentRecordNorth.data.benchmarkId)} ${SM.he(currentRecordNorth.data.revisionStr)}"`)
 
         
         const currentRecordCenter = gridCenter.store.getById(selectedRowCenter?.data.collectionId)
@@ -1445,7 +1445,7 @@ SM.MetaPanel.AggStigPanel = Ext.extend(Ext.Panel, {
           benchmarkId: currentRecordNorth.data.benchmarkId
         })
         gridSouth.loadMask.disabled = savedLoadMaskDisabled
-        gridSouth.setTitle(`Checklists for "${currentRecordNorth.data.benchmarkId}" in "${currentRecordCenter.data.name}"`)
+        gridSouth.setTitle(`Checklists for "${SM.he(currentRecordNorth.data.benchmarkId)}" in "${SM.he(currentRecordCenter.data.name)}"`)
 
       }
       catch (e) {

@@ -290,7 +290,7 @@ Ext.Msg.show({
                 this.hide();
             }
             opt = options;
-            var d = this.getDialog(opt.title || "&#160;");
+            var d = this.getDialog(SM.he(opt.title) || "&#160;");
 
             d.setTitle(SM.he(opt.title) || "&#160;");
             var allowClose = (opt.closable !== false && opt.progress !== true && opt.wait !== true);

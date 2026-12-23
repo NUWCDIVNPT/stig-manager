@@ -295,7 +295,7 @@ SM.CollectionClone.showCollectionClone = async function ({collectionId, sourceNa
       try {
         const jsonData = fp.getApiValues()
         fpwindow.removeAll()
-        fpwindow.setTitle(`Creating "${jsonData.name}"`)
+        fpwindow.setTitle(`Creating "${SM.he(jsonData.name)}"`)
         fpwindow.getTool('close').hide()
         const progressPanel = new SM.CollectionClone.CloneProgressPanel()
         fpwindow.add(progressPanel)
@@ -341,7 +341,7 @@ SM.CollectionClone.showCollectionClone = async function ({collectionId, sourceNa
               if (value.status === 'error') {
                 if (value.message === 'Unhandled error') {
                   fpwindow.removeAll()
-                  fpwindow.setTitle(`Error creating "${jsonData.name}"`)
+                  fpwindow.setTitle(`Error creating "${SM.he(jsonData.name)}"`)
                   fpwindow.getTool('close').show()
                   const errorPanel = new SM.CollectionClone.CloneErrorPanel({
                     log: JSON.stringify(jsons, null, 2)
@@ -350,7 +350,7 @@ SM.CollectionClone.showCollectionClone = async function ({collectionId, sourceNa
                   fpwindow.doLayout()
                 }
                 else {
-                  progressPanel.pb.updateProgress(1, value.message)
+                  progressPanel.pb.updateProgress(1, SM.he(value.message))
                   progressPanel.pb.addClass('sm-pb-error')
                   fpwindow.getTool('close').show()
                 }
@@ -359,7 +359,7 @@ SM.CollectionClone.showCollectionClone = async function ({collectionId, sourceNa
               }
               else if (value.stage === 'collection') {
                 const progress = (value.step - 1)/value.stepCount
-                progressPanel.pb.updateProgress(progress, value.message)
+                progressPanel.pb.updateProgress(progress, SM.he(value.message))
               }
               else if (value.stage === 'reviews') {
                 if (value.stepName !== 'cloneReviews') {
@@ -376,7 +376,7 @@ SM.CollectionClone.showCollectionClone = async function ({collectionId, sourceNa
 
         if (!fpwindow.isDestroyed && !isError) {
           fpwindow.removeAll()
-          fpwindow.setTitle(`Created "${apiCollection.name}"`)
+          fpwindow.setTitle(`Created "${SM.he(apiCollection.name)}"`)
           fpwindow.add(new SM.CollectionClone.PostClonePanel({ 
             btnHandler: function (btn) {
               if (apiCollection) {

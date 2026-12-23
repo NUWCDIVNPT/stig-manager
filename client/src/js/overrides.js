@@ -951,6 +951,12 @@ SM.TabEnhancements = function(){
     }
 }
 
+// The default column renderer returns values unchanged and the grid views only encode strings,
+// so encode the text of arrays and objects here
+Ext.override(Ext.grid.Column, {
+    renderer: (value) => Ext.isObject(value) || Ext.isArray(value) ? SM.he(String(value)) : value
+})
+
 // GridView masterTpl: rendered without href="#", which suppresses Chrome status bar
 // doRender, refreshRow: htmlEncode of record.data
 // Source: Carl Smigielski
@@ -1172,7 +1178,7 @@ Ext.override(Ext.tree.TreeNodeUI,{
             cbType = n.ownerTree.radio ? '"radio" name="rg"' : '"checkbox"',
             buf = [
                 '<li class="x-tree-node"><div ext:tree-node-id="',
-                n.id,
+                SM.he(n.id),
                 '" class="x-tree-node-el x-tree-node-leaf x-unselectable ',
                  a.cls,
                  '" unselectable="on">',

@@ -67,7 +67,7 @@ SM.LogStream.LogPanel = Ext.extend(Ext.Panel, {
               }],
             });
             this.writableStream = await newHandle.createWritable();
-            btn.setText(`Recording to ${newHandle.name}`);
+            btn.setText(`Recording to ${SM.he(newHandle.name)}`);
             btn.setIconClass('sm-recording-icon');
           } catch (error) {
             console.error('Error recording file:', error);
@@ -830,7 +830,7 @@ SM.LogStream.showLogTab = async function ({ treePath }) {
 
       // Don't reconnect on authentication failures (custom codes) or manual closure
       if (event.code === 1000 || event.code >= 4000) {
-        logPanel.applyEmptyString(`<div id="sm-log-empty" style="padding: 10px;color:#999">Connection closed: ${event.reason || 'Manual closure'}</div>`);
+        logPanel.applyEmptyString(`<div id="sm-log-empty" style="padding: 10px;color:#999">Connection closed: ${SM.he(event.reason) || 'Manual closure'}</div>`);
         return;
       }
 
@@ -861,7 +861,7 @@ SM.LogStream.showLogTab = async function ({ treePath }) {
     }
 
   } catch (error) {
-    logPanel.update(`<div id="sm-log-empty" style="padding: 10px;color:#999">${error.message}</div>`);
+    logPanel.update(`<div id="sm-log-empty" style="padding: 10px;color:#999">${SM.he(error.message)}</div>`);
     logPanel.disableUi();
     return;
   }

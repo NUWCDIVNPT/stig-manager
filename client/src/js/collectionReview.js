@@ -6,7 +6,7 @@ $Id: collectionReview.js 885 2018-02-20 16:26:08Z bmassey $
 async function addCollectionReview ( params ) {
 	const { leaf, selectedRule, selectedAsset, treePath } = params
 	try {
-		const idAppend = '-creview-' + leaf.collectionId + '-' + leaf.benchmarkId.replace(/[. ]/g,'_')
+		const idAppend = '-creview-' + leaf.collectionId + '-' + SM.Global.idEscaped(leaf.benchmarkId).replace(/[. ]/g,'_')
 		const tab = Ext.getCmp('main-tab-panel').getItem('collection-review-tab' + idAppend)
 		if (tab) {
 			tab.show()
@@ -652,7 +652,7 @@ async function addCollectionReview ( params ) {
 			const r = revisions[i]
 			const benchmarkDateJs = new Date(r.benchmarkDate)
 			const item = {
-				id: `revision-submenu${r.benchmarkId}-${r.version}-${r.release}${idAppend}`,
+				id: `revision-submenu${SM.Global.idEscaped(r.benchmarkId)}-${r.version}-${r.release}${idAppend}`,
 				text: SM.he(`Version ${r.version} Release ${r.release} (${benchmarkDateJs.format('j M Y')})`),
 				// revId: `${r.benchmarkId}-${r.version}-${r.release}`,
 				revisionStr: r.revisionStr,

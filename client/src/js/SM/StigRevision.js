@@ -18,7 +18,7 @@ SM.StigRevision.RevisionMenu = Ext.extend(Ext.menu.Menu, {
     for (const revision of record.data.revisions) {
       const matches = re.exec(revision.revisionStr)
       if (matches && matches.length === 3) {
-        const text = `Version ${SM.he(matches[1])} Release ${SM.he(matches[2])}&nbsp;&nbsp;<span class="sm-review-sprite sm-review-sprite-date">${revision.benchmarkDate}</span> <span class="sm-navtree-sprite">${revision.status}</span>${revision.revisionStr === record.data.lastRevisionStr ? '<span class="sm-navtree-sprite">latest</span>' : ''}`
+        const text = `Version ${SM.he(matches[1])} Release ${SM.he(matches[2])}&nbsp;&nbsp;<span class="sm-review-sprite sm-review-sprite-date">${SM.he(revision.benchmarkDate)}</span> <span class="sm-navtree-sprite">${SM.he(revision.status)}</span>${revision.revisionStr === record.data.lastRevisionStr ? '<span class="sm-navtree-sprite">latest</span>' : ''}`
         this.addItem({
           iconCls: revision.collectionIds.length ? 'sm-pin-icon' : 'icon-del',
           isAssigned: !!revision.collectionIds.length,
@@ -304,7 +304,7 @@ SM.StigRevision.StigGrid = Ext.extend(Ext.grid.GridPanel, {
         itemclick: async function (item, e) {
           try {
             const confirmed = await SM.StigRevision.showConfirm({
-              message: `Confirm removal of:<br/><br/>${item.benchmarkId} ${item.revisionStr ? item.revisionStr : ''}<br/><br/>`,
+              message: `Confirm removal of:<br/><br/>${SM.he(item.benchmarkId)} ${item.revisionStr ? SM.he(item.revisionStr) : ''}<br/><br/>`,
               forceMessage: `This ${item.revisionStr ? 'Revision' : 'STIG'} is in use. Remove anyway?`,
               forceRequired: item.isAssigned
             })

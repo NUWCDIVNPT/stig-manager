@@ -749,7 +749,7 @@ SM.Manage.Collection.GrantsGrid = Ext.extend(Ext.grid.GridPanel, {
           sortable: true,
           renderer: function (v, m, r) {
             const icon = r.data.user ? 'sm-user-icon' : 'sm-users-icon'
-            const subtitle = r.data.user?.username ?? r.data.userGroup.description
+            const subtitle = SM.he(r.data.user?.username ?? r.data.userGroup.description)
             // const title = r.data.user?.displayName ?? r.data.userGroup.name
             return `
             <div class="sm-grid-cell-with-toolbar-2">
@@ -981,11 +981,13 @@ SM.Manage.Collection.UsersGrid = Ext.extend(Ext.grid.GridPanel, {
         sortable: true,
         renderer: function (v, m, r) {
           const icon = 'sm-user-icon'
+          const displayName = SM.he(r.data.displayName ?? '')
+          const username = SM.he(r.data.username ?? '')
           return `
             <div class="sm-grid-cell-with-toolbar-2">
               <div class="sm-dynamic-width">
                 <div class="sm-info">         
-                  <div class="x-combo-list-item ${icon} sm-combo-list-icon" exportValue="${r.data.displayName ?? ''}:${r.data.username ?? ''}"><span style="font-weight:600;">${r.data.displayName ?? ''}</span><br>${r.data.username ?? ''}</div>
+                  <div class="x-combo-list-item ${icon} sm-combo-list-icon" exportValue="${displayName}:${username}"><span style="font-weight:600;">${displayName}</span><br>${username}</div>
                 </div>
               </div>
               <div class="sm-static-width" style="top: 25%">
@@ -1003,7 +1005,7 @@ SM.Manage.Collection.UsersGrid = Ext.extend(Ext.grid.GridPanel, {
           const divs = []
           for (const grantee of grantees) {
             const icon = grantee.userId ? 'sm-user-icon' : 'sm-users-icon'
-            const title = grantee.userId ? 'Direct' : grantee.name
+            const title = grantee.userId ? 'Direct' : SM.he(grantee.name)
             divs.push(`<div class="x-combo-list-item ${icon} sm-combo-list-icon" exportValue="${title}">
                         <span style="font-weight:600;">${title}</span></div>`)
           }
@@ -1196,7 +1198,7 @@ SM.Manage.Collection.AdminGrid = Ext.extend(Ext.grid.GridPanel, {
         sortable: true,
         renderer: function (v) {
           // assigning to v, used elsewhere, does not work here? v = v.map(i => i.username).join('\n')
-          arguments[0] = v.map(u => u.username || u.name).join('\n')
+          arguments[0] = v.map(u => SM.he(u.username || u.name)).join('\n')
           return columnWrap.apply(this, arguments)
         }
       },
@@ -1275,7 +1277,7 @@ SM.Manage.Collection.AdminGrid = Ext.extend(Ext.grid.GridPanel, {
           disabled: !(curUser.privileges.admin),
           handler: function () {
             let record = selModel.getSelected()
-            let confirmStr = `Delete "${record.data.name}"?`
+            let confirmStr = `Delete "${SM.he(record.data.name)}"?`
 
             Ext.Msg.confirm("Confirm", confirmStr, async function (btn, text) {
               try {
@@ -2378,7 +2380,7 @@ SM.Manage.Collection.LabelsGrid = Ext.extend(Ext.grid.GridPanel, {
         renderer: function (v, params, record) {
           return SM.Manage.Collection.LabelTpl.apply({
             color: record.data.color,
-            name: v,
+            name: record.data.name, // the template encodes, and v is already encoded
             description: ''
           })
         },
@@ -3753,7 +3755,7 @@ SM.Manage.Asset.showParsedData = function (assets, errors, collectionId) {
                 if (!value || (typeof value === 'object' && Object.keys(value).length === 0)) {
                   return ''
                 }
-                return JSON.stringify(value)
+                return SM.he(JSON.stringify(value))
               } 
             },
             {
@@ -3761,7 +3763,7 @@ SM.Manage.Asset.showParsedData = function (assets, errors, collectionId) {
                 dataIndex: 'labelNames',
                 width: 125,
                 renderer: function (value) {
-                    return Array.isArray(value) && value.length ? `<div style="white-space: pre-wrap;">${value.join('\n')}</div>` : ''
+                    return Array.isArray(value) && value.length ? `<div style="white-space: pre-wrap;">${value.map(v => SM.he(v)).join('\n')}</div>` : ''
                 }
             },
             {
@@ -3769,7 +3771,7 @@ SM.Manage.Asset.showParsedData = function (assets, errors, collectionId) {
               dataIndex: 'stigs',
               width: 200,
               renderer: function (value) {
-                return Array.isArray(value) ? `<div style="white-space: pre-wrap;">${value.join('\n')}</div>` : ''
+                return Array.isArray(value) ? `<div style="white-space: pre-wrap;">${value.map(v => SM.he(v)).join('\n')}</div>` : ''
               }
             }
         ],
@@ -4803,11 +4805,12 @@ SM.Manage.Stig.SelectionComboBox = Ext.extend(Ext.form.ComboBox, {
       '</tpl>',
       {
         highlightQuery: function (text) {
-          if (_this.el.dom.value) {
-            const re = new RegExp(_this.el.dom.value, 'gi')
-            return text.replace(re, '<span class="sm-text-highlight">$&</span>')
-          }
-          return text
+          const query = _this.el.dom.value
+          if (!query) return SM.he(text)
+          // the capture group keeps the matches, which are at the odd indexes
+          return text.split(new RegExp(`(${Ext.escapeRe(query)})`, 'gi'))
+            .map((part, i) => i % 2 ? `<span class="sm-text-highlight">${SM.he(part)}</span>` : SM.he(part))
+            .join('')
         }
       }
     )

@@ -143,7 +143,7 @@ SM.UserGroup.UserGroupGrid = Ext.extend(Ext.grid.GridPanel, {
       handler: function() {
         let selRec = _this.getSelectionModel().getSelected()
         let buttons = {yes: 'Delete', no: 'Cancel'}
-        let confirmStr=`Delete group ${selRec.data.name}?<br><br>This action will delete all Collection Grants for the user group.`;
+        let confirmStr=`Delete group ${SM.he(selRec.data.name)}?<br><br>This action will delete all Collection Grants for the user group.`;
         
         Ext.Msg.show({
           title: 'Confirm delete action',
@@ -266,7 +266,9 @@ SM.UserGroup.UserSelectingGrid = Ext.extend(Ext.grid.GridPanel, {
         dataIndex: 'displayName',
         sortable: true,
         renderer: function (v, m, r) {
-          return `<div exportValue="${r.data.displayName ?? ''}:${r.data.username ?? ''}"><span style="font-weight:600;">${r.data.displayName ?? ''}</span><br>${r.data.username ?? ''}</div>`
+          const displayName = SM.he(r.data.displayName ?? '')
+          const username = SM.he(r.data.username ?? '')
+          return `<div exportValue="${displayName}:${username}"><span style="font-weight:600;">${displayName}</span><br>${username}</div>`
         }
       },
       // {

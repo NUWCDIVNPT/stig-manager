@@ -240,7 +240,7 @@ SM.ColumnFilters.extend = function extend (extended, ex) {
         const cValue = savedValues[col.dataIndex]
         for ( const value of uniqueArray ) {
           itemConfigs.push({
-            text: col.filter.renderer ? col.filter.renderer(value, col.filter.collectionId) : value ,
+            text: col.filter.renderer ? col.filter.renderer(value, col.filter.collectionId) : SM.he(value),
             xtype: 'menucheckitem',
             column: col,
             hideOnClick: false,

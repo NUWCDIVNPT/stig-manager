@@ -36,8 +36,8 @@ SM.Attachments.Grid = Ext.extend(Ext.grid.GridPanel, {
         align: 'left',
         renderer: function (value, metadata, record) {
           var returnStr = '<img src="' + getFileIcon(value) + '" class="sm-artifact-file-icon">';
-          returnStr += '<b>' + SM.he(value) + '</b>';
-          returnStr += '<br><b>Type:</b> ' + record.data.type + ' <b>Size:</b> ' + record.data.size;
+          returnStr += '<b>' + value + '</b>';
+          returnStr += '<br><b>Type:</b> ' + SM.he(record.data.type) + ' <b>Size:</b> ' + SM.he(record.data.size);
           returnStr += `<br><i>Attached ${record.data.date.format('Y-m-d')} by ${SM.he(record.data.user.name)}</i>`;
           return returnStr;
         }
@@ -167,7 +167,7 @@ SM.Attachments.Grid = Ext.extend(Ext.grid.GridPanel, {
       })
     }
     const removeArtifact = async function (record) {
-      const confirm = await SM.confirmPromise('Confirm',`Remove ${record.data.name}?`)
+      const confirm = await SM.confirmPromise('Confirm',`Remove ${SM.he(record.data.name)}?`)
       if (confirm === 'yes') {
         try {
           await deleteMetadataKey(record.data.digest)
@@ -220,7 +220,10 @@ SM.Attachments.Grid = Ext.extend(Ext.grid.GridPanel, {
           throw new Error(`Unsupported image type: ${artifactObj.type}`)
         }
         const imageB64 = await getMetadataValue(artifactObj.digest)
-        imagePanel.update(`<img style='height: 100%; width: 100%; object-fit: contain' src='data:${SM.he(artifactObj.type)};base64,${encodeURI(imageB64)}'></img>`)
+        const img = document.createElement('img')
+        img.style.cssText = 'height: 100%; width: 100%; object-fit: contain'
+        img.src = `data:${artifactObj.type};base64,${encodeURI(imageB64)}`
+        imagePanel.body.dom.replaceChildren(img)
       }
       catch (e) {
        SM.Error.handleError(e)

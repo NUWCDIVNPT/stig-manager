@@ -185,7 +185,7 @@ SM.ReviewsImport.Grid = Ext.extend(Ext.grid.GridPanel, {
                 dataIndex: 'filename',
                 sortable: true,
                 renderer: (v, m, r) => {
-                    m.attr = `ext:qtip="${SM.he(r.data.fullPath)}"`
+                    m.attr = `ext:qtip="${SM.he(SM.he(r.data.fullPath))}"`
                     return v
                 }
             },
@@ -1577,6 +1577,9 @@ SM.ReviewsImport.ParseErrorsPanel = Ext.extend(Ext.Panel, {
     }
 })
 
+// An error whose message is markup, with any inserted values already encoded
+SM.ReviewsImport.HtmlError = class extends Error {}
+
 SM.ReviewsImport.ParseErrorPanel = Ext.extend(Ext.Panel, {
     initComponent: function () {
         let me = this
@@ -1701,7 +1704,7 @@ SM.ReviewsImport.ReviewsPanel = Ext.extend(Ext.form.FormPanel, {
         matchingGrid.store.loadData(matchingData)
         const items = [
             {
-                html: `<div class="sm-dialog-panel-title">Reviews matched against ${me.benchmarkId} ${me.revisionStr}</div>`,
+                html: `<div class="sm-dialog-panel-title">Reviews matched against ${SM.he(me.benchmarkId)} ${SM.he(me.revisionStr)}</div>`,
                 border: false
             },
             matchingGrid
@@ -2034,7 +2037,7 @@ SM.ReviewsImport.ImportProgressPanel = Ext.extend(Ext.Panel, {
             }          
         })
         st.getSelectionModel().on('rowselect', function( sm, index, record) {
-            rj.setTitle(`Rejected reviews for ${record.data.assetName}`)
+            rj.setTitle(`Rejected reviews for ${SM.he(record.data.assetName)}`)
             rj.store.loadData(record.data.rejected)
         })
         const doneBtn = new Ext.Button({
@@ -2233,7 +2236,7 @@ async function showImportResultFiles(collectionId, createObjects = true, canUpda
 
             // Raw parsing of each file
             for (const file of files) {
-                pb.updateText(file.name)
+                pb.updateText(SM.he(file.name))
                 let extension = file.name.substring(file.name.lastIndexOf(".") + 1)
                 let data = await readTextFileAsync(file)
                 if (extension === 'ckl') {
@@ -2624,7 +2627,7 @@ async function showImportResultFile(params) {
             let task
             try {
                 const pb = new Ext.ProgressBar({
-                    text: file.name,
+                    text: SM.he(file.name),
                     // margins: '0 30',
                     border: false
                 })
@@ -2676,22 +2679,22 @@ async function showImportResultFile(params) {
                     let errorStr
                     if (r.target.metadata.cklHostName || apiAsset.metadata.cklHostName) {
                         errorStr = `CKL elements and values:<br><br>
-                        &lt;WEB_DB_SITE&gt; = ${r.target.metadata.cklWebDbSite ?? '<span style="color:grey;font-style:italic">No value</span>'}<br>
-                        &lt;WEB_DB_INSTANCE&gt = ${r.target.metadata.cklWebDbInstance ?? '<span style="color:grey;font-style:italic">No value</span>'}<br><br>
+                        &lt;WEB_DB_SITE&gt; = ${SM.he(r.target.metadata.cklWebDbSite) ?? '<span style="color:grey;font-style:italic">No value</span>'}<br>
+                        &lt;WEB_DB_INSTANCE&gt = ${SM.he(r.target.metadata.cklWebDbInstance) ?? '<span style="color:grey;font-style:italic">No value</span>'}<br><br>
                         Asset metadata properties and values:<br><br>
-                        cklWebDbSite = ${apiAsset.metadata.cklWebDbSite ?? '<span style="color:grey;font-style:italic">No property</span>'}<br>
-                        cklWebDbInstance = ${apiAsset.metadata.cklWebDbInstance ?? '<span style="color:grey;font-style:italic">No property</span>'}<br><br>
+                        cklWebDbSite = ${SM.he(apiAsset.metadata.cklWebDbSite) ?? '<span style="color:grey;font-style:italic">No property</span>'}<br>
+                        cklWebDbInstance = ${SM.he(apiAsset.metadata.cklWebDbInstance) ?? '<span style="color:grey;font-style:italic">No property</span>'}<br><br>
                         The corresponding values do not match.
                         </div>`
                     }
                     else {
-                        errorStr = `The CKL file contains reviews for ${r.target.name}`
+                        errorStr = `The CKL file contains reviews for ${SM.he(r.target.name)}`
                     }
-                    throw (new Error(`<b>The file does not include reviews for this asset.</b><br><div class="sm-dialog-panel-callout">${errorStr}</div>`))
+                    throw (new SM.ReviewsImport.HtmlError(`<b>The file does not include reviews for this asset.</b><br><div class="sm-dialog-panel-callout">${errorStr}</div>`))
                 }
                 const checklistFromFile = r.checklists.filter(checklist => checklist.benchmarkId === params.benchmarkId)[0]
                 if (!checklistFromFile) {
-                    throw (new Error(`The file does not include reviews for STIG: <b>${params.benchmarkId}</b><br>The file includes reviews for: ${r.checklists[0].benchmarkId}</p>`))
+                    throw (new SM.ReviewsImport.HtmlError(`The file does not include reviews for STIG: <b>${SM.he(params.benchmarkId)}</b><br>The file includes reviews for: ${SM.he(r.checklists[0].benchmarkId)}</p>`))
                 }
                 const checklistFromApi = await Ext.Ajax.requestPromise({
                     responseType: 'json',
@@ -2746,7 +2749,7 @@ async function showImportResultFile(params) {
 
         function showError(e) {
             let pePanel = new SM.ReviewsImport.ParseErrorPanel({
-                error: e.message,
+                error: e instanceof SM.ReviewsImport.HtmlError ? e.message : SM.he(e.message),
                 exitHandler: onExit,
             })
             fpwindow.removeAll()

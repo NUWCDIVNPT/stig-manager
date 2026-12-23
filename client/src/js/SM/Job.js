@@ -34,7 +34,7 @@ SM.Job.JobsGrid = Ext.extend(Ext.grid.GridPanel, {
       {
         header: '<span class="sm-job-task-icon sm-icon-column">Tasks</span>', dataIndex: 'tasks', width: 200, sortable: false, renderer: function (v) {
           if (v?.length) {
-            return v.map(t => t.name).join('<br>')
+            return v.map(t => SM.he(t.name)).join('<br>')
           }
           return ''
         }
@@ -141,7 +141,7 @@ SM.Job.JobsGrid = Ext.extend(Ext.grid.GridPanel, {
         handler: function () {
           let job = _this.getSelectionModel().getSelected();
           let buttons = { yes: 'Remove', no: 'Cancel' }
-          let confirmStr = `Remove <b>${job.data.name}</b>?<br><br>This action will remove the Job's scheduled events and run output.`;
+          let confirmStr = `Remove <b>${SM.he(job.data.name)}</b>?<br><br>This action will remove the Job's scheduled events and run output.`;
 
           Ext.Msg.show({
             title: 'Confirm remove action',
@@ -388,7 +388,7 @@ SM.Job.RunOutputGrid = Ext.extend(Ext.grid.GridPanel, {
       {
         header: 'Message', dataIndex: 'message', width: 300, sortable: true, renderer: function (v, m, r) {
           m.attr = 'style="white-space:normal;"'
-          return v ? `<div exportValue="${v}">${Ext.util.Format.htmlEncode(v)}</div>` : '';
+          return v ? `<div exportValue="${v}">${v}</div>` : '';
         }
       },
     ]
@@ -736,8 +736,10 @@ SM.Job.TaskSelectingGrid = Ext.extend(Ext.grid.GridPanel, {
         sortable: isSortable === true,
         renderer: function (v, m, r) {
           m.attr = 'style="white-space:normal;"'
-          return `<div exportValue="${r.data.name ?? ''}:${r.data.description ?? ''}"><span style="font-weight:700;">${r.data.name ?? ''}</span><br>
-          <div class="sm-task-description">${r.data.description ?? ''}</div></div>`
+          const name = SM.he(r.data.name ?? '')
+          const description = SM.he(r.data.description ?? '')
+          return `<div exportValue="${name}:${description}"><span style="font-weight:700;">${name}</span><br>
+          <div class="sm-task-description">${description}</div></div>`
         }
       },
     ]
@@ -1366,7 +1368,7 @@ SM.Job.showJobAdminTab = function ({ treePath }) {
     const job = jobsGrid.getSelectionModel().getSelected();
     if (!job) return
     let buttons = { yes: 'Run Now', no: 'Cancel' }
-    let confirmStr = `Run <b>${job.data.name}</b> now?`
+    let confirmStr = `Run <b>${SM.he(job.data.name)}</b> now?`
 
     Ext.Msg.show({
       title: 'Confirm run action',

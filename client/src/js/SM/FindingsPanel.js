@@ -161,7 +161,7 @@ SM.Findings.ParentGrid = Ext.extend(Ext.grid.GridPanel, {
 				width: 120,
 				dataIndex: 'stigs',
 				renderer: function (v) {
-					v = v.map(i=>i.benchmarkId).join('\n')
+					v = v.map(i=>SM.he(i.benchmarkId)).join('\n')
 					return columnWrap.apply(this, arguments)
 				},
 				sortable: true,
@@ -449,7 +449,7 @@ SM.Findings.ChildGrid = Ext.extend(Ext.grid.GridPanel, {
 		const expander = new Ext.ux.grid.RowExpander2({
 			lazyRender: true,
 			tpl: new Ext.XTemplate(
-				'<b>Reviewer:</b> {[values.data.username]}</p>',
+				'<b>Reviewer:</b> {[SM.he(values.data.username)]}</p>',
 				'<tpl if="data.detail">',
 				'<p><b>Detail:</b> {[SM.TruncateRecordProperty(values, "detail")]}</p>',
 				'</tpl>',
@@ -509,7 +509,7 @@ SM.Findings.ChildGrid = Ext.extend(Ext.grid.GridPanel, {
 				width: 130,
 				dataIndex: 'stigs',
 				renderer: function (v) {
-					v = v.map(i=>i.benchmarkId).join('\n')
+					v = v.map(i=>SM.he(i.benchmarkId)).join('\n')
 					return columnWrap.apply(this, arguments)
 				},
 				sortable: true,

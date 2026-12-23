@@ -1490,7 +1490,7 @@ SM.CollectionPanel.AggAssetPanel = Ext.extend(Ext.Panel, {
       await unaggGrid.store.loadPromise({
         assetId: record.data.assetId
       })
-      unaggGrid.setTitle(`Checklists for ${record.data.name}`)
+      unaggGrid.setTitle(`Checklists for ${SM.he(record.data.name)}`)
     }
 
     aggAssetGrid.getSelectionModel().on('rowselect', onRowSelect)
@@ -1591,7 +1591,7 @@ SM.CollectionPanel.AggStigPanel = Ext.extend(Ext.Panel, {
         benchmarkId: record.data.benchmarkId
       }
       await unaggGrid.store.loadPromise(params)
-      unaggGrid.setTitle(`Checklists for ${record.data.benchmarkId}`)
+      unaggGrid.setTitle(`Checklists for ${SM.he(record.data.benchmarkId)}`)
     }
 
     aggStigGrid.getSelectionModel().on('rowselect', onRowSelect)
@@ -1709,13 +1709,13 @@ SM.CollectionPanel.AggLabelPanel = Ext.extend(Ext.Panel, {
       }
       await loadAggAssetGrid(params)
       unaggGrid.store.removeAll()
-      aggAssetGrid.setTitle(`Assets for ${record.data.name}`)
+      aggAssetGrid.setTitle(`Assets for ${SM.he(record.data.name)}`)
     }
     async function onRowSelectAsset(cm, index, record) {
       await unaggGrid.store.loadPromise({
         assetId: record.data.assetId
       })
-      unaggGrid.setTitle(`Checklists for ${record.data.name}`)
+      unaggGrid.setTitle(`Checklists for ${SM.he(record.data.name)}`)
     }
     async function loadAggAssetGrid(params) {
       const url = new URL(aggAssetGrid.proxy.url, document.baseURI)

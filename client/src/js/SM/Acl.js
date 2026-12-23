@@ -340,13 +340,13 @@ SM.Acl.AssignedRulesGrid = Ext.extend(Ext.grid.EditorGridPanel, {
         html += `<div class="sm-collection-icon sm-cell-with-icon">Collection</div>`
       }
       if (record.data.assetName) {
-        html += `<div class="sm-asset-icon sm-cell-with-icon">${record.data.assetName}</div>`
+        html += `<div class="sm-asset-icon sm-cell-with-icon">${SM.he(record.data.assetName)}</div>`
       }
       if (record.data.labelName) {
         html += `<div class="sm-label-icon sm-cell-with-icon">${SM.Manage.Collection.LabelTpl.apply(record.data.label)}</div>`
       }
       if (record.data.benchmarkId) {
-        html += `<div class="sm-stig-icon sm-cell-with-icon">${record.data.benchmarkId}</div>`
+        html += `<div class="sm-stig-icon sm-cell-with-icon">${SM.he(record.data.benchmarkId)}</div>`
       }
       return html
     }
@@ -622,7 +622,7 @@ SM.Acl.showAccess = async function(collectionId, grantRecord) {
     })
 
     const appwindow = new Ext.Window({
-      title: `Access Control List for ${grantRecord.name}`,
+      title: `Access Control List for ${SM.he(grantRecord.name)}`,
       cls: 'sm-dialog-window sm-round-panel',
       modal: true,
       hidden: true,

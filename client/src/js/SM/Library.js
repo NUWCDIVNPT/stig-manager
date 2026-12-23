@@ -264,7 +264,7 @@ SM.Library.ChecklistGrid = Ext.extend(Ext.grid.GridPanel, {
       }
     }
     const config = {
-      title,
+      title: SM.he(title),
       store,
       columns,
       view,
@@ -465,12 +465,12 @@ SM.Library.DiffRulesGrid = Ext.extend(Ext.grid.GridPanel, {
           return ''
         }
         if (!rhs) {
-          return `<span class="sm-diff-del">${lhs}</span>`
+          return `<span class="sm-diff-del">${SM.he(lhs)}</span>`
         }
       }
       if (side === 'right') {
         if (!lhs) {
-          return `<span class="sm-diff-ins">${rhs}</span>`
+          return `<span class="sm-diff-ins">${SM.he(rhs)}</span>`
         }
         if (!rhs) {
           return ''

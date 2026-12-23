@@ -808,6 +808,7 @@ SM.TaskConfig.TasksPanel = Ext.extend(Ext.Panel, {
       store: taskStore,
       displayField: 'name',
       valueField: 'name',
+      tpl: new Ext.XTemplate('<tpl for="."><div class="x-combo-list-item">{[SM.he(values.name)]}</div></tpl>'),
       mode: 'local',
       forceSelection: true,
       editable: false,

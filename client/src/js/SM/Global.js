@@ -147,13 +147,13 @@ SM.RenderResult = {
 }
 
 SM.RuleContentTpl = new Ext.XTemplate(
-    '<div class=sm-rule-header-top>{ruleId}',
-      '<span class="sm-content-sprite sm-severity-{severity}">',
+    '<div class=sm-rule-header-top>{[SM.he(values.ruleId ?? "")]}',
+      '<span class="sm-content-sprite sm-severity-{[SM.he(values.severity ?? "")]}">',
         `<tpl if="severity == 'high'">CAT 1</tpl>`,
         `<tpl if="severity == 'medium'">CAT 2</tpl>`,
         `<tpl if="severity == 'low'">CAT 3</tpl>`, 
       '</span>',
-      '<div class="sm-content-stigid">{version}</div>',
+      '<div class="sm-content-stigid">{[SM.he(values.version ?? "")]}</div>',
     '</div>',
     '<div class=sm-rule-header-sub>{[SM.he(values.title)]}</div>',
     '<div class=sm-rule-body>',
@@ -189,7 +189,7 @@ SM.RuleContentTpl = new Ext.XTemplate(
             '<table class=sm-rule-body-table border="1">',
             '<tr><td><b>CCI</b></td><td><b>AP Acronym</b></td><td><b>Control</b></td></tr>',
             '<tpl for="ccis">',
-                '<tr><td>{cci}</td><td>{[SM.he(values.apAcronym)]}</td><td>{[SM.he(values.control)]}</td></tr>',
+                '<tr><td>{[SM.he(values.cci ?? "")]}</td><td>{[SM.he(values.apAcronym)]}</td><td>{[SM.he(values.control)]}</td></tr>',
             '</tpl>',
             '</table>',
             '</div>',
@@ -252,12 +252,17 @@ SM.RuleContentTpl = new Ext.XTemplate(
       if (!value) return
 
       if (value.length > SM.TruncateLimit) {
-          return `${value.slice(0,SM.TruncateLimit)}... <span class=sm-truncated-action onclick="SM.ShowUntruncated('${SM.he(record.store.storeId)}','${SM.he(record.id)}','${SM.he(property)}')">Full text</span>`
+          return `${value.slice(0,SM.TruncateLimit)}... <span class=sm-truncated-action data-store-id="${SM.he(record.store.storeId)}" data-record-id="${SM.he(record.id)}" data-property="${SM.he(property)}">Full text</span>`
       }
       else {
           return value
       }
   }
+
+  document.addEventListener('click', (e) => {
+    const el = e.target.closest?.('.sm-truncated-action')
+    if (el) SM.ShowUntruncated(el.dataset.storeId, el.dataset.recordId, el.dataset.property)
+  }, true)
 
   SM.ShowUntruncated = function (storeId, recordId, property) {
     const record = Ext.StoreMgr.get(storeId).getById(recordId)
@@ -293,7 +298,7 @@ SM.RuleContentTpl = new Ext.XTemplate(
       items: textarea,
       listeners: {
           show: function (window) {
-              textarea.setValue(SM.he(record.data[property]))
+              textarea.setValue(record.data[property])
           }
       }
     })
@@ -469,7 +474,7 @@ SM.Global.GridCellContextMenu = new Ext.menu.Menu({
         menu.cellIndex = cellIndex
         menu.cellText = grid.getView().getCell(rowIndex, cellIndex).innerText
         const cellDisplay = `"${menu.cellText.length > 24 ? menu.cellText.slice(0, 24) + '...' : menu.cellText + '"'}`
-        menu.items.items[0].setText(`Copy value <b>${cellDisplay}</b>`)
+        menu.items.items[0].setText(`Copy value <b>${SM.he(cellDisplay)}</b>`)
         menu.showAt(e.xy)
     },
     listeners: {
@@ -545,6 +550,11 @@ Ext.override(Ext.grid.GridPanel, {
         }
     }
 })
+
+// Encode the characters of a benchmarkId that are not safe in a component id, which Ext writes into markup
+SM.Global.idEscaped = function (value) {
+    return value.replace(/[^\w. -]/g, c => `_x${c.charCodeAt(0).toString(16)}`)
+}
 
 SM.Global.filenameComponentFromDate = function (dateObject = new Date()) {
     return dateObject.toISOString().replace(/:|\d{2}\.\d{3}/g,'')
