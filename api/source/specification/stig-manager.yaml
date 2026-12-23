@@ -1073,7 +1073,7 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
         - oauth:
-            - 'stig-manager:collection:read'
+            - 'stig-manager:collection'
   '/collections/{collectionId}/findings':
     parameters:
       - $ref: '#/components/parameters/CollectionIdPath'
@@ -1954,7 +1954,7 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
         - oauth:
-            - 'stig-manager:collection:read'
+            - 'stig-manager:collection'
   '/collections/{collectionId}/labels/batch':
     parameters:
       - $ref: '#/components/parameters/CollectionIdPath'
@@ -1989,7 +1989,7 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
         - oauth:
-            - 'stig-manager:collection:read'
+            - 'stig-manager:collection'
   '/collections/{collectionId}/labels/{labelId}':
     parameters:
       - $ref: '#/components/parameters/CollectionIdPath'
