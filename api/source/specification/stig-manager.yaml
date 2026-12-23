@@ -7231,6 +7231,8 @@ components:
     CollectionName:
       $ref: '#/components/schemas/String45'
     CollectionProjected:
+      description: >-
+        `settings`, `metadata`, `assets`, `stigs` and `labels` are not included in responses to elevated requests.
       additionalProperties: false
       type: object
       properties:
@@ -7276,8 +7278,6 @@ components:
         - collectionId
         - name
         - description
-        - settings
-        - metadata
     CollectionSettings:
       additionalProperties: false
       type: object
@@ -7455,6 +7455,8 @@ components:
         settings:
           $ref: '#/components/schemas/CollectionSettingsRequired'
     CollectionsProjected:
+      description: >-
+        `settings` and `metadata` are not included in responses to elevated requests.
       additionalProperties: false
       type: object
       properties:
@@ -7478,8 +7480,6 @@ components:
         - collectionId
         - name
         - description
-        - settings
-        - metadata
     CommentaryString:
       $ref: '#/components/schemas/String32767'
     CommentaryStringNullable:
@@ -10444,7 +10444,10 @@ components:
     CollectionProjectionQuery:
       name: projection
       in: query
-      description: Additional properties to include in the response.
+      description: |
+        Additional properties to include in the response.
+        - `grants` and `users` require the Manage role or above in the Collection, or an elevated request.
+        - `assets`, `stigs` and `labels` are ignored in elevated requests.
       style: form
       explode: true
       schema:

@@ -484,6 +484,11 @@ SM.Manage.Collection.ApiAddOrUpdate = async function (collectionId, collectionOb
   SM.Cache.updateCollection(apiCollection)
   // Refresh the curUser global
   await SM.GetUserObject()
+
+  // Elevated responses omit settings and labels, which the cache needs if the user has a Grant
+  if (options.elevate && curUser.collectionGrants.some(g => g.collection.collectionId === apiCollection.collectionId)) {
+    apiCollection = await SM.Cache.refreshCollection(apiCollection.collectionId)
+  }
   
   let event = collectionId ? 'collectionchanged' : 'collectioncreated'
   SM.Dispatcher.fireEvent( event, apiCollection, options )
@@ -1365,8 +1370,7 @@ SM.Manage.Collection.AdminPropertiesPanel = Ext.extend(Ext.Panel, {
               url: `${STIGMAN.Env.apiBase}/collections/${_this.collectionId}`,
               method: 'PATCH',
               params: {
-                elevate: true,
-                projection: 'labels'
+                elevate: true
               },
               jsonData: {
                 name: newValue.trim()
@@ -1396,8 +1400,7 @@ SM.Manage.Collection.AdminPropertiesPanel = Ext.extend(Ext.Panel, {
               url: `${STIGMAN.Env.apiBase}/collections/${_this.collectionId}`,
               method: 'PATCH',
               params: {
-                elevate: true,
-                projection: 'labels'
+                elevate: true
               },
               jsonData: {
                 description: newValue.trim()

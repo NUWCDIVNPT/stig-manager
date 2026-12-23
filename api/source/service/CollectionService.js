@@ -3,20 +3,36 @@ const dbUtils = require('./utils')
 const config = require('../utils/config.js')
 const MyController = require('../controllers/Collection')
 const SmError = require('../utils/error.js')
+const Security = require('../utils/roles')
 
 const _this = this
 
+// Projections of Collection content, which elevated requests do not return
+const contentProjections = ['assets', 'stigs', 'labels']
+
+/**
+ * Query a single Collection. Elevated requests omit `settings`, `metadata` and the content
+ * projections, regardless of any Grant the requester holds.
+ * Callers must verify the requester's Role before requesting the `grants` or `users` projections.
+ **/
 exports.queryCollection = async function ({collectionId, projections = [], elevate = false, grants = {}}) {
+  const requesterRole = elevate ? Security.ROLES.Owner : grants[collectionId].roleId
+  const requesterGrantIds = grants[collectionId]?.grantIds
+  if (elevate) {
+    projections = projections.filter(projection => !contentProjections.includes(projection))
+  }
+
   const groupBy = []
   const orderBy = []
   const ctes = []
   const columns = [
     'CAST(c.collectionId as char) as collectionId',
     'c.name',
-    'c.description',
-    'c.settings',
-    'c.metadata'
+    'c.description'
   ]
+  if (!elevate) {
+    columns.push('c.settings', 'c.metadata')
+  }
   const joins = ['enabled_collection c']
 
   let requireCteGrantees = false
@@ -30,8 +46,6 @@ exports.queryCollection = async function ({collectionId, projections = [], eleva
     binds: []
   }
 
-  const requesterRole = elevate ? 4 : grants[collectionId].roleId
-  const requesterGrantIds = grants[collectionId]?.grantIds
   predicates.statements.push('c.collectionId = ?')
   predicates.binds.push( collectionId )
 
@@ -263,6 +277,7 @@ exports.queryCollection = async function ({collectionId, projections = [], eleva
 
 /**
 Generalized queries for collection(s).
+Elevated requests omit `settings` and `metadata`.
 **/
 exports.queryCollections = async function ({projections = [], filter = {}, elevate = false, grants = {}, userId = ''}) {  
     const collectionIdsGranted = Object.keys(grants)
@@ -274,10 +289,11 @@ exports.queryCollections = async function ({projections = [], filter = {}, eleva
     const columns = [
       'CAST(c.collectionId as char) as collectionId',
       'c.name',
-      'c.description',
-      'c.settings',
-      'c.metadata'
+      'c.description'
     ]
+    if (!elevate) {
+      columns.push('c.settings', 'c.metadata')
+    }
     const joins = ['enabled_collection c']
     const predicates = {
       statements: [],
@@ -439,7 +455,7 @@ exports.doesCollectionExist = async function (collectionId) {
 }
 
 
-exports.addOrUpdateCollection = async function(writeAction, collectionId, body, projection, userObject, svcStatus = {}) {
+exports.addOrUpdateCollection = async function(writeAction, collectionId, body, projection, elevate, userObject, svcStatus = {}) {
   // CREATE: collectionId will be null
   // REPLACE/UPDATE: collectionId is not null
   let connection // available to try, catch, and finally blocks
@@ -573,7 +589,17 @@ exports.addOrUpdateCollection = async function(writeAction, collectionId, body, 
       await connection.release()
     }
   }
-  let row = await _this.getCollection(collectionId, projection, true, userObject)
+  if (writeAction === dbUtils.WRITE_ACTION.CREATE) {
+    // The response describes what the requester just created, whether or not they took a Grant
+    userObject = {
+      ...userObject,
+      grants: {
+        ...userObject.grants,
+        [collectionId]: { collectionId, name: body.name, roleId: Security.ROLES.Owner, grantIds: [] }
+      }
+    }
+  }
+  let row = await _this.getCollection(collectionId, projection, elevate, userObject)
   return row
 }
 
@@ -583,8 +609,8 @@ exports.addOrUpdateCollection = async function(writeAction, collectionId, body, 
  * body CollectionAssign  (optional)
  * returns List
  **/
-exports.createCollection = async function(body, projection, userObject, svcStatus = {}) {
-  let row = await _this.addOrUpdateCollection(dbUtils.WRITE_ACTION.CREATE, null, body, projection, userObject, svcStatus)
+exports.createCollection = async function(body, projection, elevate, userObject, svcStatus = {}) {
+  let row = await _this.addOrUpdateCollection(dbUtils.WRITE_ACTION.CREATE, null, body, projection, elevate, userObject, svcStatus)
   return (row)
 }
 
@@ -1005,8 +1031,8 @@ exports.getStigsByCollection = async function({collectionId, labelIds, labelName
  * collectionId Integer A path parameter that identifies a Collection
  * returns CollectionInfo
  **/
-exports.replaceCollection = async function( collectionId, body, projection, userObject, svcStatus = {}) {
-  let row = await _this.addOrUpdateCollection(dbUtils.WRITE_ACTION.REPLACE, collectionId, body, projection, userObject, svcStatus)
+exports.replaceCollection = async function( collectionId, body, projection, elevate, userObject, svcStatus = {}) {
+  let row = await _this.addOrUpdateCollection(dbUtils.WRITE_ACTION.REPLACE, collectionId, body, projection, elevate, userObject, svcStatus)
   return (row)
 }
 
@@ -1017,8 +1043,8 @@ exports.replaceCollection = async function( collectionId, body, projection, user
  * collectionId Integer A path parameter that identifies a Collection
  * returns CollectionInfo
  **/
-exports.updateCollection = async function( collectionId, body, projection, userObject, svcStatus = {}) {
-  let row = await _this.addOrUpdateCollection(dbUtils.WRITE_ACTION.UPDATE, collectionId, body, projection, userObject, svcStatus)
+exports.updateCollection = async function( collectionId, body, projection, elevate, userObject, svcStatus = {}) {
+  let row = await _this.addOrUpdateCollection(dbUtils.WRITE_ACTION.UPDATE, collectionId, body, projection, elevate, userObject, svcStatus)
   return (row)
 }
 

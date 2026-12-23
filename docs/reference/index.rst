@@ -127,7 +127,7 @@ This is a glossary with definitions for terms like :term:`Asset`:
                 * Create and modify Grants (without ACLs) on any Collection.
                 * Create and Alter Users and User Groups.
                 * Import and Export Application Data.
-                * The Administrator privilege does not grant access to Collection content. An admin cannot read or write Reviews, access Asset or STIG checklist data, or modify a Collection's settings, Labels, metadata, or Grant ACLs without holding a Collection Grant. These operations require a normal (non-elevated) request governed by a Grant.
+                * The Administrator privilege does not grant access to Collection content. An admin cannot read or write Reviews, access Asset or STIG checklist data, or read or modify a Collection's settings, Labels, metadata, or Grant ACLs without holding a Collection Grant. These operations require a normal (non-elevated) request governed by a Grant.
 
     User Group
         A named collection of Users that can be granted access to a Collection as a single entity. User Groups can be created and modified in the User Groups interface available to Application Managers. User Groups are  available to all Collection Owners and Managers for use in the Grants panel.  See :ref:`roles-and-access` for more information.

@@ -183,7 +183,7 @@ When a request includes ``?elevate=true``, it is governed by the elevation acces
 - Create, modify, and delete Grants on any Collection, assigning any Role to any User or User Group (without supplying an ACL)
 - Manage Users and User Groups
 
-Elevation does **not** grant access to collection content. An elevated admin cannot read or write Reviews, access Asset or STIG checklist data, or modify a Collection's settings, labels, metadata, or Grant ACLs — even with ``?elevate=true`` supplied. These operations require a Collection Grant and are performed via normal (non-elevated) requests.
+Elevation does **not** grant access to collection content. An elevated admin cannot read or write Reviews, access Asset or STIG checklist data, or read or modify a Collection's settings, labels, metadata, or Grant ACLs — even with ``?elevate=true`` supplied. These operations require a Collection Grant and are performed via normal (non-elevated) requests.
 
 In the reference UI, the ``elevate`` parameter is sent when administrative functions are invoked, such as importing new Reference STIGs, listing all Collections, or creating a Grant in a Collection the admin does not otherwise have access to.
 
