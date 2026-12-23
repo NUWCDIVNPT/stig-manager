@@ -1,3 +1,37 @@
+1.6.23
+-------
+
+Changes:
+
+  - (Security) The legacy web client now displays names, review text, attachment details, and imported file content as plain text. This fixes a stored cross-site scripting vulnerability. See Note 1.
+  - (Security) Usernames from the OIDC Provider must now match a STIG Manager username exactly, including upper and lower case. See Note 1 and Note 2.
+  - (Security) ``POST /collections/{collectionId}/reviews`` now checks the user's access to every asset and rule a request targets. See Note 1.
+  - (Security) The log stream now refuses a user whose status is Unavailable, and ends a stream the user already has open. See Note 1.
+  - (API) Unexpected errors now return a generic message and a ``requestId`` that identifies the matching log entry.
+  - (API) Collection responses now include ``metadata`` only for users with the Manage or Owner role. See Note 3.
+  - (API) Creating labels and exporting to another collection now require the ``stig-manager:collection`` scope. See Note 3.
+  - (API) The ``assets`` and ``stigs`` projections of a collection, the metadata of an asset, and the ``collectionIds`` of a STIG now include only what the user has access to.
+  - (API) Requests for an asset outside the collection now consistently return a 403 response.
+  - (API) The privileges claim of an access token must now be an array. See Note 3.
+  - (API) A new user's first request to a collection now returns a 403 response instead of a 500.
+  - (API) Batch review requests no longer create duplicate reviews when the requested STIGs share rules.
+  - (API) Transferring an asset now removes the review aging rules that target it.
+  - (API) Limited the number of unknown signing keys kept in memory, and fixed a failed key refresh cancelling the scheduled one.
+  - (Docs) Pre-registered usernames must match the usernames in the OIDC Provider, including upper and lower case.
+  - (Tests) Added tests for each security fix and API change.
+
+Note 1: SECURITY ADVISORY: STIG Manager 1.6.22 and earlier have five vulnerabilities that this release fixes. All of them require a valid account. All deployments should update to this release. The advisories describe the impact, the workarounds, and how to check for signs of exploitation:
+
+  - Stored cross-site scripting in the legacy web client. See https://github.com/NUWCDIVNPT/stig-manager/security/advisories/GHSA-vcj8-676m-j7qg.
+  - Batch review requests could write and reveal reviews in other collections. See https://github.com/NUWCDIVNPT/stig-manager/security/advisories/GHSA-4rhc-p4q9-w4gx.
+  - Batch review requests did not always enforce per-STIG access. See https://github.com/NUWCDIVNPT/stig-manager/security/advisories/GHSA-84fp-vxq9-c5p4.
+  - Look-alike usernames were treated as an existing user. See https://github.com/NUWCDIVNPT/stig-manager/security/advisories/GHSA-8j66-f758-9w9v.
+  - Users set to Unavailable could read the log stream. See https://github.com/NUWCDIVNPT/stig-manager/security/advisories/GHSA-7p6m-228c-2ffr.
+
+Note 2: BEFORE UPDATING: Usernames are now case-sensitive. A user whose STIG Manager username is not exactly the username in their access token will be treated as a new user with no grants. This is most likely for users who were pre-registered with a different case. GHSA-8j66-f758-9w9v has a query that finds these users and the steps to correct them. This release includes a database migration that changes the collation of the ``username`` column.
+
+Note 3: These changes may affect integrations. Requests with ``elevate=true`` no longer return the ``settings``, ``metadata``, ``assets``, ``stigs``, or ``labels`` of a collection. The ``grants`` and ``users`` projections require the Manage or Owner role, or an elevated request. A client that creates labels or exports to a collection with a read-only scope will receive a 403 response. An OIDC Provider that sends privileges as a string must be configured to send an array.
+
 1.6.22
 -------
 
