@@ -74,3 +74,45 @@ describe('Review writes for an Asset whose Collection was deleted', function () 
     }
   }
 })
+
+describe('Review reads for an Asset in another Collection', function () {
+  let foreign, orphan
+
+  before(async function () {
+    await utils.loadAppData()
+    foreign = await createForeignAsset()
+    orphan = await createForeignAsset()
+    await utils.deleteCollection(orphan.collectionId)
+  })
+
+  for (const { name, suffix } of [
+    { name: 'getReviewsByAsset', suffix: '' },
+    { name: 'getReviewByAssetRule', suffix: `/${ruleId}` }
+  ]) {
+    // stigmanadmin has a grant in both Collections, the others only in the one in the path
+    for (const iteration of [user.stigmanadmin, user.lvl1, user.lvl2]) {
+      const get = assetId => utils.executeRequest(
+        `${config.baseUrl}/collections/${collectionId}/reviews/${assetId}${suffix}`, 'GET', iteration.token)
+
+      it(`${name} returns the same 403 as for an unknown Asset, iteration:${iteration.name}`, async function () {
+        const unknown = await get(unknownAssetId)
+        expect(unknown.status).to.eql(403)
+        for (const assetId of [foreign.assetId, orphan.assetId]) {
+          const res = await get(assetId)
+          expect(res.status).to.eql(403)
+          expect(res.body).to.eql(unknown.body)
+        }
+      })
+      it(`${name} still returns 200 for an Asset in the Collection, iteration:${iteration.name}`, async function () {
+        const res = await get(reference.testAsset.assetId)
+        expect(res.status).to.eql(200)
+      })
+    }
+  }
+
+  it('getReviewByAssetRule still returns 204 for an Asset in the Collection that has no Review', async function () {
+    const res = await utils.executeRequest(
+      `${config.baseUrl}/collections/${collectionId}/reviews/${reference.testAsset.assetId}/SV-0r0_rule`, 'GET', user.lvl2.token)
+    expect(res.status).to.eql(204)
+  })
+})

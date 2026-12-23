@@ -8,7 +8,6 @@ const SmError = require('../utils/error')
 const Security = require('../utils/roles')
 const dbUtils = require('../service/utils')
 const _this = this
-const AssetService = require('../service/AssetService')
 
 /**
  * Verifies that an Asset exists, is enabled, and belongs to an enabled Collection.
@@ -80,11 +79,9 @@ module.exports.getReviewByAssetRule = async function (req, res, next) {
     let projections = req.query.projection
     const {collectionId, grant} = await Collection.getCollectionInfoAndCheckPermission(req, Security.ROLES.Restricted)
 
-    const assetExists = await AssetService.doesAssetExist(assetId) 
-    if (!assetExists) {
-      throw new SmError.PrivilegeError()
-    }
-    
+    // check assetId exists, is enabled, and belongs to the collection in the URL path
+    await verifyAssetInCollection(assetId, collectionId)
+
     let response = await ReviewService.getReviews({
       projections, 
       filter: {
@@ -143,11 +140,9 @@ module.exports.getReviewsByAsset = async function (req, res, next) {
     let projections = req.query.projection
     const {collectionId, grant} = await Collection.getCollectionInfoAndCheckPermission(req, Security.ROLES.Restricted)
 
-    const assetExists = await AssetService.doesAssetExist(assetId) 
-    if (!assetExists) {
-      throw new SmError.PrivilegeError()
-    }
-    
+    // check assetId exists, is enabled, and belongs to the collection in the URL path
+    await verifyAssetInCollection(assetId, collectionId)
+
     let response = await ReviewService.getReviews({
       projections,
       filter: {
