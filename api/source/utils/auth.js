@@ -114,7 +114,8 @@ const setupUser = async function (req, res, next) {
                 throw new SmError.AuthorizeError("No token claim mappable to username found")
             }
             
-            const userObject = await UserService.getUserObject(username) ?? {username}
+            // A new user has no row yet, and so no grants
+            const userObject = await UserService.getUserObject(username) ?? {username, grants: {}}
 
             if (userObject.status === 'unavailable') {
                 throw new SmError.UserUnavailableError()
