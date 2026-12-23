@@ -172,7 +172,7 @@ const dataTablePt = {
     style: 'padding: 0; border: none; background: var(--color-background-dark);',
   },
   emptyMessageCell: {
-    style: 'padding: 2rem 1rem; text-align: center; background: var(--color-background-soft); color: var(--color-text-dim); font-size: var(--text-md);',
+    style: 'padding: 2rem 1rem; text-align: center; background: var(--color-background-dark); color: var(--color-text-dim); font-size: var(--text-md);',
   },
 }
 </script>

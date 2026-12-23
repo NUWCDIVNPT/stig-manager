@@ -939,10 +939,10 @@ defineExpose({ openForRow, hide, isDirty, triggerUnsavedWarning })
   align-items: center;
   gap: 0.5rem;
   padding: 0.5rem 0.8rem;
-  background-color: color-mix(in srgb, var(--color-warning, #f39c12) 15%, var(--color-background-dark));
-  border: 1px solid color-mix(in srgb, var(--color-warning, #f39c12) 50%, transparent);
+  background-color: color-mix(in srgb, var(--color-warning-yellow) 15%, var(--color-background-dark));
+  border: 1px solid color-mix(in srgb, var(--color-warning-yellow) 50%, transparent);
   border-radius: 4px;
-  color: var(--color-warning, #f1c40f);
+  color: var(--color-warning-yellow);
   font-size: var(--text-md);
   animation: warning-slide-down 0.2s cubic-bezier(0, 0, 0.2, 1);
 }

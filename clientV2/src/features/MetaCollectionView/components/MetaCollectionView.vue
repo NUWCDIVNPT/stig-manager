@@ -66,7 +66,7 @@ const tabPanelPt = {
   <div class="meta-collection-view" data-tour="meta-dashboard">
     <Splitter
       :pt="{
-        gutter: { style: 'background: var(--color-border-dark)' },
+        gutter: { style: 'background: transparent' },
         root: { style: 'border: none; border-radius: 0; background: transparent; height: 100%; overflow: hidden;' },
       }"
     >

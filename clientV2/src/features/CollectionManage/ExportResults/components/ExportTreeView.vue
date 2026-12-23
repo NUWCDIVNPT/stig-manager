@@ -257,7 +257,7 @@ function toggleExpand(branch) {
   min-width: 1.5rem;
   border: 2px solid var(--color-border-default);
   border-radius: 3px;
-  background: var(--color-background-primary);
+  background: transparent;
   display: flex;
   align-items: center;
   justify-content: center;

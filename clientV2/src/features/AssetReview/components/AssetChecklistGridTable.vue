@@ -567,7 +567,7 @@ const dataTablePt = {
 :deep(.agg-grid-empty-cell) {
   padding: 4rem 1rem !important;
   text-align: center;
-  background: var(--color-background-soft);
+  background: var(--color-background-dark);
 }
 
 .agg-grid-empty-state {

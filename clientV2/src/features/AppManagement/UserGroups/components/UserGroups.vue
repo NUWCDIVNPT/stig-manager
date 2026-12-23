@@ -111,7 +111,7 @@ async function onDeleteConfirmed() {
     <Splitter
       class="user-groups-splitter"
       :pt="{
-        gutter: { style: 'background: var(--color-border-dark)' },
+        gutter: { style: 'background: transparent' },
         root: { style: 'border: none; background: transparent' },
       }"
     >

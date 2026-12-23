@@ -205,7 +205,7 @@ onBeforeRouteUpdate((to, from) => to.path === from.path || !checklistGrid.value?
       <Splitter
         v-else
         :pt="{
-          gutter: { style: 'background: var(--color-border-dark)' },
+          gutter: { style: 'background: transparent' },
           root: { style: 'border: none; background: transparent' },
         }"
         style="height: 100%"

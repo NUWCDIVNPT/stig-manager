@@ -429,7 +429,7 @@ function onRemoveAll() {
   background: transparent;
   border: none;
   border-radius: 4px;
-  color: var(--color-text-default);
+  color: var(--color-text-primary);
   font-size: var(--text-md);
   font-weight: 500;
   cursor: pointer;
