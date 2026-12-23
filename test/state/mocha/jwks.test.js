@@ -1,5 +1,5 @@
 import { expect, use } from 'chai'
-import { getPorts, spawnApiPromise, spawnMySQL, bearerRequest } from './lib.js'
+import { getPorts, spawnApiPromise, spawnMySQL, bearerRequest, waitForLog } from './lib.js'
 import MockOidc from '../../utils/mockOidc.js'
 import addContext from 'mochawesome/addContext.js'
 import chaiDateTime from 'chai-datetime'
@@ -162,6 +162,16 @@ describe('JWKS Tests', function () {
     })
   })  
 
+  describe('Scheduled cache refresh after an unknown kid was presented while OIDC was unavailable', function () {
+    it('should still refresh the cache on schedule', async function () {
+      // STIGMAN_JWKS_CACHE_MAX_AGE is 1 minute, so a refresh is due within 30 seconds and the cache is stale at 60
+      this.timeout(45000)
+      const since = api.logRecords.length
+      await waitForLog(api, 'jwksCacheEvent', { since, predicate: log => log.data.event === 'cacheUpdate' })
+      const staleCount = api.logRecords.slice(since).filter(log => log.type === 'jwksCacheEvent' && log.data.event === 'cacheStale').length
+      expect(staleCount).to.equal(0)
+    })
+  })
 
   describe('Reject token with empty username', function () {
     it('should reject empty username', async function () {

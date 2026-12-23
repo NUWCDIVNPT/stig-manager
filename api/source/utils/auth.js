@@ -51,22 +51,20 @@ function checkInsecureKid(tokenObj) {
 
 // Helper function to retrieve the signing key
 async function getSigningKey(tokenObj) {
-    let signingKey = jwksCache.getKey(tokenObj.header.kid)
+    const kid = tokenObj.header.kid
+    let signingKey = jwksCache.getKey(kid)
 
-    if (signingKey === null) {
-        const result = await jwksCache.refreshCache(false) // Will not retry on failure
-        if (result) {
-            signingKey = jwksCache.getKey(tokenObj.header.kid)
-        }
-        if (!result || !signingKey) {
-            signingKey = 'unknown'
-            jwksCache.setKey(tokenObj.header.kid, signingKey)
-            logger.writeWarn('auth', 'unknownKid', { kid: tokenObj.header.kid })
+    if (signingKey === null && !jwksCache.isUnknownKid(kid)) {
+        await jwksCache.refreshCache(false) // Will not retry on failure
+        signingKey = jwksCache.getKey(kid)
+        if (signingKey === null) {
+            jwksCache.addUnknownKid(kid)
+            logger.writeWarn('auth', 'unknownKid', { kid })
         }
     }
 
-    if (signingKey === 'unknown') {
-        throw new SmError.SigningKeyNotFoundError(`Signing key unknown for kid: ${tokenObj.header.kid}`)
+    if (signingKey === null) {
+        throw new SmError.SigningKeyNotFoundError(`Signing key unknown for kid: ${kid}`)
     }
 
     return signingKey
