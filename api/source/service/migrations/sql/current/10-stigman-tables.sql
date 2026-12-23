@@ -740,7 +740,7 @@ CREATE TABLE `task_output` (
 DROP TABLE IF EXISTS `user_data`;
 CREATE TABLE `user_data` (
   `userId` int NOT NULL AUTO_INCREMENT,
-  `username` varchar(255) NOT NULL,
+  `username` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL,
   `created` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `lastAccess` int DEFAULT NULL,
   `lastClaims` json DEFAULT (_utf8mb4'{}'),
@@ -2040,4 +2040,4 @@ DELIMITER ;
 /*!40101 SET COLLATION_CONNECTION=@OLD_COLLATION_CONNECTION */;
 /*!40111 SET SQL_NOTES=@OLD_SQL_NOTES */;
 
--- Dump completed on 2026-12-12 23:45:12
+-- Dump completed on 2026-12-22 19:27:52

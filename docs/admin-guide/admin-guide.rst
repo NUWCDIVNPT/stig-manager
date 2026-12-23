@@ -46,7 +46,7 @@ This page lists every User known to the STIGMan system. The columns display user
 
 STIG Manager's Users are automatically created when they have successfully used your Authentication Provider to authenticate and are redirected back to the STIGMan application.
 
-Users can be pre-registered before they have authenticated with your Authentication Provider, but the username must match exactly.
+Users can be pre-registered before they have authenticated with your Authentication Provider, but the username must match exactly, including upper and lower case.
 
 Users can be Unregistered from STIG Manager. If the User has never accessed the system, their User record will be deleted. If the User has accessed the system, the User's Grant and Group assignments will be removed, but their User record will be retained for auditing and attribution purposes. The User will still be able to access the system if granted access by the Authentication Provider.
 

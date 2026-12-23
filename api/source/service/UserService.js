@@ -34,7 +34,7 @@ exports.queryUsers = async function (inProjection, inPredicates, elevate, userOb
   ])
   const groupBy = ['ud.userId']
 
-  const orderBy = ['ud.username']
+  const orderBy = ['ud.username COLLATE utf8mb4_0900_ai_ci']
 
   // PROJECTIONS
   if (inProjection?.includes('collectionGrants')) {
@@ -101,7 +101,8 @@ exports.queryUsers = async function (inProjection, inPredicates, elevate, userOb
   if ( inPredicates.username ) {
     let matchStr = '= ?'
     if ( inPredicates.usernameMatch && inPredicates.usernameMatch !== 'exact') {
-      matchStr = 'LIKE ?'
+      // a partial match ignores case and accents, an exact match uses the binary collation of the column
+      matchStr = 'COLLATE utf8mb4_0900_ai_ci LIKE ?'
       switch (inPredicates.usernameMatch) {
         case 'startsWith':
           inPredicates.username = `${inPredicates.username}%`

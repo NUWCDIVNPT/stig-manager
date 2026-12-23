@@ -113,7 +113,13 @@ const setupUser = async function (req, res, next) {
             if (username === undefined) {
                 throw new SmError.AuthorizeError("No token claim mappable to username found")
             }
-            
+            // The username must be a string. Without this check a number, boolean or array would
+            // reach the database lookup below, which matches those types to more than one
+            // stored username (the number 1234 to '1234abc').
+            if (typeof username !== 'string') {
+                throw new SmError.AuthorizeError("Token claim mapped to username is not a string")
+            }
+
             // A new user has no row yet, and so no grants
             const userObject = await UserService.getUserObject(username) ?? {username, grants: {}}
 
