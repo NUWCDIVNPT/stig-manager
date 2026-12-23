@@ -2,6 +2,7 @@ import { config } from '../testConfig.js'
 import * as utils from '../utils/testUtils.js'
 import reference from '../referenceData.js'
 import { expect } from 'chai'
+import { readFileSync } from 'node:fs'
 
 // admin: Application Manager + Owner grant on testCollection (collectionId=21)
 const admin = {
@@ -182,6 +183,161 @@ describe('Collection Task Config - /collections/{collectionId}/tasks/review-agin
       const res = await utils.executeRequest(baseConfigUrl, 'DELETE', lvl3.token)
       expect(res.status).to.eql(403)
     })
+  })
+})
+
+describe('Collection Task Config - rules targeting Assets that left the Collection', function () {
+
+  const assetId = reference.testAsset.assetId
+  const otherCollectionId = reference.scrapCollection.collectionId
+  const otherConfigUrl = `${config.baseUrl}/collections/${otherCollectionId}/tasks/review-aging/config`
+  const assetUrl = `${config.baseUrl}/assets/${assetId}`
+
+  const rule = (title, target) => ({ ...sampleConfig[0], title, ...(target && { target }) })
+  const titles = res => res.body.map(r => r.title)
+
+  // Convert the GET response to the PUT request, as a client would
+  const toPut = body => body.map(({ target, ...rest }) => {
+    if (!target) return rest
+    const { asset, label, ...putTarget } = target
+    if (asset) putTarget.assetId = asset.assetId
+    if (label) putTarget.labelId = label.labelId
+    return { ...rest, target: putTarget }
+  })
+
+  // Load the test data with records in review_aging_rule that the API would not accept
+  const loadAppDataWithRules = async function (rules) {
+    const file = new URL('../../appdata/appdata.jsonl', import.meta.url)
+    const lines = readFileSync(file, 'utf-8').split('\n')
+    const idx = lines.findIndex(line => line.startsWith('{"table":"review_aging_rule"'))
+    const table = JSON.parse(lines[idx])
+    const defaults = { enabled: 1, triggerField: 'ts', triggerInterval: 86400, triggerAction: 'update', updateField: 'status', updateValue: 'saved' }
+    const records = rules.map((r, i) => {
+      const record = { ...defaults, ruleId: i + 1, ordinal: i, ...r }
+      return JSON.stringify(table.columns.replaceAll('`', '').split(',').map(column => record[column] ?? null))
+    })
+    lines.splice(idx, 1, JSON.stringify({ ...table, rowCount: records.length }), ...records)
+    const res = await fetch(`${config.baseUrl}/op/appdata?elevate=true`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${admin.token}`, 'Content-Type': 'application/jsonl' },
+      body: lines.join('\n')
+    })
+    expect(res.status).to.eql(200)
+    await res.text()
+  }
+
+  describe('when an Asset is transferred', function () {
+
+    beforeEach(async function () {
+      await utils.loadAppData()
+      const res = await utils.executeRequest(baseConfigUrl, 'PUT', admin.token, [
+        rule('collection'),
+        rule('asset', { assetId }),
+        rule('stig', { benchmarkId: reference.testCollection.benchmark }),
+        rule('asset and stig', { assetId, benchmarkId: reference.testCollection.benchmark }),
+        rule('label', { labelId: reference.testCollection.fullLabel })
+      ])
+      expect(res.status).to.eql(200)
+      expect(res.body).to.have.length(5)
+    })
+
+    const expectOnlyOtherRules = async function () {
+      const res = await utils.executeRequest(baseConfigUrl, 'GET', lvl3.token)
+      expect(res.status).to.eql(200)
+      expect(titles(res)).to.eql(['collection', 'stig', 'label'])
+      expect(res.body[0]).to.not.have.property('target')
+      expect(res.body[1].target).to.eql({ benchmarkId: reference.testCollection.benchmark })
+      expect(res.body[2].target.label.labelId).to.eql(reference.testCollection.fullLabel)
+
+      // the config can be sent back, which renumbers the remaining rules
+      const putRes = await utils.executeRequest(baseConfigUrl, 'PUT', admin.token, toPut(res.body))
+      expect(putRes.status).to.eql(200)
+      expect(putRes.body).to.eql(res.body)
+
+      // the rules do not follow the Asset
+      const otherRes = await utils.executeRequest(otherConfigUrl, 'GET', admin.token)
+      expect(otherRes.status).to.eql(404)
+    }
+
+    it('should remove the rules that target the Asset (PATCH)', async function () {
+      const res = await utils.executeRequest(assetUrl, 'PATCH', admin.token, { collectionId: otherCollectionId })
+      expect(res.status).to.eql(200)
+      await expectOnlyOtherRules()
+    })
+
+    it('should remove the rules that target the Asset (PUT)', async function () {
+      const res = await utils.executeRequest(assetUrl, 'PUT', admin.token, {
+        name: 'transferred', collectionId: otherCollectionId, description: '', ip: '', noncomputing: false,
+        metadata: {}, stigs: [reference.testCollection.benchmark], labelNames: []
+      })
+      expect(res.status).to.eql(200)
+      await expectOnlyOtherRules()
+    })
+
+    it('should not restore the rules when the Asset is transferred back', async function () {
+      for (const collectionId of [otherCollectionId, reference.testCollection.collectionId]) {
+        const res = await utils.executeRequest(assetUrl, 'PATCH', admin.token, { collectionId })
+        expect(res.status).to.eql(200)
+      }
+      await expectOnlyOtherRules()
+    })
+
+    it('should keep the rules when the Asset is updated without a transfer', async function () {
+      const res = await utils.executeRequest(assetUrl, 'PATCH', admin.token, {
+        collectionId: reference.testCollection.collectionId, description: 'updated'
+      })
+      expect(res.status).to.eql(200)
+      const getRes = await utils.executeRequest(baseConfigUrl, 'GET', admin.token)
+      expect(titles(getRes)).to.eql(['collection', 'asset', 'stig', 'asset and stig', 'label'])
+    })
+  })
+
+  describe('when rules remain from an earlier transfer', function () {
+
+    // scrapAsset is in the other Collection
+    const strayRule = { collectionId, title: 'stray', assetId: reference.scrapAsset.assetId }
+    const collectionRule = { collectionId, title: 'collection' }
+
+    it('should omit them, and accept the config when it is sent back', async function () {
+      await loadAppDataWithRules([strayRule, collectionRule, { ...strayRule, title: 'stray and stig', benchmarkId: reference.testCollection.benchmark }])
+      const res = await utils.executeRequest(baseConfigUrl, 'GET', lvl3.token)
+      expect(res.status).to.eql(200)
+      expect(titles(res)).to.eql(['collection'])
+
+      const putRes = await utils.executeRequest(baseConfigUrl, 'PUT', admin.token, toPut(res.body))
+      expect(putRes.status).to.eql(200)
+      expect(putRes.body).to.eql(res.body)
+    })
+
+    it('should return 404 when there are no other rules, and allow DELETE', async function () {
+      await loadAppDataWithRules([strayRule])
+      const res = await utils.executeRequest(baseConfigUrl, 'GET', admin.token)
+      expect(res.status).to.eql(404)
+      const delRes = await utils.executeRequest(baseConfigUrl, 'DELETE', admin.token)
+      expect(delRes.status).to.eql(204)
+    })
+
+    it('should not restore them when the Asset is transferred back', async function () {
+      await loadAppDataWithRules([strayRule, collectionRule])
+      const patchRes = await utils.executeRequest(`${config.baseUrl}/assets/${strayRule.assetId}`, 'PATCH', admin.token, { collectionId })
+      expect(patchRes.status).to.eql(200)
+      const res = await utils.executeRequest(baseConfigUrl, 'GET', admin.token)
+      expect(titles(res)).to.eql(['collection'])
+    })
+  })
+
+  it('should omit rules that target a deleted Asset', async function () {
+    await utils.loadAppData()
+    await utils.executeRequest(baseConfigUrl, 'PUT', admin.token, [
+      rule('collection'),
+      rule('asset', { assetId }),
+      rule('asset and stig', { assetId, benchmarkId: reference.testCollection.benchmark })
+    ])
+    const delRes = await utils.executeRequest(assetUrl, 'DELETE', admin.token)
+    expect(delRes.status).to.eql(200)
+    const res = await utils.executeRequest(baseConfigUrl, 'GET', admin.token)
+    expect(res.status).to.eql(200)
+    expect(titles(res)).to.eql(['collection'])
   })
 })
 
