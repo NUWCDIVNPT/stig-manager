@@ -88,7 +88,7 @@ exports.postReviewBatch = async function ({
     return `cteAsset AS (${cte})`
   }
   
-  function cteRuleGen({ruleIds, benchmarkIds, collectionId}) {
+  function cteRuleGen({ruleIds, benchmarkIds, collectionId}, roleId) {
     let cte
     if (ruleIds?.length) {
       const json = JSON.stringify(ruleIds)
@@ -102,7 +102,13 @@ exports.postReviewBatch = async function ({
       cte = dbUtils.pool.format(sql,[json])
     }
     else if (benchmarkIds?.length) {
-      const sql = `select rgr.ruleId from default_rev dr left join rev_group_rule_map rgr using (revId) where dr.benchmarkId IN ? and dr.collectionId = ?`
+      // A Restricted user gets Rules only from STIGs their ACL includes. A STIG assigned
+      // outside that ACL then yields no candidates, the same as a STIG that is not
+      // assigned in the Collection, so the response cannot reveal the assignment.
+      const sqlAclStigs = roleId === 1
+        ? ' and dr.benchmarkId IN (select sa.benchmarkId from stig_asset_map sa inner join cteAclEffective cae on sa.saId = cae.saId)'
+        : ''
+      const sql = `select distinct rgr.ruleId from default_rev dr left join rev_group_rule_map rgr using (revId) where dr.benchmarkId IN ? and dr.collectionId = ?${sqlAclStigs}`
       cte = dbUtils.pool.format(sql,[[benchmarkIds], collectionId])
     }
     return `cteRule AS (${cte})`
@@ -119,7 +125,8 @@ exports.postReviewBatch = async function ({
     left join revision rev on sa.benchmarkId = rev.benchmarkId
     left join rev_group_rule_map rgr using (revId)
   where 
-    a.assetId IN (select assetId from cteAsset)
+    a.collectionId = @collectionId
+    and a.assetId IN (select assetId from cteAsset)
     and rgr.ruleId IN (select ruleId from cteRule)
     and coalesce(cae.access, 'rw') = 'rw'`
     
@@ -198,6 +205,13 @@ exports.postReviewBatch = async function ({
     }
     else if (action === 'merge') {
       sqlPredicates = `${sqlFilterPredicates ? `review.reviewId is null OR (${sqlFilterPredicates})` : ''}`
+    }
+    // A pair the user has no grant for is not joined to its Review and is a candidate
+    // whatever the action or updateFilters, so it always fails validation. The response
+    // then cannot reveal whether that Review exists or what it contains.
+    const sqlGranted = skipGrantCheck ? '' : 'cteGrant.assetId is not null'
+    if (sqlGranted && sqlPredicates) {
+      sqlPredicates = `cteGrant.assetId is null OR (${sqlPredicates})`
     }
     const cte = `
   select
@@ -281,7 +295,7 @@ exports.postReviewBatch = async function ({
     LEFT JOIN cteReview on true
     ${!skipGrantCheck ? 'LEFT JOIN cteGrant on (cteAsset.assetId = cteGrant.assetId and cteRule.ruleId = cteGrant.ruleId)' : ''}
     LEFT JOIN rule_version_check_digest rvcd on cteRule.ruleId = rvcd.ruleId
-    LEFT JOIN review on (cteAsset.assetId = review.assetId and rvcd.version = review.version and rvcd.checkDigest = review.checkDigest)
+    LEFT JOIN review on (cteAsset.assetId = review.assetId and rvcd.version = review.version and rvcd.checkDigest = review.checkDigest${sqlGranted ? ` and ${sqlGranted}` : ''})
     LEFT JOIN cteCollectionSetting on true
     LEFT JOIN review rChangedResult on (
       rChangedResult.reviewId = review.reviewId 
@@ -303,7 +317,7 @@ exports.postReviewBatch = async function ({
   if (rules.benchmarkIds) {
     rules.collectionId = collectionId
   }
-  const cteRule = cteRuleGen(rules)
+  const cteRule = cteRuleGen(rules, grant.roleId)
   let cteGrant
   if (!skipGrantCheck) {
     cteGrant = cteGrantGen(grant.roleId)

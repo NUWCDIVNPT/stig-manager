@@ -402,6 +402,10 @@ module.exports.postReviewBatch = async function (req, res, next) {
     const userId = req.userObject.userId
   
     let {source, assets, rules, action, updateFilters, dryRun = false} = req.body
+    // check each assetId exists, is enabled, and belongs to the collection in the URL path
+    if (assets.assetIds && !await CollectionService.doesCollectionIncludeAssets({collectionId, assetIds: assets.assetIds})) {
+      throw new SmError.PrivilegeError('One or more assetId is not a Collection member.')
+    }
     // normalize status property
     if (typeof source.review.status === 'string') {
       source.review.status = {
@@ -427,12 +431,14 @@ module.exports.postReviewBatch = async function (req, res, next) {
       action = source.review.result ? 'merge' : 'update'
     }
 
-    // are grant checks required
-    let skipGrantCheck = false
-    if (assets.benchmarkIds && rules.benchmarkIds && assets.benchmarkIds.length === rules.benchmarkIds.length) {
-      skipGrantCheck = assets.benchmarkIds.every( i => rules.benchmarkIds.includes(i)) &&
-        rules.benchmarkIds.every( i => assets.benchmarkIds.includes(i))
-    }
+    // Grant checks are skipped only when assets and rules both name the same single
+    // benchmarkId. The service then selects only Assets where the user has rw access to
+    // that STIG and only Rules from that STIG, so every pair is granted. With several
+    // benchmarkIds an Asset is selected for rw access to any one of them, which says
+    // nothing about the Rules of the others.
+    const skipGrantCheck = assets.benchmarkIds?.length === 1
+      && rules.benchmarkIds?.length === 1
+      && assets.benchmarkIds[0] === rules.benchmarkIds[0]
 
     const result = await ReviewService.postReviewBatch({
       source, 

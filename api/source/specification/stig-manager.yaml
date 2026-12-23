@@ -1383,14 +1383,14 @@ paths:
         **assets** *(required)*
 
         The target Assets, which are specified as either:
-          - an array of `assetId`
+          - an array of `assetId`. Each Asset MUST be a member of the Collection. If any is not, the whole request is rejected with a 403 response and no Reviews are written.
           - an array of `benchmarkId` where target Assets are calculated as the list of distinct Assets assigned at least one of the given STIGs, taking into account the requesting User's collection grant.
 
         **rules** *(required)*
 
         The target Rules, which are specified as either:
           - an array of `ruleId`
-          - an array of `benchmarkId` where target Rules are calculated as the list of distinct Rules from all available revisions of the given STIGs.
+          - an array of `benchmarkId` where target Rules are calculated as the list of distinct Rules from all available revisions of the given STIGs. If the requesting User's collection grant is `restricted`, only STIGs the User has been granted access to are included.
 
         **action** *(optional)*
 
@@ -1439,7 +1439,7 @@ paths:
 
         Each candidate Review is permitted or rejected as follows:
 
-        - If the requesting user's collection grant is `restricted` AND the `ruleId` is not included in any version of any `benchmarkId` for which the requesting user been granted access, then **reject** the Review.
+        - If the requesting User does not have `rw` access to a STIG assigned to the Asset that includes the `ruleId` in any of its revisions, then **reject** the Review. This applies whatever the `action` or `updateFilters`.
         - If `status.label` has value `saved`, then permit the Review.
         - If the Review would not be submittable according to the Collection settings, then **reject** the Review
         - If the value of `status.label` is `submitted`, then **permit** the Review.

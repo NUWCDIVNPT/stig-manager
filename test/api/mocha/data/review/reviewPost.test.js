@@ -464,8 +464,10 @@ describe('POST - Review', () => {
 
             expect(res.body.inserted).to.eql(0)
             expect(res.body.updated).to.eql(1)
-            expect(res.body.failedValidation).to.eql(0)
-            expect(res.body.validationErrors).to.have.length(0)
+            // lvl1 has no grant for asset 29, and that pair fails validation whatever the updateFilters
+            const noGrantCount = iteration.name === 'lvl1' ? 1 : 0
+            expect(res.body.failedValidation).to.eql(noGrantCount)
+            expect(res.body.validationErrors).to.have.length(noGrantCount)
 
             const reviews = await utils.getReviews(reference.testCollection.collectionId)
             expect(reviews).to.have.lengthOf(1)
@@ -540,8 +542,10 @@ describe('POST - Review', () => {
 
             expect(res.body.inserted).to.eql(0)
             expect(res.body.updated).to.eql(1)
-            expect(res.body.failedValidation).to.eql(0)
-            expect(res.body.validationErrors).to.have.length(0)
+            // lvl1 has no grant for asset 29, and that pair fails validation whatever the updateFilters
+            const noGrantCount = iteration.name === 'lvl1' ? 1 : 0
+            expect(res.body.failedValidation).to.eql(noGrantCount)
+            expect(res.body.validationErrors).to.have.length(noGrantCount)
 
             const reviews = await utils.getReviews(reference.testCollection.collectionId)
             
@@ -595,8 +599,10 @@ describe('POST - Review', () => {
 
             expect(res.body.inserted).to.eql(0)
             expect(res.body.updated).to.eql(1)
-            expect(res.body.failedValidation).to.eql(0)
-            expect(res.body.validationErrors).to.have.length(0)
+            // lvl1 has no grant for asset 29, and that pair fails validation whatever the updateFilters
+            const noGrantCount = iteration.name === 'lvl1' ? 1 : 0
+            expect(res.body.failedValidation).to.eql(noGrantCount)
+            expect(res.body.validationErrors).to.have.length(noGrantCount)
 
             const reviews = await utils.getReviews(reference.testCollection.collectionId)
             expect(reviews).to.have.lengthOf(1)
@@ -672,8 +678,10 @@ describe('POST - Review', () => {
 
             expect(res.body.inserted).to.eql(0)
             expect(res.body.updated).to.eql(1)
-            expect(res.body.failedValidation).to.eql(0)
-            expect(res.body.validationErrors).to.have.length(0)
+            // lvl1 has no grant for asset 29, and that pair fails validation whatever the updateFilters
+            const noGrantCount = iteration.name === 'lvl1' ? 1 : 0
+            expect(res.body.failedValidation).to.eql(noGrantCount)
+            expect(res.body.validationErrors).to.have.length(noGrantCount)
 
             const reviews = await utils.getReviews(reference.testCollection.collectionId)
             expect(reviews).to.have.lengthOf(1)
@@ -750,8 +758,10 @@ describe('POST - Review', () => {
 
             expect(res.body.inserted).to.eql(0)
             expect(res.body.updated).to.eql(1)
-            expect(res.body.failedValidation).to.eql(0)
-            expect(res.body.validationErrors).to.have.length(0)
+            // lvl1 has no grant for asset 29, and that pair fails validation whatever the updateFilters
+            const noGrantCount = iteration.name === 'lvl1' ? 1 : 0
+            expect(res.body.failedValidation).to.eql(noGrantCount)
+            expect(res.body.validationErrors).to.have.length(noGrantCount)
 
             const reviews = await utils.getReviews(reference.testCollection.collectionId)
             expect(reviews).to.have.lengthOf(1)
@@ -824,8 +834,10 @@ describe('POST - Review', () => {
       
               expect(res.body.inserted).to.eql(0)
               expect(res.body.updated).to.eql(1)
-              expect(res.body.failedValidation).to.eql(0)
-              expect(res.body.validationErrors).to.have.length(0)
+              // lvl1 has no grant for asset 29, and that pair fails validation whatever the updateFilters
+              const noGrantCount = iteration.name === 'lvl1' ? 1 : 0
+              expect(res.body.failedValidation).to.eql(noGrantCount)
+              expect(res.body.validationErrors).to.have.length(noGrantCount)
       
               const reviews = await utils.getReviews(reference.testCollection.collectionId)
               expect(reviews).to.have.lengthOf(1)
@@ -1047,15 +1059,18 @@ describe('POST - Review', () => {
                 }
               },
               assets: {
-                assetIds: ['62', '42', '154']
+                benchmarkIds: ['VPN_SRG_TEST']
               },
               rules: {
                 benchmarkIds: ['VPN_SRG_TEST_Batch']
               }
             }
             const res = await utils.executeRequest(`${config.baseUrl}/collections/${tempCollectionCanAcceptFalse.collectionId}/reviews`, 'POST', iteration.token, postreview)
-            
             expect(res.status).to.eql(403)
+            // only these users have a grant in the temporary Collection, the others are refused before the status check
+            if (iteration.name === 'stigmanadmin' || iteration.name === 'lvl1') {
+              expect(res.body.detail).to.eql('Reviews cannot be accepted/rejected in this Collection')
+            }
           })
           it(`should throw SmError.PrivilegeError`, async () => {
 
@@ -1066,7 +1081,7 @@ describe('POST - Review', () => {
                 }
               },
               assets: {
-                assetIds: ['62', '42', '154']
+                benchmarkIds: ['VPN_SRG_TEST']
               },
               rules: {
                 benchmarkIds: ['VPN_SRG_TEST_Batch']
@@ -1074,6 +1089,10 @@ describe('POST - Review', () => {
             }
             const res = await utils.executeRequest(`${config.baseUrl}/collections/${tempCollectionCanAcceptFalse.collectionId}/reviews`, 'POST', iteration.token, postreview)
             expect(res.status).to.eql(403)
+            // only these users have a grant in the temporary Collection, the others are refused before the status check
+            if (iteration.name === 'stigmanadmin' || iteration.name === 'lvl1') {
+              expect(res.body.detail).to.eql('Reviews cannot be accepted/rejected in this Collection')
+            }
           })
           it("should throw SmError.PrivilegeError, lvl1 user no acccess to asset ", async () => {
 
@@ -1103,6 +1122,25 @@ describe('POST - Review', () => {
               expect(res.body.failedValidation).to.eql(0)
             }
           })
+          it("should throw SmError.PrivilegeError, an assetId is a disabled Asset", async () => {
+
+            const res = await utils.executeRequest(`${config.baseUrl}/collections/${reference.testCollection.collectionId}/reviews`, 'POST', iteration.token, {
+                source: {
+                  review: {
+                    result: 'fail',
+                    detail: 'tesetsetset'
+                  }
+                },
+                assets: {
+                  assetIds: ['62', '42', '154']
+                },
+                rules: {
+                  ruleIds: ['SV-106179r1_rule']
+                }
+              })
+
+            expect(res.status).to.eql(403)
+          })
           it("should throw error, user cannot accept/reject reviews in colleciton ", async () => {
 
             const res = await utils.executeRequest(`${config.baseUrl}/collections/${reference.testCollection.collectionId}/reviews`, 'POST', iteration.token, {
@@ -1112,7 +1150,7 @@ describe('POST - Review', () => {
                   }
                 },
                 assets: {
-                  assetIds: ['62', '42', '154']
+                  assetIds: ['62']
                 },
                 rules: {
                   ruleIds: ['SV-106179r1_rule']
