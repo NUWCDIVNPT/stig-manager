@@ -67,7 +67,7 @@ module.exports.createCollection = async function createCollection (req, res, nex
         throw new SmError.UserInconsistentError()
       }
       try {
-        const response = await CollectionService.createCollection( body, projection, req.userObject, res.svcStatus)
+        const response = await CollectionService.createCollection( body, projection, elevate, req.userObject, res.svcStatus)
         res.status(201).json(response)
       }
       catch (err) {
@@ -140,7 +140,10 @@ module.exports.getCollection = async function getCollection (req, res, next) {
   try {
     const projection = req.query.projection
     const elevate = req.query.elevate
-    const { collectionId } = await getCollectionInfoAndCheckPermission(req, Security.ROLES.Restricted, true)
+    const { collectionId, grant } = await getCollectionInfoAndCheckPermission(req, Security.ROLES.Restricted, true)
+    if (!elevate && grant.roleId < Security.ROLES.Manage && (projection?.includes('grants') || projection?.includes('users'))) {
+      throw new SmError.PrivilegeError('grants and users projections require the Manage role')
+    }
     const response = await CollectionService.getCollection(collectionId, projection, elevate, req.userObject )
     res.status(typeof response === 'undefined' ? 204 : 200).json(response)
   }
@@ -313,7 +316,7 @@ module.exports.replaceCollection = async function replaceCollection (req, res, n
       if (!elevate && (grant.roleId !== Security.ROLES.Owner && !requestedOwnerGrantsMatchExisting(body.grants, existingGrants))) {
         throw new SmError.PrivilegeError('Cannot create or modify owner grants.')
     }
-    let response = await CollectionService.replaceCollection(collectionId, body, projection, req.userObject, res.svcStatus)
+    let response = await CollectionService.replaceCollection(collectionId, body, projection, elevate, req.userObject, res.svcStatus)
     res.json(response)
   }
   catch (err) {
@@ -357,7 +360,7 @@ module.exports.updateCollection = async function updateCollection (req, res, nex
         throw new SmError.PrivilegeError('Cannot create or modify owner grants.')
       }
     }
-    let response = await CollectionService.updateCollection(collectionId, body, projection, req.userObject, res.svcStatus)
+    let response = await CollectionService.updateCollection(collectionId, body, projection, elevate, req.userObject, res.svcStatus)
     res.json(response)
   }
   catch (err) {

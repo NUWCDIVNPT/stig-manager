@@ -607,7 +607,7 @@ paths:
       tags:
         - Collection
       summary: Return a list of Collections accessible to the requester
-      description: ''
+      description: The `metadata` parameter matches only Collections where the requester has the Manage role or above.
       operationId: getCollections
       parameters:
         - $ref: '#/components/parameters/NameQuery'
@@ -7229,6 +7229,9 @@ components:
     CollectionName:
       $ref: '#/components/schemas/String45'
     CollectionProjected:
+      description: |
+        - `metadata` is included only if the requester has the Manage role or above in the Collection.
+        - `settings`, `metadata`, `assets`, `stigs` and `labels` are not included in responses to elevated requests.
       additionalProperties: false
       type: object
       properties:
@@ -7274,8 +7277,6 @@ components:
         - collectionId
         - name
         - description
-        - settings
-        - metadata
     CollectionSettings:
       additionalProperties: false
       type: object
@@ -7453,6 +7454,9 @@ components:
         settings:
           $ref: '#/components/schemas/CollectionSettingsRequired'
     CollectionsProjected:
+      description: |
+        - `metadata` is included only if the requester has the Manage role or above in the Collection.
+        - `settings` and `metadata` are not included in responses to elevated requests.
       additionalProperties: false
       type: object
       properties:
@@ -7476,8 +7480,6 @@ components:
         - collectionId
         - name
         - description
-        - settings
-        - metadata
     CommentaryString:
       $ref: '#/components/schemas/String32767'
     CommentaryStringNullable:
@@ -10445,7 +10447,10 @@ components:
     CollectionProjectionQuery:
       name: projection
       in: query
-      description: Additional properties to include in the response.
+      description: |
+        Additional properties to include in the response.
+        - `grants` and `users` require the Manage role or above in the Collection, or an elevated request.
+        - `assets`, `stigs` and `labels` are ignored in elevated requests.
       style: form
       explode: true
       schema:

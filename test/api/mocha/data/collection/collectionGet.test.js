@@ -56,10 +56,12 @@ describe('GET - Collection', function () {
             const res = await utils.executeRequest(`${config.baseUrl}/collections?metadata=${reference.testCollection.collectionMetadataKey}%3A${reference.testCollection.collectionMetadataValue}`, 'GET', iteration.token)
             expect(res.status).to.eql(200)
             expect(res.body).to.be.an('array')
-            expect(res.body).to.have.lengthOf(distinct.collectionMatch.collectionMetadataMatchCnt)
-            if (distinct.collectionMatch.collectionContainsMatchCnt == 0) {
+            // the metadata filter matches only Collections the requester can manage
+            if (!distinct.canModifyCollection) {
+              expect(res.body).to.have.lengthOf(0)
               return
             }
+            expect(res.body).to.have.lengthOf(distinct.collectionMatch.collectionMetadataMatchCnt)
             const regex  = new RegExp(reference.testCollection.name)
             expect(res.body[0].name).to.match(regex)
             expect(res.body[0].collectionId).to.equal(reference.testCollection.collectionId)
@@ -194,7 +196,9 @@ describe('GET - Collection', function () {
 
       describe('getCollection - /collections/{collectionId}', function () {
         it('Return a Collection',async function () { 
-          const res = await utils.executeRequest(`${config.baseUrl}/collections/${reference.testCollection.collectionId}?projection=assets&projection=grants&projection=owners&projection=users&projection=statistics&projection=stigs&projection=labels`, 'GET', iteration.token)
+          // the grants and users projections require the Manage role
+          const manageProjections = distinct.canModifyCollection ? '&projection=grants&projection=users' : ''
+          const res = await utils.executeRequest(`${config.baseUrl}/collections/${reference.testCollection.collectionId}?projection=assets&projection=owners&projection=statistics&projection=stigs&projection=labels${manageProjections}`, 'GET', iteration.token)
           if (distinct.grant === "none"){
             expect(res.status).to.eql(403)
             return
@@ -204,21 +208,23 @@ describe('GET - Collection', function () {
           const regex  = new RegExp(reference.testCollection.name)
           expect(res.body.name).to.match(regex)
           
-          expect(res.body.grants).to.have.lengthOf(reference.testCollection.grantsProjected.length)
-          for(const grant of res.body.grants){
-            const userIds = reference.testCollection.grantsProjected
-            .filter(grant => grant.user)
-            .map(grant => grant.user.userId);
+          if (distinct.canModifyCollection) {
+            expect(res.body.grants).to.have.lengthOf(reference.testCollection.grantsProjected.length)
+            for(const grant of res.body.grants){
+              const userIds = reference.testCollection.grantsProjected
+              .filter(grant => grant.user)
+              .map(grant => grant.user.userId);
           
-            if (grant.user) {
-              expect(userIds).to.include(grant.user.userId);
-            }
-            else if (grant.userGroup) {
-              const groupIds = reference.testCollection.grantsProjected
-                .filter(grant => grant.userGroup)
-                .map(grant => grant.userGroup.userGroupId);
+              if (grant.user) {
+                expect(userIds).to.include(grant.user.userId);
+              }
+              else if (grant.userGroup) {
+                const groupIds = reference.testCollection.grantsProjected
+                  .filter(grant => grant.userGroup)
+                  .map(grant => grant.userGroup.userGroupId);
           
-              expect(groupIds).to.include(grant.userGroup.userGroupId);
+                expect(groupIds).to.include(grant.userGroup.userGroupId);
+              }
             }
           }
 
