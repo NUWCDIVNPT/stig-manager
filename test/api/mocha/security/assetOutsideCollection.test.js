@@ -116,3 +116,41 @@ describe('Review reads for an Asset in another Collection', function () {
     expect(res.status).to.eql(204)
   })
 })
+
+describe('Archive and export-to requests for an Asset in another Collection', function () {
+  let foreign, orphan
+
+  before(async function () {
+    await utils.loadAppData()
+    foreign = await createForeignAsset()
+    orphan = await createForeignAsset()
+    await utils.deleteCollection(orphan.collectionId)
+  })
+
+  const exportTo = `export-to/${reference.scrapCollection.collectionId}`
+  for (const { path, iteration } of [
+    { path: 'archive/ckl', iteration: user.lvl1 },
+    { path: 'archive/ckl', iteration: user.lvl2 },
+    { path: 'archive/ckl?mode=multi', iteration: user.lvl2 },
+    { path: 'archive/cklb', iteration: user.lvl2 },
+    { path: 'archive/xccdf', iteration: user.lvl2 },
+    // export-to also requires a Manage grant in the destination
+    { path: exportTo, iteration: user.lvl4 },
+    { path: exportTo, iteration: user.stigmanadmin }
+  ]) {
+    it(`${path} returns the same 403 as for an unknown Asset, iteration:${iteration.name}`, async function () {
+      const post = body => utils.executeRequest(
+        `${config.baseUrl}/collections/${collectionId}/${path}`, 'POST', iteration.token, body)
+      const own = { assetId: reference.testAsset.assetId }
+      const unknown = await post([{ assetId: unknownAssetId }])
+      expect(unknown.status).to.eql(403)
+      for (const assetId of [foreign.assetId, orphan.assetId]) {
+        for (const body of [[{ assetId }], [own, { assetId }], [{ assetId, stigs: ['Not_A_STIG'] }]]) {
+          const res = await post(body)
+          expect(res.status).to.eql(403)
+          expect(res.body).to.eql(unknown.body)
+        }
+      }
+    })
+  }
+})
