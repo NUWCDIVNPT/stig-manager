@@ -8,7 +8,19 @@ const SmError = require('../utils/error')
 const Security = require('../utils/roles')
 const dbUtils = require('../service/utils')
 const _this = this
-const AssetService = require('../service/AssetService')
+
+/**
+ * Verifies that an Asset exists, is enabled, and belongs to an enabled Collection.
+ * The error is the same whichever check fails, so it does not reveal which assetIds exist.
+ * @throws {SmError.PrivilegeError}
+ */
+async function verifyAssetInCollection (assetId, collectionId) {
+  // collectionId is null in the returned row if the Asset's Collection was deleted
+  const assetRow = await dbUtils.selectCollectionByAssetId(assetId)
+  if (assetRow?.collectionId?.toString() !== collectionId) {
+    throw new SmError.PrivilegeError()
+  }
+}
 
 module.exports.postReviewsByAsset = async function postReviewsByAsset (req, res, next) {
   try {
@@ -17,10 +29,7 @@ module.exports.postReviewsByAsset = async function postReviewsByAsset (req, res,
     const reviews = req.body
 
     // check assetId exists, is enabled, and belongs to the collection in the URL path
-    const assetRow = await dbUtils.selectCollectionByAssetId(assetId)
-    if (!assetRow || assetRow.collectionId.toString() !== collectionId) {
-      throw new SmError.PrivilegeError()
-    }
+    await verifyAssetInCollection(assetId, collectionId)
 
     const result = await ReviewService.putReviewsByAsset({
       assetId,
@@ -70,11 +79,9 @@ module.exports.getReviewByAssetRule = async function (req, res, next) {
     let projections = req.query.projection
     const {collectionId, grant} = await Collection.getCollectionInfoAndCheckPermission(req, Security.ROLES.Restricted)
 
-    const assetExists = await AssetService.doesAssetExist(assetId) 
-    if (!assetExists) {
-      throw new SmError.PrivilegeError()
-    }
-    
+    // check assetId exists, is enabled, and belongs to the collection in the URL path
+    await verifyAssetInCollection(assetId, collectionId)
+
     let response = await ReviewService.getReviews({
       projections, 
       filter: {
@@ -133,11 +140,9 @@ module.exports.getReviewsByAsset = async function (req, res, next) {
     let projections = req.query.projection
     const {collectionId, grant} = await Collection.getCollectionInfoAndCheckPermission(req, Security.ROLES.Restricted)
 
-    const assetExists = await AssetService.doesAssetExist(assetId) 
-    if (!assetExists) {
-      throw new SmError.PrivilegeError()
-    }
-    
+    // check assetId exists, is enabled, and belongs to the collection in the URL path
+    await verifyAssetInCollection(assetId, collectionId)
+
     let response = await ReviewService.getReviews({
       projections,
       filter: {
@@ -167,10 +172,7 @@ module.exports.putReviewByAssetRule = async function (req, res, next) {
     const projections = req.query.projection
 
     // check assetId exists, is enabled, and belongs to the collection in the URL path
-    const assetRow = await dbUtils.selectCollectionByAssetId(assetId)
-    if (!assetRow || assetRow.collectionId.toString() !== collectionId) {
-      throw new SmError.PrivilegeError()
-    }
+    await verifyAssetInCollection(assetId, collectionId)
 
     const result = await ReviewService.putReviewsByAsset({
       assetId,
@@ -207,10 +209,7 @@ module.exports.patchReviewByAssetRule = async function (req, res, next) {
     // check assetId exists, is enabled, and belongs to the collection in the URL path —
     // must run before the pre-write existence read so a foreign-collection asset
     // cannot satisfy the "review must exist" gate and reveal review state via 404 vs 403
-    const assetRow = await dbUtils.selectCollectionByAssetId(assetId)
-    if (!assetRow || assetRow.collectionId.toString() !== collectionId) {
-      throw new SmError.PrivilegeError()
-    }
+    await verifyAssetInCollection(assetId, collectionId)
 
     const currentReviews =  await ReviewService.getReviews({
       filter: {collectionId, assetId, ruleId},

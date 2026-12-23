@@ -919,13 +919,10 @@ async function processAssetStigRequests (assetStigRequests, collectionId, mode =
     
     // Try to fetch asset as this user.
     const assetResponse = await AssetService.getAsset({assetId, projections: ['stigs'], grant} )
-    // Does user have a grant permitting access to the asset?
-    if (!assetResponse) {
+    // Does the user's grant permit access to the asset, and is the asset a member of collectionId?
+    // The error is the same for both, so it does not reveal which assetIds exist.
+    if (assetResponse?.collection.collectionId !== collectionId) {
       throw new SmError.PrivilegeError()
-    }
-    // Is asset a member of collectionId?
-    if (assetResponse.collection.collectionId !== collectionId) {
-      throw new SmError.UnprocessableError(`Asset id ${assetId} is not a member of Collection id ${collectionId}.`)
     }
     if (!collectionName) { collectionName = assetResponse.collection.name } // will be identical for other assets
     // Does the asset have STIG assignments?
