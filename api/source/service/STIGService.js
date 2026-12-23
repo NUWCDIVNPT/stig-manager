@@ -30,7 +30,8 @@ function cteStigCollection ({elevate = false, unrestrictedCollectionIds = [], ha
       statements.push('c.collectionId in (?)')
       predicates.binds.push(unrestrictedCollectionIds)
     }
-    if (statements.length) predicates.statements.push(statements.join(' OR '))
+    // no grants means no Collections
+    predicates.statements.push(statements.length ? statements.join(' OR ') : 'false')
   }
 
   const sql = dbUtils.makeQueryString({columns, joins, predicates, groupBy, format: true})
@@ -54,14 +55,19 @@ function cteRevCollection({elevate = false, unrestrictedCollectionIds = [], hasR
   if (!elevate) {
     const statements = []
     if (hasRestrictions) {
-      joins.push('left join stig_asset_map sa on r.benchmarkId = sa.benchmarkId','left join cteAclEffective cae on sa.saId = cae.saId')
+      // the accessible Asset/STIG must be in the Collection that pinned the revision
+      joins.push(
+        'left join stig_asset_map sa on r.benchmarkId = sa.benchmarkId',
+        'left join cteAclEffective cae on sa.saId = cae.saId and cae.collectionId = crm.collectionId'
+      )
       statements.push('cae.saId is not null')
     }
     if (unrestrictedCollectionIds.length) {
       statements.push('crm.collectionId in (?)')
       predicates.binds.push(unrestrictedCollectionIds)
     }
-    if (statements.length) predicates.statements.push(statements.join(' OR '))
+    // no grants means no Collections
+    predicates.statements.push(statements.length ? statements.join(' OR ') : 'false')
   }
 
   const sql = dbUtils.makeQueryString({columns, joins, predicates, groupBy, format: true})
