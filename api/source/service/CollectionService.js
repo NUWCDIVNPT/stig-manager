@@ -3,6 +3,7 @@ const dbUtils = require('./utils')
 const config = require('../utils/config.js')
 const MyController = require('../controllers/Collection')
 const SmError = require('../utils/error.js')
+const { logUnexpectedError } = require('../utils/unexpectedError.js')
 
 const _this = this
 
@@ -1890,7 +1891,7 @@ exports.doesCollectionIncludeStig = async function ({collectionId, benchmarkId})
   }
 }
 
-exports.cloneCollection = async function ({collectionId, userObject, name, description, options, svcStatus = {}, progressCb = () => {}}) {
+exports.cloneCollection = async function ({collectionId, userObject, name, description, options, svcStatus = {}, progressCb = () => {}, requestId}) {
   let connection, progressJson
   try {
     const sql = {
@@ -2162,8 +2163,7 @@ exports.cloneCollection = async function ({collectionId, userObject, name, descr
     }
     else {
       progressJson.message = 'Unhandled error'
-      progressJson.error = err
-      progressJson.stack = err?.stack
+      progressJson.requestId = logUnexpectedError({ requestId, context: 'cloneCollection', error: err }).requestId
     }
     progressCb(progressJson)
     return null
@@ -2183,7 +2183,7 @@ exports.cloneCollection = async function ({collectionId, userObject, name, descr
   }
 }
 
-exports.exportToCollection = async function ({srcCollectionId, dstCollectionId, assetStigArguments, userObject, svcStatus = {}, progressCb = () => {}}) {
+exports.exportToCollection = async function ({srcCollectionId, dstCollectionId, assetStigArguments, userObject, svcStatus = {}, progressCb = () => {}, requestId}) {
   let connection, progressJson
   try {
     const sql = {
@@ -2608,8 +2608,7 @@ exports.exportToCollection = async function ({srcCollectionId, dstCollectionId, 
     }
     progressJson.status = 'error'
     progressJson.message = 'Unhandled error'
-    progressJson.error = err
-    progressJson.stack = err?.stack
+    progressJson.requestId = logUnexpectedError({ requestId, context: 'exportToCollection', error: err }).requestId
     progressCb(progressJson)
     return null
   }

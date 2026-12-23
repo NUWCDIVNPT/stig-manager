@@ -116,8 +116,9 @@ const startClone = async () => {
       clone.fail(err)
       // Legacy parity: handled errors (e.g. duplicate name) only mark the
       // notification, but unhandled server errors also open the global error
-      // modal with the full streamed log and copy-to-clipboard.
-      if (errorEvent.error || errorEvent.stack) {
+      // modal with the full streamed log and copy-to-clipboard. The log
+      // carries the requestId that locates the error in the API log.
+      if (errorEvent.message === 'Unhandled error') {
         triggerError({
           message: errorEvent.message || 'Clone failed',
           dstCollectionName: name,
