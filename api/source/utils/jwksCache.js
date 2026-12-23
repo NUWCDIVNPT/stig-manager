@@ -6,9 +6,13 @@ const https = require('node:https')
 const logger = require('./logger')
 
 class JWKSCache extends EventEmitter {
-  constructor({ jwksUri, caCerts, cacheMaxAge = 60000 }) {
+  constructor({ jwksUri, caCerts, cacheMaxAge = 60000, maxUnknownKids = 1000 }) {
     super()
     this.cache = new Map()
+    // kids that were not found in the JWKS, each with the time it expires. The kid comes from
+    // a token that is not verified yet, so the entries are limited in both age and number.
+    this.unknownKids = new Map()
+    this.maxUnknownKids = maxUnknownKids
     this.jwksUri = jwksUri
     this.caCerts = caCerts
     this.cacheMaxAge = Math.min(cacheMaxAge, 2 ** 31 - 1)
@@ -42,34 +46,53 @@ class JWKSCache extends EventEmitter {
     this.emit('keyAdded', kid, key)
   }
 
+  // Remembers a kid that is not in the JWKS, so that presenting it again does not cause another refresh
+  addUnknownKid(kid) {
+    this.removeExpiredUnknownKids()
+    this.unknownKids.delete(kid) // so the entries stay in order of expiration
+    if (this.unknownKids.size >= this.maxUnknownKids) {
+      this.unknownKids.delete(this.unknownKids.keys().next().value)
+    }
+    this.unknownKids.set(kid, Date.now() + this.cacheMaxAge)
+  }
+
+  isUnknownKid(kid) {
+    return this.unknownKids.get(kid) > Date.now()
+  }
+
+  removeExpiredUnknownKids() {
+    const now = Date.now()
+    for (const [kid, expires] of this.unknownKids) {
+      if (expires > now) break
+      this.unknownKids.delete(kid)
+    }
+  }
+
   async refreshCache(retryOnFailure = true) {
     logger.writeInfo('jwksCache', 'refreshing cache', { uri: this.jwksUri })
-    clearTimeout(this.refreshTimeoutId)
     const result = await this.updateCache()
     if (result) {
-      this.refreshTimeoutId = setTimeout(this.refreshCache.bind(this), this.cacheRefreshAge)
+      this.scheduleRefresh(this.cacheRefreshAge)
     }
     else {
       logger.writeError('jwksCache', 'refresh error', { message: 'updateCache returned false' })
-      if (retryOnFailure) this.refreshTimeoutId = setTimeout(this.refreshCache.bind(this), 10000)
+      // Without a retry, any refresh that is already scheduled stays scheduled
+      if (retryOnFailure) this.scheduleRefresh(10000)
     }
     return result
+  }
+
+  scheduleRefresh(delay) {
+    clearTimeout(this.refreshTimeoutId)
+    this.refreshTimeoutId = setTimeout(this.refreshCache.bind(this), delay)
   }
 
   clearAllCache() {
     this.cache.clear()
   }
 
-  clearCacheKeepUnknown() {
-    for (const [kid, key] of this.cache.entries()) {
-      if (key !== 'unknown') {
-        this.cache.delete(kid)
-      }
-    }
-  }
-
   onCacheStale() {
-    this.clearCacheKeepUnknown()
+    this.clearAllCache()
     this.emit('cacheStale', this.cache)
   }
 
@@ -210,7 +233,8 @@ class JWKSCache extends EventEmitter {
           .then(jwks => {
             clearTimeout(this.staleTimeoutId)
             this.staleTimeoutId = setTimeout(this.onCacheStale.bind(this), this.cacheMaxAge)
-            this.clearCacheKeepUnknown()
+            this.clearAllCache()
+            this.removeExpiredUnknownKids()
             const keys = this.extractKeysFromJwks(jwks.keys)
             for (const key of keys) {
               this.setKey(key.kid, key.publicKey)

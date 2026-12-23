@@ -14,7 +14,9 @@ let jwksCache
 let initAttempt = 0
 
 
-// Helper function to safely traverse object properties using dot notation
+// Helper function to safely traverse object properties using dot notation.
+// Returns the value only if it is an array, otherwise an empty array. Callers test the
+// result with includes(), which on a string would match any part of it.
 function getClaimByPath(obj, path = config.oauth.claims.privilegesRaw) {
   if (!obj || !path) return [];
   try {
@@ -25,7 +27,7 @@ function getClaimByPath(obj, path = config.oauth.claims.privilegesRaw) {
       if (value == null) return [];
       value = value[key];
     }
-    return value || [];
+    return Array.isArray(value) ? value : [];
   } catch {
     return [];
   }
@@ -49,22 +51,20 @@ function checkInsecureKid(tokenObj) {
 
 // Helper function to retrieve the signing key
 async function getSigningKey(tokenObj) {
-    let signingKey = jwksCache.getKey(tokenObj.header.kid)
+    const kid = tokenObj.header.kid
+    let signingKey = jwksCache.getKey(kid)
 
-    if (signingKey === null) {
-        const result = await jwksCache.refreshCache(false) // Will not retry on failure
-        if (result) {
-            signingKey = jwksCache.getKey(tokenObj.header.kid)
-        }
-        if (!result || !signingKey) {
-            signingKey = 'unknown'
-            jwksCache.setKey(tokenObj.header.kid, signingKey)
-            logger.writeWarn('auth', 'unknownKid', { kid: tokenObj.header.kid })
+    if (signingKey === null && !jwksCache.isUnknownKid(kid)) {
+        await jwksCache.refreshCache(false) // Will not retry on failure
+        signingKey = jwksCache.getKey(kid)
+        if (signingKey === null) {
+            jwksCache.addUnknownKid(kid)
+            logger.writeWarn('auth', 'unknownKid', { kid })
         }
     }
 
-    if (signingKey === 'unknown') {
-        throw new SmError.SigningKeyNotFoundError(`Signing key unknown for kid: ${tokenObj.header.kid}`)
+    if (signingKey === null) {
+        throw new SmError.SigningKeyNotFoundError(`Signing key unknown for kid: ${kid}`)
     }
 
     return signingKey
@@ -114,7 +114,8 @@ const setupUser = async function (req, res, next) {
                 throw new SmError.AuthorizeError("No token claim mappable to username found")
             }
             
-            const userObject = await UserService.getUserObject(username) ?? {username}
+            // A new user has no row yet, and so no grants
+            const userObject = await UserService.getUserObject(username) ?? {username, grants: {}}
 
             if (userObject.status === 'unavailable') {
                 throw new SmError.UserUnavailableError()
