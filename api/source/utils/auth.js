@@ -99,6 +99,23 @@ const validateToken = async function (req, res, next) {
     }
 }
 
+// Get username from configured claims in token, or fall back through precedence list.
+// Used for both API requests and the log socket, so a token identifies the same user to each.
+function getUsername(tokenPayload) {
+    const usernamePrecedence = [config.oauth.claims.username, "preferred_username", config.oauth.claims.servicename, "azp", "client_id", "clientId"]
+    const username = tokenPayload[usernamePrecedence.find(element => !!tokenPayload[element])]
+    if (username === undefined) {
+        throw new SmError.AuthorizeError("No token claim mappable to username found")
+    }
+    // The username must be a string. Without this check a number, boolean or array would
+    // reach the database lookup of the callers, which matches those types to more than one
+    // stored username (the number 1234 to '1234abc').
+    if (typeof username !== 'string') {
+        throw new SmError.AuthorizeError("Token claim mapped to username is not a string")
+    }
+    return username
+}
+
 // express middleware to setup user object, expects to be called after validateToken()
 const setupUser = async function (req, res, next) {
     try {
@@ -106,19 +123,7 @@ const setupUser = async function (req, res, next) {
             // Get decoded JWT payload from request
             const tokenPayload = req.access_token
     
-            // Get username from configured claims in token, or fall back through precedence list. 
-            const usernamePrecedence = [config.oauth.claims.username, "preferred_username", config.oauth.claims.servicename, "azp", "client_id", "clientId"]
-            const username = tokenPayload[usernamePrecedence.find(element => !!tokenPayload[element])]
-            // If no username found, throw Privilege error
-            if (username === undefined) {
-                throw new SmError.AuthorizeError("No token claim mappable to username found")
-            }
-            // The username must be a string. Without this check a number, boolean or array would
-            // reach the database lookup below, which matches those types to more than one
-            // stored username (the number 1234 to '1234abc').
-            if (typeof username !== 'string') {
-                throw new SmError.AuthorizeError("Token claim mapped to username is not a string")
-            }
+            const username = getUsername(tokenPayload)
 
             // A new user has no row yet, and so no grants
             const userObject = await UserService.getUserObject(username) ?? {username, grants: {}}
@@ -327,6 +332,7 @@ module.exports = {
     validateOauthSecurity, 
     initializeAuth, 
     getClaimByPath,
+    getUsername,
     getGrantedScopes,
     checkInsecureKid,
     decodeToken,

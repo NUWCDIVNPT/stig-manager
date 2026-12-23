@@ -5,14 +5,22 @@ const component = 'logSocket'
 const auth = require('./auth')
 const SmError = require('./error')
 const asyncApiValidator = require('./asyncApiValidator')
+const UserService = require('../service/UserService')
 
 const socketPath = '/socket/log-socket'
+
+// Close code sent when the user of a valid token is refused. The clients do not
+// reconnect, or present the token again, after a code of 4000 or above.
+const userRefusedCloseCode = 4001
 
 class LogSession {
   constructor(ws, validator) {
     this.ws = ws;
     this.validator = validator;
     this.authorized = false;
+    this.stopped = false;
+    this.username = null;
+    this.closeArgs = [];
     this.tokenExp = null;
     this.logForwarding = false;
     this.sessionId = randomUUID();
@@ -33,6 +41,7 @@ class LogSession {
   }
 
   stop = () => {
+    this.stopped = true;
     this.sendClose('Session ending');
     this.disableLogForwarding();
     this.stopHeartbeat();
@@ -47,7 +56,7 @@ class LogSession {
       this.unauthorizedTimerId = null;
     }
 
-    this.ws.close();
+    this.ws.close(...this.closeArgs);
     logger.writeInfo(component, 'session-stop', { sessionId: this.sessionId, message: 'Session stopped' });
   }
 
@@ -79,7 +88,7 @@ class LogSession {
   }
   startHeartbeat = () => {
     this.stopHeartbeat();
-    this.pingIntervalId = setInterval(this.sendPing, this.pingIntervalMs);
+    this.pingIntervalId = setInterval(this.onHeartbeat, this.pingIntervalMs);
   }
 
   stopHeartbeat = () => {
@@ -87,6 +96,11 @@ class LogSession {
       clearInterval(this.pingIntervalId);
       this.pingIntervalId = null;
     }
+  }
+
+  onHeartbeat = () => {
+    this.sendPing();
+    this.recheckUser();
   }
 
   sendPing = () => {
@@ -160,6 +174,67 @@ class LogSession {
     this.sendInfo({ success: true, command: commandData });
   }
 
+  // Rejects if the user is unavailable, or if the lookup fails. A user with no
+  // record yet is allowed, because one is created only by their first API request.
+  checkUserStatus = async (username) => {
+    const user = await UserService.getUserObject(username);
+    if (user?.status === 'unavailable') {
+      throw new SmError.UserUnavailableError();
+    }
+  }
+
+  // Ends an authorized session if its user has become unavailable.
+  // If the lookup fails the session continues and the next heartbeat tries again, so
+  // an admin can watch the log during a database outage. The status cannot be changed
+  // without the database, and the session still ends when its token expires or a new
+  // token is presented, because onAuthorize requires a successful lookup.
+  recheckUser = async () => {
+    if (!this.authorized) return;
+    const username = this.username;
+    try {
+      await this.checkUserStatus(username);
+    } catch (e) {
+      // The session may have ended or changed user during the lookup
+      if (!this.authorized || this.stopped || this.username !== username) return;
+      if (e instanceof SmError.UserUnavailableError) {
+        this.refuseUser(e.message);
+      } else {
+        logger.writeWarn(component, 'user-check-failed', { sessionId: this.sessionId, username, message: e.message });
+      }
+    }
+  }
+
+  // Ends the session of a user whose token is valid but who is not allowed the log stream
+  refuseUser = (logMessage, reason = logMessage) => {
+    this.authorized = false;
+    this.disableLogForwarding();
+    logger.writeWarn(component, 'authorize-failed', { sessionId: this.sessionId, message: logMessage });
+    this.sendUnauthorized('Authorization failed: ' + reason);
+    this.closeArgs = [userRefusedCloseCode, reason];
+    this.stop();
+  }
+
+  // Resolves true if the user of a valid token is allowed. Otherwise ends the session.
+  authorizeUser = async (tokenPayload) => {
+    let username;
+    try {
+      username = auth.getUsername(tokenPayload);
+      await this.checkUserStatus(username);
+    } catch (e) {
+      if (this.stopped) return false;
+      if (e instanceof SmError.SmError) {
+        this.refuseUser(e.detail ?? e.message);
+      } else {
+        // The lookup failed. The error is logged but not sent, it can describe the database.
+        this.refuseUser(e.message, 'User status could not be checked.');
+      }
+      return false;
+    }
+    if (this.stopped) return false; // the connection closed during the lookup
+    this.username = username;
+    return true;
+  }
+
   onAuthorize = async (authData) => {
     // Validate token (format and expiration)
     try {
@@ -176,6 +251,8 @@ class LogSession {
       if (!privileges.includes('admin')) {
         throw new SmError.PrivilegeError();
       }
+
+      if (!await this.authorizeUser(decoded.payload)) return;
 
       // successful authorization
       clearTimeout(this.unauthorizedTimerId);

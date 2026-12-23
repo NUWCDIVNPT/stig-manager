@@ -3,6 +3,7 @@ import MockOidc from '../../../utils/mockOidc.js'
 import WebSocket from 'ws';
 import { expect } from 'chai'
 import { config } from '../testConfig.js'
+import * as utils from '../utils/testUtils.js'
 
 const oidc = new MockOidc({ keyCount: 0, includeInsecureKid: true })
 
@@ -195,6 +196,108 @@ describe('LogStream authorization', async function () {
     socket.ws.close();
   });
 });
+
+describe('LogStream user status', function () {
+  this.timeout(50000)
+  const username = 'logstream-admin'
+  const getToken = (options = {}) => oidc.getToken({ username, privileges: ['admin'], ...options })
+  let userId
+
+  async function setStatus(status) {
+    const res = await utils.executeRequest(`${config.baseUrl}/users/${userId}?elevate=true`, 'PATCH', config.adminToken, { status })
+    expect(res.status).to.equal(200)
+    expect(res.body.status).to.equal(status)
+  }
+
+  // Resolves with the first message that matches, or undefined after the timeout
+  async function waitForMessage(socket, predicate, timeoutMs = 2000) {
+    const end = Date.now() + timeoutMs
+    while (Date.now() < end) {
+      const message = socket.messages.find(predicate)
+      if (message) return message
+      await utils.wait(50)
+    }
+  }
+  const isRefusal = m => m.type === 'authorize' && m.data.state === 'unauthorized' && !!m.data.reason
+  const isAuthorized = m => m.type === 'authorize' && m.data.state === 'authorized'
+
+  async function openStream(token) {
+    const socket = await openSocket()
+    socket.ws.on('close', (code) => { socket.closeCode = code })
+    socket.ws.send(JSON.stringify({ type: 'authorize', data: { token } }))
+    expect(await waitForMessage(socket, isAuthorized), 'authorized message').to.exist
+    socket.ws.send(JSON.stringify({ type: 'command', data: { command: 'stream-start' } }))
+    expect(await waitForMessage(socket, m => m.type === 'info'), 'command response').to.exist
+    return socket
+  }
+
+  // Makes an elevated request and resolves true if the socket is sent its log record
+  async function receivesElevatedRequest(socket) {
+    socket.messages.length = 0
+    await utils.executeRequest(`${config.baseUrl}/users?elevate=true`, 'GET', config.adminToken)
+    const record = await waitForMessage(socket, m => m.type === 'log' && JSON.stringify(m).includes('/api/users?elevate=true'), 1000)
+    return !!record
+  }
+
+  async function expectRefused(token, reason) {
+    const socket = await openSocket()
+    socket.ws.on('close', (code) => { socket.closeCode = code })
+    socket.ws.send(JSON.stringify({ type: 'authorize', data: { token } }))
+    const refusal = await waitForMessage(socket, isRefusal)
+    await utils.wait(200)
+    expect(socket.messages.some(isAuthorized), 'authorized message').to.be.false
+    expect(refusal?.data.reason).to.equal(reason)
+    expect(socket.closeCode).to.equal(4001)
+  }
+
+  before(async function () {
+    await utils.loadAppData()
+    const user = await utils.createUser({ username, collectionGrants: [] })
+    userId = user.userId
+  })
+
+  beforeEach(async function () {
+    await setStatus('available')
+  })
+
+  after(async function () {
+    await utils.loadAppData()
+  })
+
+  it('should refuse a user who is unavailable', async function () {
+    await setStatus('unavailable')
+    await expectRefused(getToken(), 'Authorization failed: User status is "unavailable".')
+  })
+
+  it('should refuse a token without a username', async function () {
+    await expectRefused(getToken({ username: '', name: 'none' }), 'Authorization failed: No token claim mappable to username found')
+  })
+
+  it('should stop an open stream only for a user who becomes unavailable', async function () {
+    const socket = await openStream(getToken())
+    const otherSocket = await openStream(getToken({ username: 'admin' }))
+    expect(await receivesElevatedRequest(socket), 'record while available').to.be.true
+
+    socket.messages.length = 0
+    await setStatus('unavailable')
+    const refusal = await waitForMessage(socket, isRefusal, 35000)
+    expect(refusal?.data.reason).to.equal('Authorization failed: User status is "unavailable".')
+    await utils.wait(200)
+    expect(socket.closeCode).to.equal(4001)
+
+    expect(await receivesElevatedRequest(socket), 'record while unavailable').to.be.false
+    expect(await receivesElevatedRequest(otherSocket), 'record of the other admin').to.be.true
+    otherSocket.ws.close()
+  })
+
+  it('should accept a user who is available again', async function () {
+    await setStatus('unavailable')
+    await setStatus('available')
+    const socket = await openStream(getToken())
+    expect(await receivesElevatedRequest(socket)).to.be.true
+    socket.ws.close()
+  })
+})
 
 
 async function openSocket() {
