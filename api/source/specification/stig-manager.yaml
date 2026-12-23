@@ -607,7 +607,7 @@ paths:
       tags:
         - Collection
       summary: Return a list of Collections accessible to the requester
-      description: ''
+      description: The `metadata` parameter matches only Collections where the requester has the Manage role or above.
       operationId: getCollections
       parameters:
         - $ref: '#/components/parameters/NameQuery'
@@ -7231,8 +7231,9 @@ components:
     CollectionName:
       $ref: '#/components/schemas/String45'
     CollectionProjected:
-      description: >-
-        `settings`, `metadata`, `assets`, `stigs` and `labels` are not included in responses to elevated requests.
+      description: |
+        - `metadata` is included only if the requester has the Manage role or above in the Collection.
+        - `settings`, `metadata`, `assets`, `stigs` and `labels` are not included in responses to elevated requests.
       additionalProperties: false
       type: object
       properties:
@@ -7455,8 +7456,9 @@ components:
         settings:
           $ref: '#/components/schemas/CollectionSettingsRequired'
     CollectionsProjected:
-      description: >-
-        `settings` and `metadata` are not included in responses to elevated requests.
+      description: |
+        - `metadata` is included only if the requester has the Manage role or above in the Collection.
+        - `settings` and `metadata` are not included in responses to elevated requests.
       additionalProperties: false
       type: object
       properties:

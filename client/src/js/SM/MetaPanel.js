@@ -1774,7 +1774,8 @@ SM.MetaPanel.CollectionsMenu = Ext.extend(Ext.menu.Menu, {
     this.superclass().initComponent.call(this)
   },
   isExcluded: function (collection) {
-    return collection.metadata['app.metaExcluded'] === '1'
+    // metadata is present only for Collections the user can manage
+    return collection.metadata?.['app.metaExcluded'] === '1'
   },
   onItemClick: function (item, e) {
     if (item.hideOnClick) { // only the Apply item

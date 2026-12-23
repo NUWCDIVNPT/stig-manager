@@ -56,10 +56,12 @@ describe('GET - Collection', function () {
             const res = await utils.executeRequest(`${config.baseUrl}/collections?metadata=${reference.testCollection.collectionMetadataKey}%3A${reference.testCollection.collectionMetadataValue}`, 'GET', iteration.token)
             expect(res.status).to.eql(200)
             expect(res.body).to.be.an('array')
-            expect(res.body).to.have.lengthOf(distinct.collectionMatch.collectionMetadataMatchCnt)
-            if (distinct.collectionMatch.collectionContainsMatchCnt == 0) {
+            // the metadata filter matches only Collections the requester can manage
+            if (!distinct.canModifyCollection) {
+              expect(res.body).to.have.lengthOf(0)
               return
             }
+            expect(res.body).to.have.lengthOf(distinct.collectionMatch.collectionMetadataMatchCnt)
             const regex  = new RegExp(reference.testCollection.name)
             expect(res.body[0].name).to.match(regex)
             expect(res.body[0].collectionId).to.equal(reference.testCollection.collectionId)

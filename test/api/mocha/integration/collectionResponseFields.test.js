@@ -1,8 +1,10 @@
 /**
  * Which properties Collection responses include, by the requester's Role and by elevation.
  *
- * - The `grants` and `users` projections require the Manage Role or above.
- * - `settings`, `metadata` and the `owners` projection are available to every grantee.
+ * - `metadata` and the `grants` and `users` projections require the Manage Role or above.
+ * - The `metadata` filter of getCollections matches only Collections where the requester has the
+ *   Manage Role or above, so it does not confirm values the requester cannot read.
+ * - `settings` and the `owners` projection are available to every grantee.
  * - Elevated requests manage a Collection's name, description and Grants. They never return
  *   `settings`, `metadata`, or the `assets`, `stigs` and `labels` projections, even when the
  *   requester also has a Grant to the Collection.
@@ -47,19 +49,19 @@ describe('Collection response properties', function () {
           expect(res.status).to.eql(403)
         })
       }
-      it('getCollection returns settings, metadata and the other projections', async function () {
+      it('getCollection returns settings and the other projections, without metadata', async function () {
         const projections = ['assets', 'owners', 'statistics', 'stigs', 'labels']
         const res = await request(`/collections/${collectionId}?${projectionQuery(projections)}`, 'GET', token)
         expect(res.status).to.eql(200)
-        expect(res.body).to.have.all.keys('collectionId', 'name', 'description', 'settings', 'metadata', ...projections)
+        expect(res.body).to.have.all.keys('collectionId', 'name', 'description', 'settings', ...projections)
         expect(res.body.settings).to.have.property('fields')
         expect(res.body.owners).to.have.lengthOf(reference.testCollection.owners.length)
       })
-      it('getCollections returns settings and metadata', async function () {
+      it('getCollections returns settings, without metadata', async function () {
         const res = await request('/collections?projection=owners', 'GET', token)
         expect(res.status).to.eql(200)
         const collection = res.body.find(c => c.collectionId === collectionId)
-        expect(collection).to.have.all.keys('collectionId', 'name', 'description', 'settings', 'metadata', 'owners')
+        expect(collection).to.have.all.keys('collectionId', 'name', 'description', 'settings', 'owners')
         expect(collection.settings).to.have.property('fields')
       })
     })
@@ -84,6 +86,54 @@ describe('Collection response properties', function () {
       })
     })
   }
+
+  describe('Role differs between Collections', function () {
+    let managed
+
+    before(async function () {
+      managed = await utils.createTempCollection({
+        name: `managed-${utils.getUUIDSubString()}`,
+        metadata: { key: 'value' },
+        grants: [
+          { userId: '1', roleId: 4 },
+          { userId: iterations.find(i => i.name === 'lvl1').userId, roleId: 3 }
+        ]
+      })
+    })
+    after(async function () {
+      await utils.deleteCollection(managed.collectionId)
+    })
+
+    it('getCollections decides on metadata for each Collection separately', async function () {
+      const res = await request('/collections', 'GET', tokenOf('lvl1'))
+      expect(res.status).to.eql(200)
+      expect(res.body.find(c => c.collectionId === managed.collectionId).metadata).to.eql({ key: 'value' })
+      expect(res.body.find(c => c.collectionId === collectionId)).to.not.have.property('metadata')
+    })
+    it('the metadata filter matches only Collections the requester can manage', async function () {
+      // lvl1 has a Grant to both Collections, and manages only one
+      const { collectionMetadataKey, collectionMetadataValue } = reference.testCollection
+      const unmanaged = await request(`/collections?metadata=${collectionMetadataKey}%3A${collectionMetadataValue}`, 'GET', tokenOf('lvl1'))
+      expect(unmanaged.status).to.eql(200)
+      expect(unmanaged.body).to.eql([])
+
+      const res = await request('/collections?metadata=key%3Avalue', 'GET', tokenOf('lvl1'))
+      expect(res.status).to.eql(200)
+      expect(res.body.map(c => c.collectionId)).to.eql([managed.collectionId])
+    })
+    it('the metadata filter matches nothing when the requester manages no Collection', async function () {
+      const { collectionMetadataKey, collectionMetadataValue } = reference.testCollection
+      const res = await request(`/collections?metadata=${collectionMetadataKey}%3A${collectionMetadataValue}`, 'GET', tokenOf('lvl2'))
+      expect(res.status).to.eql(200)
+      expect(res.body).to.eql([])
+    })
+    it('the metadata filter still matches for a Manage user', async function () {
+      const { collectionMetadataKey, collectionMetadataValue } = reference.testCollection
+      const res = await request(`/collections?metadata=${collectionMetadataKey}%3A${collectionMetadataValue}`, 'GET', tokenOf('lvl3'))
+      expect(res.status).to.eql(200)
+      expect(res.body.map(c => c.collectionId)).to.include(collectionId)
+    })
+  })
 
   describe('elevated requests', function () {
     let ungranted
@@ -121,6 +171,11 @@ describe('Collection response properties', function () {
       const res = await request(`/collections/${collectionId}?elevate=true&${projectionQuery(allProjections)}`, 'GET', adminToken)
       expect(res.status).to.eql(200)
       expectManagementPropertiesOnly(res.body, ['grants', 'users', 'owners', 'statistics'])
+    })
+    it('the getCollections metadata filter does not match a Collection with no Grant', async function () {
+      const res = await request('/collections?elevate=true&metadata=key%3Avalue', 'GET', adminToken)
+      expect(res.status).to.eql(200)
+      expect(res.body.map(c => c.collectionId)).to.not.include(ungranted.collectionId)
     })
     it('getCollections omits content for every Collection', async function () {
       const res = await request('/collections?elevate=true&projection=owners&projection=statistics', 'GET', adminToken)

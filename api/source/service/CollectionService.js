@@ -11,8 +11,10 @@ const _this = this
 const contentProjections = ['assets', 'stigs', 'labels']
 
 /**
- * Query a single Collection. Elevated requests omit `settings`, `metadata` and the content
- * projections, regardless of any Grant the requester holds.
+ * Query a single Collection. The properties returned depend on the requester:
+ * - `metadata` requires the Manage Role or above.
+ * - Elevated requests omit `settings`, `metadata` and the content projections, regardless of
+ *   any Grant the requester holds.
  * Callers must verify the requester's Role before requesting the `grants` or `users` projections.
  **/
 exports.queryCollection = async function ({collectionId, projections = [], elevate = false, grants = {}}) {
@@ -31,7 +33,10 @@ exports.queryCollection = async function ({collectionId, projections = [], eleva
     'c.description'
   ]
   if (!elevate) {
-    columns.push('c.settings', 'c.metadata')
+    columns.push('c.settings')
+    if (requesterRole >= Security.ROLES.Manage) {
+      columns.push('c.metadata')
+    }
   }
   const joins = ['enabled_collection c']
 
@@ -277,7 +282,9 @@ exports.queryCollection = async function ({collectionId, projections = [], eleva
 
 /**
 Generalized queries for collection(s).
-Elevated requests omit `settings` and `metadata`.
+Elevated requests omit `settings` and `metadata`. Otherwise, `metadata` is included only for
+Collections where the requester has the Manage Role or above. The `metadata` filter matches
+only those Collections, elevated or not, so it does not confirm values the requester cannot read.
 **/
 exports.queryCollections = async function ({projections = [], filter = {}, elevate = false, grants = {}, userId = ''}) {  
     const collectionIdsGranted = Object.keys(grants)
@@ -428,6 +435,12 @@ exports.queryCollections = async function ({projections = [], filter = {}, eleva
       predicates.binds.push( filter.name )
     }
     if ( filter.metadata ) {
+      const collectionIdsManaged = collectionIdsGranted.filter(id => grants[id].roleId >= Security.ROLES.Manage)
+      if (!collectionIdsManaged.length) {
+        return []
+      }
+      predicates.statements.push('c.collectionId IN (?)')
+      predicates.binds.push( collectionIdsManaged )
       for (const pair of filter.metadata) {
         const [key, value] = pair.split(/:(.*)/s)
         predicates.statements.push('JSON_CONTAINS(c.metadata, ?, ?)')
@@ -445,6 +458,13 @@ exports.queryCollections = async function ({projections = [], filter = {}, eleva
 
     const sql = dbUtils.makeQueryString({ctes, columns, joins, predicates, orderBy, format: true})
     const [rows] = await dbUtils.pool.query(sql)
+    if (!elevate) {
+      for (const row of rows) {
+        if (grants[row.collectionId].roleId < Security.ROLES.Manage) {
+          delete row.metadata
+        }
+      }
+    }
     return rows  
 }
 
