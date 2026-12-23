@@ -1678,6 +1678,12 @@ exports.updateAsset = async function( {assetId, body, currentCollectionId, trans
             `DELETE FROM collection_grant_acl WHERE assetId = ?`,
             [assetId]
           )  
+          // A rule can only target an Asset in its own Collection. Delete the rules, because
+          // one without its target would apply to every Asset in the Collection.
+          await connection.query(
+            `DELETE FROM review_aging_rule WHERE assetId = ?`,
+            [assetId]
+          )
           const sqlGetAssetLabels = `SELECT name, description, color FROM collection_label_asset_map inner join collection_label using (clId) WHERE assetId = ?`
           const [assetLabels] = await connection.query(sqlGetAssetLabels, [assetId])
           

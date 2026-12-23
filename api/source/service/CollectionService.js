@@ -3039,6 +3039,9 @@ exports._reviewAgingConfigValidate = async function (collectionId, config) {
   return { pass: config, fail: [] }
 }
 
+// Rules that target an Asset which was deleted, or is no longer in the Collection, are omitted.
+// They match no Reviews. If returned without their Asset, a client could send them back with
+// a wider scope.
 exports.getCollectionReviewAgingConfig = async function (collectionId) {
   const sql = `
     SELECT
@@ -3067,9 +3070,10 @@ exports.getCollectionReviewAgingConfig = async function (collectionId) {
         ELSE NULL
       END AS target
     FROM review_aging_rule rar
-    LEFT JOIN enabled_asset a ON rar.assetId = a.assetId
+    LEFT JOIN enabled_asset a ON rar.assetId = a.assetId AND rar.collectionId = a.collectionId
     LEFT JOIN collection_label cl ON rar.clId = cl.clId
     WHERE rar.collectionId = ?
+      AND (rar.assetId IS NULL OR a.assetId IS NOT NULL)
     ORDER BY rar.ordinal`
 
   const [rows] = await dbUtils.pool.query(sql, [collectionId])
