@@ -382,6 +382,27 @@ module.exports.getUserAssetStigAccess = async function ({assetId, benchmarkId, g
 }
 
 /**
+ * Determines whether a grant's effective ACL allows access to at least one STIG assigned to an Asset.
+ * Applies to grants with the Restricted role, which have no default access.
+ * @param {Object} param0
+ * @param {string} param0.assetId
+ * @param {Object} param0.grant
+ * @returns {Promise<boolean>}
+ */
+module.exports.isAssetInEffectiveAcl = async function ({assetId, grant}) {
+  const sql = `with ${_this.cteAclEffective({grantIds: grant.grantIds})} select
+    sa.assetId
+  from
+    stig_asset_map sa
+    inner join cteAclEffective cae on sa.saId = cae.saId
+  where
+    sa.assetId = ?
+  limit 1`
+  const [rows] = await _this.pool.query(sql, [assetId])
+  return rows.length > 0
+}
+
+/**
  * updateStatsAssetStig
  * @param {PoolConnection} connection 
  * @param {Object} param1 
