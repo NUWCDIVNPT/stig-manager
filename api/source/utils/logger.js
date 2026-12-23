@@ -251,7 +251,7 @@ function trackOperationStats(operationId, durationMs, res) {
 
   // errors
   if (res.statusCode >= 500) {
-    const code = res.errorBody?.code || 'nocode'
+    const code = res.errorCode || res.errorBody?.code || 'nocode'
     stats.errors[code] = (stats.errors[code] || 0) + 1
   }
 

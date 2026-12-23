@@ -6947,11 +6947,10 @@ components:
       properties:
         collection:
           $ref: '#/components/schemas/CollectionProjected'
-        error:
-          type: object
         message:
           type: string
-        stack:
+        requestId:
+          description: Present when message is "Unhandled error". Identifies the API log entry that records the error.
           type: string
         stage:
           enum:
@@ -7030,11 +7029,10 @@ components:
               type: integer
             stigsMapped:
               type: integer
-        error:
-          type: object
         message:
           type: string
-        stack:
+        requestId:
+          description: Present when message is "Unhandled error". Identifies the API log entry that records the error.
           type: string
         stage:
           enum:
@@ -7617,10 +7615,13 @@ components:
     Error:
       type: object
       properties:
+        code:
+          type: string
         detail: {}
         error:
           type: string
-        stack:
+        requestId:
+          description: Returned with unexpected errors (status 500) in place of their details. Identifies the API log entry that records the error.
           type: string
     FindingProjected:
       additionalProperties: false

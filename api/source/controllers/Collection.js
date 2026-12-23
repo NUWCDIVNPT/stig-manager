@@ -10,6 +10,7 @@ const UserService = require(`../service/UserService`)
 const Serialize = require(`../utils/serializers`)
 const Security = require('../utils/roles')
 const SmError = require('../utils/error')
+const { isUnexpectedError, logUnexpectedError } = require('../utils/unexpectedError')
 const Archiver = require('archiver')
 const {XMLBuilder} = require("fast-xml-parser")
 const {escapeForXml} = require('../utils/escape')
@@ -777,7 +778,8 @@ async function postArchiveByCollection ({format = 'ckl-mono', req, res, parsedRe
   }
 
   zip.on('error', function (e) {
-    manifest.errors.push({message: e.message, stack: e.stack})
+    const { error: message, requestId } = logUnexpectedError({ requestId: req.requestId, context: 'postArchiveByCollection', error: e })
+    manifest.errors.push({ message, requestId })
     manifest.errorCount += 1
   })
   for (const arg of parsedRequest.assetStigArguments) {
@@ -814,7 +816,13 @@ async function postArchiveByCollection ({format = 'ckl-mono', req, res, parsedRe
       manifest.memberCount += 1
     }
     catch (e) {
-      arg.error = {message: e.message, stack: e.stack}
+      if (isUnexpectedError(e)) {
+        const { error: message, requestId } = logUnexpectedError({ requestId: req.requestId, context: 'postArchiveByCollection', error: e })
+        arg.error = { message, requestId }
+      }
+      else {
+        arg.error = { message: e.message }
+      }
       manifest.errors.push(arg)
       manifest.errorCount += 1
     }
@@ -1078,7 +1086,8 @@ module.exports.cloneCollection = async function (req, res, next) {
         description: req.body.description,
         options, 
         svcStatus: res.svcStatus,
-        progressCb
+        progressCb,
+        requestId: req.requestId
       })
       if (cloned) {
         // // hack the existing userObject
@@ -1123,7 +1132,8 @@ module.exports.exportToCollection = async function (req, res, next) {
       assetStigArguments: parsedRequest.assetStigArguments,
       userObject: req.userObject, 
       progressCb,
-      svcStatus: res.svcStatus
+      svcStatus: res.svcStatus,
+      requestId: req.requestId
     })
     res.end()
   }
