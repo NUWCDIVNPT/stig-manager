@@ -878,8 +878,8 @@ exports.getAppInfo = async function(options = {}) {
 
   // Count the users who have seen each Vue client tour. Only that client records
   // tours, so this indicates how many users have worked in it. "none" counts the
-  // users with no recorded tour.
-  const userTourCounts = { none: 0 }
+  // users with no recorded tour. Users can record any tour id, so the object has no prototype.
+  const userTourCounts = Object.assign(Object.create(null), { none: 0 })
   for (const user of userInfo) {
     const tourIds = Object.keys(user.tours)
     if (tourIds.length === 0) {

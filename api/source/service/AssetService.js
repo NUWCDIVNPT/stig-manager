@@ -1693,11 +1693,12 @@ exports.updateAsset = async function( {assetId, body, currentCollectionId, trans
           if (assetLabels.length) {
             const sqlGetCollectionLabels = `SELECT clId, name, description, color FROM collection_label WHERE collectionId = ?`
             const [collectionLabels] = await connection.query(sqlGetCollectionLabels, [transferring.newCollectionId])
-            const collectionLabelNames = collectionLabels.reduce( (a,v) => {a[v.name] = v; return a}, {})
+            const collectionLabelsByName = new Map(collectionLabels.map(label => [label.name, label]))
             
             for (const assetLabel of assetLabels) {
-              if (collectionLabelNames[assetLabel.name]) {
-                await connection.query(`INSERT into collection_label_asset_map (assetId, clId) VALUES (?,?)`, [assetId, collectionLabelNames[assetLabel.name].clId])
+              const collectionLabel = collectionLabelsByName.get(assetLabel.name)
+              if (collectionLabel) {
+                await connection.query(`INSERT into collection_label_asset_map (assetId, clId) VALUES (?,?)`, [assetId, collectionLabel.clId])
               }
               else {
                 const [resultInsert] = await connection.query(`INSERT INTO collection_label (collectionId, name, description, color, uuid) VALUES (?, ?, ?, ?, UUID_TO_BIN(UUID(),1))`, 

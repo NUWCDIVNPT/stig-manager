@@ -235,9 +235,11 @@ function trackOperationStats(operationId, durationMs, res) {
       totalResLength: 0,
       minResLength: Infinity,
       maxResLength: 0,
-      clients: {},
-      users: {},
-      errors: {}
+      // These are keyed by values the API does not choose, so they have no prototype. On a plain
+      // object, a key such as __proto__ would reach the prototype that all objects share.
+      clients: Object.create(null),
+      users: Object.create(null),
+      errors: Object.create(null)
     }
     if (acceptsRequestBody) {
       requestStats.operationIds[operationId].totalReqLength = 0
@@ -302,10 +304,12 @@ function trackOperationStats(operationId, durationMs, res) {
     stats.elevatedRequests = (stats.elevatedRequests || 0) + 1
   }
 
-  // If projections are defined, track stats for each projection
-  if (res.req.query?.projection?.length > 0) {
-    stats.projections = stats.projections || {}
-    for (const projection of res.req.query.projection) {
+  // If projections are defined, track stats for each projection. A refused request can carry any
+  // projection value, and each new value would stay in memory, so its projections are not tracked.
+  if (res.statusCode < 400 && res.req.query?.projection?.length > 0) {
+    stats.projections = stats.projections || Object.create(null)
+    // An operation can define projection as a single value instead of an array
+    for (const projection of [res.req.query.projection].flat()) {
       // Ensure the projection stats object exists
       stats.projections[projection] = stats.projections[projection] || {
         totalRequests: 0,
