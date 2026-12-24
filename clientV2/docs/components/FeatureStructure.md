@@ -27,6 +27,17 @@ Large features nest sub-features with the same layout (e.g. `AppManagement/Users
 *   **Scalability:** The `components` folder prevents the feature root from getting cluttered.
 *   **Separation of Concerns:** Logic lives in `composables`, data fetching in `api`, and UI in `components`.
 
+## Import Paths
+
+`@/` points to `src/` and works in the app, the tests and the editor. Use it for files outside your feature, and relative paths for files inside it:
+
+```javascript
+import { useAsyncState } from '@/shared/composables/useAsyncState.js'
+import { fetchMetrics } from '../api/myFeatureApi.js'
+```
+
+Many older files still reach `shared/` with long relative paths (`../../../../shared/...`). Switch them when you are already editing the file.
+
 ## Patterns to Avoid (What NOT To Do)
 
 ### ❌ 1. Grouping by File Type globally
