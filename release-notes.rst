@@ -1,3 +1,30 @@
+1.6.25
+-------
+
+Changes:
+
+  - (Security) The API now checks the access token before it reads the body of a request, and does not read the body of a request without a valid token. This fixes a vulnerability that let requests without a token use up the API's memory. See Note 1 and Note 3.
+  - (Security) A refused request can no longer change or add to the usage statistics the API keeps for ``projection`` values. This fixes a vulnerability that let one request without a token stop all users from saving. See Note 1.
+  - (Security) The Update Aged Reviews job now passes the Benchmark ID of a rule to the database separately from the SQL statement. This fixes an SQL injection vulnerability that could affect reviews in other collections. See Note 1 and Note 2.
+  - (Security) The ``collectionGrants`` projection of a user group now requires an elevated request, as the ``collections`` projection does. See Note 1 and Note 3.
+  - (API) The API now accepts an uploaded file only for a STIG import by an Application Manager, with one file and no text fields. See Note 3.
+  - (API) The Update Aged Reviews job now skips an asset that has left the rule's collection when the job reaches its reviews.
+  - (API) A long database error in one collection no longer ends a run of the Update Aged Reviews job before it reaches the remaining collections.
+  - (API) An asset with a label named after a JavaScript object property, such as ``constructor``, can now be transferred to another collection.
+  - (API) The ``projections`` counts in Application Info now include only successful requests, and count a single value once instead of once for each letter.
+  - (Tests) Added tests for each security fix.
+
+Note 1: SECURITY ADVISORY: STIG Manager 1.6.24 and earlier have four vulnerabilities that this release fixes. The first two do not require an account, only network access to the API. All deployments should update to this release. The advisories list the affected versions and describe the impact, the workarounds, and how to check for signs of exploitation:
+
+  - Large requests without a token could use up the API's memory. See https://github.com/NUWCDIVNPT/stig-manager/security/advisories/GHSA-wxqf-4m3q-vf6r.
+  - One request without a token could stop all users from saving until the API was restarted. See https://github.com/NUWCDIVNPT/stig-manager/security/advisories/GHSA-qq48-fp49-5q94.
+  - A Review Aging rule could delete, change or read reviews in other collections. See https://github.com/NUWCDIVNPT/stig-manager/security/advisories/GHSA-8qfv-94p5-vqfv.
+  - Any signed-in user could list the collections granted to every user group. See https://github.com/NUWCDIVNPT/stig-manager/security/advisories/GHSA-rqfv-hgrf-9vgj.
+
+Note 2: This release includes a database migration that replaces three stored procedures. It does not change stored data, and STIGs do not need to be imported again.
+
+Note 3: These changes may affect integrations. A client that requests the ``collectionGrants`` projection of a user group must add ``elevate=true`` and use the token of an Application Manager, or it will receive a 403 response. A request without an access token now receives a 401 response even if its body is invalid; some received a 400 before. A client that imports a STIG must send the file in the ``importFile`` field and no other fields.
+
 1.6.24
 -------
 
