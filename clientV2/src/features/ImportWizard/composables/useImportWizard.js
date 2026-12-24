@@ -1,4 +1,5 @@
 import { ref } from 'vue'
+import { useGlobalError } from '../../../shared/composables/useGlobalError.js'
 import { useFileParsing } from './useFileParsing.js'
 import { useFileQueue } from './useFileQueue.js'
 import { useImportCollection } from './useImportCollection.js'
@@ -8,6 +9,7 @@ import { useImportOptions } from './useImportOptions.js'
 const LARGE_BATCH_THRESHOLD = 250
 
 export function useImportWizard({ collectionId, createObjects = true, canUpdateAssetProps = true, onImported } = {}) {
+  const { triggerError } = useGlobalError()
   const step = ref('fileQueue')
   const awaitingParseConfirmation = ref(false)
 
@@ -70,7 +72,15 @@ export function useImportWizard({ collectionId, createObjects = true, canUpdateA
   }
 
   async function runParsing() {
-    await parser.startParsing()
+    try {
+      await parser.startParsing()
+    }
+    catch (err) {
+      // Back to the file list, which still holds the files, so Continue tries again
+      step.value = 'fileQueue'
+      triggerError(err)
+      return
+    }
 
     if (parser.parseResults.value.errors.length > 0 || parser.parseResults.value.hasDuplicates) {
       step.value = 'errorsWarnings'
