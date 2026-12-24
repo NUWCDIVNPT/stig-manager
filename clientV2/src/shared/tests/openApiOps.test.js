@@ -66,6 +66,16 @@ describe('OpenApiOps URL building', () => {
     expect(url).toBe('http://localhost/api/stigs/VMware%20Aria%20Operations%208.x%20Apache')
   })
 
+  it('encodes reserved characters in path-param values', () => {
+    const url = ops.getUrl('getStig', { benchmarkId: 'a/b?c#d%e' })
+    expect(url).toBe('http://localhost/api/stigs/a%2Fb%3Fc%23d%25e')
+  })
+
+  it('throws on a param the operation does not define', () => {
+    expect(() => ops.getUrl('getFindings', { benchmarkID: 'CAN_Ubuntu' }))
+      .toThrow('parameter benchmarkID not defined for getFindings')
+  })
+
   it('omits the ? when there are no query params', () => {
     const url = ops.getUrl('getStig', { benchmarkId: 'CAN_Ubuntu' })
     expect(url).toBe('http://localhost/api/stigs/CAN_Ubuntu')
