@@ -1,3 +1,17 @@
+1.6.24
+-------
+
+Changes:
+
+  - (Security) The legacy web client now checks and encodes the key of a stored attachment before using it in a request. This fixes a vulnerability that could make a user delete an asset or a collection by removing a crafted attachment. See Note 1.
+  - (UI) In the legacy web client, the Attachments Archive export now leaves out an attachment with unusable data instead of failing. See Note 2.
+  - (UI) The legacy web client now encodes STIG and rule identifiers in all request URLs.
+  - (UI) clientV2: API request paths are now encoded, and a request with an unknown parameter is rejected instead of being sent without it.
+
+Note 1: SECURITY ADVISORY: STIG Manager 1.6.23 and earlier have a vulnerability that this release fixes. It requires a valid account with write access to a review, and another user who removes the crafted attachment. All deployments should update to this release. The advisory describes the impact, the workarounds, and how to check for signs of exploitation. See https://github.com/NUWCDIVNPT/stig-manager/security/advisories/GHSA-rv6j-59w8-xv2j.
+
+Note 2: File names in the archive now have reserved characters replaced, as in the client's other downloads. For example, ``a:b.png`` is written as ``a&colon;b.png``.
+
 1.6.23
 -------
 
