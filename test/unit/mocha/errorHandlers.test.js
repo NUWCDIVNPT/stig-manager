@@ -25,9 +25,9 @@ describe('error handler response bodies', () => {
 
   before(async () => {
     const app = express()
-    // Same order as bootstrap/middlewares.js: multer runs before the request logger
-    app.use(multer({ storage: multer.memoryStorage(), limits: { fileSize: 16 } }).single('importFile'))
+    // Same order as bootstrap/middlewares.js: the request logger runs before multer
     app.use(logger.requestLogger)
+    app.use(multer({ storage: multer.memoryStorage(), limits: { fileSize: 16 } }).single('importFile'))
     const routes = {
       plain: () => { throw new Error('connect ECONNREFUSED db.internal.example:3306') },
       dup: () => {
@@ -136,7 +136,7 @@ describe('error handler response bodies', () => {
     expect(body).to.not.have.property('stack')
   })
 
-  describe('multer errors (no token needed: multer runs before auth)', () => {
+  describe('multer errors', () => {
     function form(field, size) {
       const fd = new FormData()
       fd.append(field, new Blob(['x'.repeat(size)]), 'f.ckl')

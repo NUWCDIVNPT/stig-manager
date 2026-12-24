@@ -20,12 +20,11 @@ function configureMiddleware(app) {
     app.set('query parser', 'simple')
 
     const middlewareConfigFunctions = [
-      configureMulter,
-      configureExpress,
       configureCors,
       configureLogging,
       configureServiceCheck,
       configureAuth,
+      configureBodyParsers, // must follow configureAuth
       configureOpenApi,
       configureErrorHandlers,
   ]
@@ -37,17 +36,6 @@ function configureMiddleware(app) {
   }
 
   logger.writeInfo('middleware', 'bootstrap', { message: 'middleware configured' })
-}
-
-function configureMulter(app) {
-    let storage =  multer.memoryStorage()
-    const upload = multer({ 
-      storage,
-      limits: {
-        fileSize: parseInt(config.http.maxUpload)
-      }
-    })
-    app.use(upload.single('importFile'))
 }
 
 function configureCors(app) {
@@ -80,12 +68,36 @@ function configureAuth(app) {
   app.use('/api', auth.setupUser)
 }
 
-function configureExpress(app) {
-    app.use(express.urlencoded( {extended: true}))
-    app.use(express.json({
-        strict: false, // allow root to be any JSON value, per https://datatracker.ietf.org/doc/html/rfc7159#section-2
-        limit: parseInt(config.http.maxJsonBody)
-    })) //Handle JSON request body
+// Request bodies are held in memory, so they are read only for requests that may send one.
+// A request whose body is not read here continues to the OpenAPI middleware, which refuses it.
+function configureBodyParsers(app) {
+  const bodyParsers = express.Router()
+
+  // Without a validated token, skip every parser. Operations that need no token accept no body.
+  bodyParsers.use((req, res, next) => next(req.access_token ? undefined : 'router'))
+
+  bodyParsers.use(express.urlencoded({ extended: true }))
+  bodyParsers.use(express.json({
+    strict: false, // allow root to be any JSON value, per https://datatracker.ietf.org/doc/html/rfc7159#section-2
+    limit: parseInt(config.http.maxJsonBody)
+  }))
+
+  // importBenchmark is the only operation that accepts multipart/form-data, and it requires
+  // elevate=true, which setupUser has already refused to users who are not admins.
+  const upload = multer({
+    storage: multer.memoryStorage(),
+    limits: {
+      fileSize: parseInt(config.http.maxUpload),
+      files: 1,
+      fields: 0 // fileSize does not apply to text fields
+    }
+  })
+  bodyParsers.post('/stigs',
+    (req, res, next) => next(req.query.elevate === 'true' ? undefined : 'router'),
+    upload.single('importFile')
+  )
+
+  app.use('/api', bodyParsers)
 }
 
 function configureOpenApi(app) {

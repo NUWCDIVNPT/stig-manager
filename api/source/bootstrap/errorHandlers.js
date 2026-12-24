@@ -12,9 +12,8 @@ function configureErrorHandlers(app) {
   const eovPath = path.dirname(require.resolve('express-openapi-validator'))
   const eovErrors = require(path.join(eovPath, 'framework', 'types.js'))
   app.use((err, req, res, next) => {
-    // multer runs before the request logger and auth, so its errors (wrong
-    // field name, file too large) arrive here unauthenticated and without a
-    // requestId. They describe the caller's request, so report them as 400.
+    // multer errors (wrong field name, file too large) describe the caller's
+    // request, so report them as 400.
     if (err instanceof multer.MulterError) {
       err = new smErrors.ClientError(err.field ? `${err.message}: ${err.field}` : err.message)
     }

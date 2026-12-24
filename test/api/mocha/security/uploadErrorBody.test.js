@@ -1,15 +1,15 @@
 /**
- * Security Regression Tests: error responses before authentication
+ * Security Regression Tests: upload error responses
  *
- * The multipart upload middleware (multer) runs before the request logger and
- * before token validation. A multipart request with an unexpected file field
- * name, sent with no token, used to reach the error handler as an error with no
- * status, which returned HTTP 500 with the error's stack trace in the body.
+ * A multipart request with an unexpected file field name used to reach the error
+ * handler as an error with no status, which returned HTTP 500 with the error's
+ * stack trace in the body, even to a caller with no token.
  *
  * CORRECT BEHAVIOUR
  * -----------------
- * Upload errors describe the caller's request and are returned as 400 with the
- * multer message as detail. No response body carries a stack trace.
+ * A request with no token is refused with 401 whatever its body contains. For a
+ * caller who may upload, upload errors describe the request and are returned as
+ * 400 with the multer message as detail. No response body carries a stack trace.
  */
 
 import { config } from '../testConfig.js'
@@ -21,10 +21,23 @@ function multipart(field) {
   return form
 }
 
-describe('Error responses before authentication', () => {
-  it('returns 400 without a stack for an unexpected upload field, with no token', async () => {
-    const res = await fetch(`${config.baseUrl}/collections/1/reviews`, {
+describe('Upload error responses', () => {
+  for (const field of ['notImportFile', 'importFile']) {
+    it(`requires a token when the upload field is ${field}`, async () => {
+      const res = await fetch(`${config.baseUrl}/collections/1/reviews`, {
+        method: 'POST',
+        body: multipart(field)
+      })
+      const body = await res.json()
+      expect(res.status).to.equal(401)
+      expect(body).to.not.have.property('stack')
+    })
+  }
+
+  it('returns 400 without a stack for an unexpected upload field', async () => {
+    const res = await fetch(`${config.baseUrl}/stigs?elevate=true`, {
       method: 'POST',
+      headers: { Authorization: `Bearer ${config.adminToken}` },
       body: multipart('notImportFile')
     })
     const body = await res.json()
@@ -33,15 +46,5 @@ describe('Error responses before authentication', () => {
     expect(body).to.have.all.keys('error', 'detail')
     expect(body.error).to.equal('Incorrect request.')
     expect(body.detail).to.match(/: notImportFile$/)
-  })
-
-  it('still requires a token when the upload field is correct', async () => {
-    const res = await fetch(`${config.baseUrl}/collections/1/reviews`, {
-      method: 'POST',
-      body: multipart('importFile')
-    })
-    const body = await res.json()
-    expect(res.status).to.equal(401)
-    expect(body).to.not.have.property('stack')
   })
 })
