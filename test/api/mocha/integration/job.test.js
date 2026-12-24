@@ -1,6 +1,7 @@
 import { config } from '../testConfig.js'
 import * as utils from '../utils/testUtils.js'
 import { expect } from 'chai'
+import { readFileSync } from 'node:fs'
 
 const user = {
   name: "admin",
@@ -1010,6 +1011,97 @@ describe('Task tests', function () {
       for (const review of reviewsRes.body) {
         expect(review.result).to.eql('notchecked')
       }
+    })
+
+    describe('STIGs whose benchmarkId contains SQL syntax', function () {
+      const otherCollectionId = '83'
+      const targetAssetId = '42'
+      const labelId = '755b8a28-9a68-11ec-b1bc-0242ac110002' // applied to assets 42 and 62
+      const conditionId = "X' OR 1=1 #"
+      const backslashId = "X\\' OR 1=1 #"
+      const noQuoteId = 'OR 1=1 #\\' // the backslash escapes a closing quote
+      const errorId = "X' OR GTID_SUBSET((SELECT name FROM collection LIMIT 1),1)#"
+      const apostropheId = "O'Brien_STIG"
+
+      // Imports a copy of the VPN SRG test STIG with the given benchmarkId
+      async function importStigAs(benchmarkId) {
+        const xml = readFileSync(new URL('../../form-data-files/U_VPN_SRG_V1R1_Manual-xccdf.xml', import.meta.url), 'utf-8')
+          .replace('id="VPN_SRG_TEST"', () => `id="${benchmarkId}"`)
+        const formData = new FormData()
+        formData.append('importFile', new Blob([xml], { type: 'text/xml' }), 'test-xccdf.xml')
+        const res = await fetch(`${config.baseUrl}/stigs?elevate=true&clobber=true`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${user.token}` },
+          body: formData
+        })
+        expect(res.status).to.eql(200)
+        expect((await res.json()).benchmarkId).to.eql(benchmarkId)
+      }
+
+      async function getReviewStates(id) {
+        const res = await utils.executeRequest(`${config.baseUrl}/collections/${id}/reviews`, 'GET', user.token)
+        expect(res.status).to.eql(200)
+        return res.body
+          .map(r => `${r.assetId} ${r.ruleId} ${r.status.label}`)
+          .sort((a, b) => a.localeCompare(b))
+      }
+
+      async function getOutput() {
+        const res = await utils.executeRequest(outputUrl, 'GET', user.token)
+        expect(res.status).to.eql(200)
+        return res.body
+      }
+
+      for (const [shape, target] of [
+        ['benchmarkId', {}],
+        ['assetId and benchmarkId', { assetId: targetAssetId }],
+        ['labelId and benchmarkId', { labelId }]
+      ]) {
+        for (const benchmarkId of [conditionId, backslashId, noQuoteId, errorId]) {
+          it(`should change no reviews when no asset has the STIG ${benchmarkId} (target ${shape})`, async function () {
+            await importStigAs(benchmarkId)
+            const before = [await getReviewStates(collectionId), await getReviewStates(otherCollectionId)]
+            const seqsBefore = (await getOutput()).map(o => o.seq)
+            await runAgingWithConfig([{
+              triggerField: 'ts',
+              triggerInterval: 3600,
+              triggerAction: 'delete',
+              target: { ...target, benchmarkId },
+              enabled: true
+            }])
+            expect([await getReviewStates(collectionId), await getReviewStates(otherCollectionId)]).to.eql(before)
+            const output = (await getOutput()).filter(o => !seqsBefore.includes(o.seq))
+            expect(output.filter(o => o.type === 'error').map(o => o.message)).to.eql([])
+            expect(output.map(o => o.message)).to.include('rule ordinal 0: found 0 reviews to delete')
+          })
+        }
+      }
+
+      it('should update only the reviews of the asset that has the STIG', async function () {
+        await importStigAs(apostropheId)
+        const patchRes = await utils.executeRequest(`${config.baseUrl}/assets/${targetAssetId}`, 'PATCH', user.token, {
+          stigs: ['VPN_SRG_TEST', 'Windows_10_STIG_TEST', apostropheId]
+        })
+        expect(patchRes.status).to.eql(200)
+        // only the VPN rules of the asset are in the STIG
+        const isTarget = state => state.startsWith(`${targetAssetId} SV-106`)
+        const before = await getReviewStates(collectionId)
+        expect(before.filter(isTarget).some(s => !s.endsWith(' saved'))).to.eql(true)
+
+        await runAgingWithConfig([{
+          triggerField: 'ts',
+          triggerInterval: 3600,
+          triggerAction: 'update',
+          updateField: 'status',
+          updateValue: 'saved',
+          target: { benchmarkId: apostropheId },
+          enabled: true
+        }])
+
+        const after = await getReviewStates(collectionId)
+        expect(after.filter(isTarget).every(s => s.endsWith(' saved'))).to.eql(true)
+        expect(after.filter(s => !isTarget(s))).to.eql(before.filter(s => !isTarget(s)))
+      })
     })
   })
 })

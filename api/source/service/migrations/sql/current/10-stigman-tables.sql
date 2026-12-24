@@ -1386,6 +1386,8 @@ BEGIN
               END IF;
             END IF;
 
+            -- The benchmarkId comes from an imported file and can contain any character, so
+            -- it is passed as a parameter (?) and never put in the statement text.
             -- Apply target scoping. Benchmark targets also require the asset to be
             -- assigned that STIG, otherwise a review whose rule is shared by several
             -- STIGs would be selected through a STIG the asset does not have.
@@ -1396,9 +1398,9 @@ BEGIN
               -- Asset + benchmark: reviews on this asset for this STIG only
               SET @v_sql = CONCAT(@v_sql,
                 ' AND r.assetId = ', v_assetId,
-                ' AND rev.benchmarkId = ''', v_benchmarkId, '''',
+                ' AND rev.benchmarkId = ?',
                 ' AND r.assetId IN (',
-                '  SELECT assetId FROM stig_asset_map WHERE benchmarkId = ''', v_benchmarkId, ''')');
+                '  SELECT assetId FROM stig_asset_map WHERE benchmarkId = ?)');
             ELSEIF v_clId IS NOT NULL AND v_benchmarkId IS NULL THEN
               -- Label target only: reviews on assets with this label
               SET @v_sql = CONCAT(@v_sql,
@@ -1409,22 +1411,28 @@ BEGIN
               SET @v_sql = CONCAT(@v_sql,
                 ' AND r.assetId IN (',
                 '  SELECT assetId FROM collection_label_asset_map WHERE clId = ', v_clId, ')',
-                ' AND rev.benchmarkId = ''', v_benchmarkId, '''',
+                ' AND rev.benchmarkId = ?',
                 ' AND r.assetId IN (',
-                '  SELECT assetId FROM stig_asset_map WHERE benchmarkId = ''', v_benchmarkId, ''')');
+                '  SELECT assetId FROM stig_asset_map WHERE benchmarkId = ?)');
             ELSEIF v_benchmarkId IS NOT NULL THEN
               -- Benchmark only: all reviews for this STIG in the collection
               SET @v_sql = CONCAT(@v_sql,
-                ' AND rev.benchmarkId = ''', v_benchmarkId, '''',
+                ' AND rev.benchmarkId = ?',
                 ' AND r.assetId IN (',
-                '  SELECT assetId FROM stig_asset_map WHERE benchmarkId = ''', v_benchmarkId, ''')');
+                '  SELECT assetId FROM stig_asset_map WHERE benchmarkId = ?)');
             -- ELSE: all three NULL — no target restriction, rule applies to entire collection
             END IF;
 
             SET @v_sql = CONCAT(@v_sql, ' ORDER BY r.assetId, r.reviewId');
 
             PREPARE stmt_aging FROM @v_sql;
-            EXECUTE stmt_aging;
+            IF v_benchmarkId IS NULL THEN
+              EXECUTE stmt_aging;
+            ELSE
+              -- Each target that has a benchmarkId uses it twice
+              SET @v_benchmarkId = v_benchmarkId;
+              EXECUTE stmt_aging USING @v_benchmarkId, @v_benchmarkId;
+            END IF;
             DEALLOCATE PREPARE stmt_aging;
 
             SELECT COUNT(*) INTO v_numReviews FROM t_pre_approved;
@@ -1456,7 +1464,7 @@ BEGIN
                 SET TRANSACTION ISOLATION LEVEL READ COMMITTED; -- Avoid locking rows when verifying/updating, to reduce contention with other transactions
                 START TRANSACTION;
 
-                -- Re-verify: candidates still meeting trigger condition
+                -- Re-verify: candidates still in this collection and meeting trigger condition
                 DROP TEMPORARY TABLE IF EXISTS t_reviewIds;
                 CREATE TEMPORARY TABLE t_reviewIds (seq INT AUTO_INCREMENT PRIMARY KEY, reviewId INT);
 
@@ -1465,7 +1473,9 @@ BEGIN
                   'SELECT pa.reviewId ',
                   'FROM t_pre_approved pa ',
                   'JOIN review r ON r.reviewId = pa.reviewId ',
+                  'JOIN enabled_asset a ON a.assetId = r.assetId ',
                   'WHERE pa.seq BETWEEN ', v_batchSeqMin, ' AND ', v_batchSeqMax,
+                  ' AND a.collectionId = ', v_collectionId,
                   ' AND r.', v_triggerField, ' < DATE_SUB(NOW(), INTERVAL ', v_triggerInterval, ' SECOND)'
                 );
 
@@ -1645,11 +1655,11 @@ DELIMITER ;
 DELIMITER $
 CREATE PROCEDURE `task_output`(
     IN in_type VARCHAR(45),
-    IN in_message VARCHAR(255)
+    IN in_message TEXT
   )
 BEGIN
       IF in_message IS NULL THEN SET in_message = ''; END IF;
-      insert into task_output (runId, taskId, type, message) values (@runId, @taskId, in_type, in_message);
+      insert into task_output (runId, taskId, type, message) values (@runId, @taskId, in_type, LEFT(in_message, 255));
     END $
 DELIMITER ;
 /*!50003 SET sql_mode              = @saved_sql_mode */ ;
@@ -1662,12 +1672,12 @@ DELIMITER ;
 DELIMITER $
 CREATE PROCEDURE `task_output_collection`(
     IN in_type VARCHAR(45),
-    IN in_message VARCHAR(255)
+    IN in_message TEXT
   )
 BEGIN
       IF in_message IS NULL THEN SET in_message = ''; END IF;
       INSERT INTO task_output (runId, taskId, collectionId, type, message)
-      VALUES (@runId, @taskId, @taskCollectionId, in_type, in_message);
+      VALUES (@runId, @taskId, @taskCollectionId, in_type, LEFT(in_message, 255));
     END $
 DELIMITER ;
 /*!50003 SET sql_mode              = @saved_sql_mode */ ;
