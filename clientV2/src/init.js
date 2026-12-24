@@ -236,7 +236,7 @@ async function setupOidcWorker() {
       }
       else {
         this.isLoggingOut = false
-        console.error('[init] Logout failed:', response.error)
+        throw new Error(`Logout failed: ${response.error}`)
       }
     },
     sendWorkerRequest(request) {

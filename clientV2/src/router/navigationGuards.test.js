@@ -4,7 +4,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 const mockIsAdmin = { value: false }
 const mockHasCollectionAccess = vi.fn(() => false)
 const mockGetCollectionRoleId = vi.fn(() => null)
-const mockRefreshUser = vi.fn(async () => {})
+const mockLoadUser = vi.fn(async () => {})
 let mockFeatureEnabled = false
 
 vi.mock('../shared/composables/useCurrentUser.js', () => ({
@@ -12,7 +12,7 @@ vi.mock('../shared/composables/useCurrentUser.js', () => ({
     isAdmin: mockIsAdmin,
     hasCollectionAccess: mockHasCollectionAccess,
     getCollectionRoleId: mockGetCollectionRoleId,
-    refreshUser: mockRefreshUser,
+    loadUser: mockLoadUser,
   }),
 }))
 
@@ -83,7 +83,7 @@ describe('navigation guards', () => {
     mockFeatureEnabled = false
     mockHasCollectionAccess.mockReset().mockReturnValue(false)
     mockGetCollectionRoleId.mockReset().mockReturnValue(null)
-    mockRefreshUser.mockReset()
+    mockLoadUser.mockReset()
     router = createTestRouter()
   })
 
@@ -101,7 +101,7 @@ describe('navigation guards', () => {
 
     it('does not refresh the user for an admin denial', async () => {
       await router.push('/app-management/users')
-      expect(mockRefreshUser).not.toHaveBeenCalled()
+      expect(mockLoadUser).not.toHaveBeenCalled()
     })
 
     it('checks admin before the feature flag, so a non-admin never learns a feature is off', async () => {
@@ -196,41 +196,41 @@ describe('navigation guards', () => {
     it('does not refresh when the grant is already there', async () => {
       mockHasCollectionAccess.mockReturnValue(true)
       await router.push('/collection/123/stigs')
-      expect(mockRefreshUser).not.toHaveBeenCalled()
+      expect(mockLoadUser).not.toHaveBeenCalled()
     })
 
     it('does not refresh when the role already meets the minimum', async () => {
       mockHasCollectionAccess.mockReturnValue(true)
       mockGetCollectionRoleId.mockReturnValue(4)
       await router.push('/collection/123/management')
-      expect(mockRefreshUser).not.toHaveBeenCalled()
+      expect(mockLoadUser).not.toHaveBeenCalled()
     })
 
     it('does not refresh for routes without a grant check', async () => {
       await router.push('/collections')
       await router.push('/nonexistent/page')
-      expect(mockRefreshUser).not.toHaveBeenCalled()
+      expect(mockLoadUser).not.toHaveBeenCalled()
     })
 
     it('allows a grant added since load', async () => {
-      mockRefreshUser.mockImplementation(async () => mockHasCollectionAccess.mockReturnValue(true))
+      mockLoadUser.mockImplementation(async () => mockHasCollectionAccess.mockReturnValue(true))
       await router.push('/collection/123/stigs')
-      expect(mockRefreshUser).toHaveBeenCalledTimes(1)
+      expect(mockLoadUser).toHaveBeenCalledTimes(1)
       expect(router.currentRoute.value.name).toBe('collection-stigs')
     })
 
     it('allows a role raised since load', async () => {
       mockHasCollectionAccess.mockReturnValue(true)
       mockGetCollectionRoleId.mockReturnValue(2)
-      mockRefreshUser.mockImplementation(async () => mockGetCollectionRoleId.mockReturnValue(3))
+      mockLoadUser.mockImplementation(async () => mockGetCollectionRoleId.mockReturnValue(3))
       await router.push('/collection/123/management')
-      expect(mockRefreshUser).toHaveBeenCalledTimes(1)
+      expect(mockLoadUser).toHaveBeenCalledTimes(1)
       expect(router.currentRoute.value.name).toBe('collection-management')
     })
 
     it('shows the 404 page after one refresh when there is still no grant', async () => {
       await router.push('/collection/123/stigs')
-      expect(mockRefreshUser).toHaveBeenCalledTimes(1)
+      expect(mockLoadUser).toHaveBeenCalledTimes(1)
       expectNotFoundAt(router, '/collection/123/stigs')
     })
 
@@ -239,32 +239,32 @@ describe('navigation guards', () => {
       mockGetCollectionRoleId.mockReturnValue(2)
       await router.push('/collection/123/management')
       // the redirect to the dashboard passes the grant check, so it must not refresh again
-      expect(mockRefreshUser).toHaveBeenCalledTimes(1)
+      expect(mockLoadUser).toHaveBeenCalledTimes(1)
       expect(router.currentRoute.value.name).toBe('collection-stigs')
     })
 
     it('shows the 404 page when a refresh shows the grant was removed', async () => {
       mockHasCollectionAccess.mockReturnValue(true)
       mockGetCollectionRoleId.mockReturnValue(2)
-      mockRefreshUser.mockImplementation(async () => {
+      mockLoadUser.mockImplementation(async () => {
         mockHasCollectionAccess.mockReturnValue(false)
         mockGetCollectionRoleId.mockReturnValue(null)
       })
       await router.push('/collection/123/management')
-      expect(mockRefreshUser).toHaveBeenCalledTimes(1)
+      expect(mockLoadUser).toHaveBeenCalledTimes(1)
       expectNotFoundAt(router, '/collection/123/management')
     })
 
     it('waits for the refresh before deciding', async () => {
       let finishRefresh
-      mockRefreshUser.mockImplementation(() => new Promise((resolve) => {
+      mockLoadUser.mockImplementation(() => new Promise((resolve) => {
         finishRefresh = () => {
           mockHasCollectionAccess.mockReturnValue(true)
           resolve()
         }
       }))
       const nav = router.push('/collection/123/stigs')
-      await vi.waitFor(() => expect(mockRefreshUser).toHaveBeenCalled())
+      await vi.waitFor(() => expect(mockLoadUser).toHaveBeenCalled())
       expect(router.currentRoute.value.name).not.toBe('not-found')
       finishRefresh()
       await nav
@@ -279,7 +279,7 @@ describe('navigation guards', () => {
 
     it('denies with the current grants once the wait runs out, instead of hanging on a slow API', async () => {
       vi.useFakeTimers()
-      mockRefreshUser.mockImplementation(() => new Promise(() => {}))
+      mockLoadUser.mockImplementation(() => new Promise(() => {}))
       let settled = false
       const nav = router.push('/collection/123/stigs').then(() => {
         settled = true
@@ -295,7 +295,7 @@ describe('navigation guards', () => {
 
     it('uses a refresh that answers within the wait', async () => {
       vi.useFakeTimers()
-      mockRefreshUser.mockImplementation(() => new Promise((resolve) => {
+      mockLoadUser.mockImplementation(() => new Promise((resolve) => {
         setTimeout(() => {
           mockHasCollectionAccess.mockReturnValue(true)
           resolve()
@@ -307,9 +307,21 @@ describe('navigation guards', () => {
       expect(router.currentRoute.value.name).toBe('collection-stigs')
     })
 
+    it('denies once the wait runs out, and a later failure does not cancel it', async () => {
+      vi.useFakeTimers()
+      mockLoadUser.mockImplementation(() => new Promise((_resolve, reject) => {
+        setTimeout(() => reject(new Error('HTTP 500')), REFRESH_WAIT_MS * 2)
+      }))
+      const nav = router.push('/collection/123/stigs')
+      await vi.advanceTimersByTimeAsync(REFRESH_WAIT_MS)
+      await nav
+      await vi.advanceTimersByTimeAsync(REFRESH_WAIT_MS)
+      expectNotFoundAt(router, '/collection/123/stigs')
+    })
+
     it('lets a late refresh count for the next navigation', async () => {
       vi.useFakeTimers()
-      mockRefreshUser.mockImplementationOnce(() => new Promise((resolve) => {
+      mockLoadUser.mockImplementationOnce(() => new Promise((resolve) => {
         setTimeout(() => {
           mockHasCollectionAccess.mockReturnValue(true)
           resolve()
@@ -323,7 +335,7 @@ describe('navigation guards', () => {
       await vi.advanceTimersByTimeAsync(REFRESH_WAIT_MS)
       await router.push('/collection/123/stigs')
       expect(router.currentRoute.value.name).toBe('collection-stigs')
-      expect(mockRefreshUser).toHaveBeenCalledTimes(1)
+      expect(mockLoadUser).toHaveBeenCalledTimes(1)
     })
   })
 

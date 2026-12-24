@@ -10,7 +10,7 @@ vi.mock('../shared/composables/useCurrentUser.js', () => ({
     isAdmin: { value: false },
     hasCollectionAccess: () => true,
     getCollectionRoleId: () => 4,
-    refreshUser: async () => {},
+    loadUser: async () => {},
     user: ref({ collectionGrants: [
       { collection: { collectionId: 5, name: 'Five' } },
       { collection: { collectionId: 7, name: 'Seven' } },
