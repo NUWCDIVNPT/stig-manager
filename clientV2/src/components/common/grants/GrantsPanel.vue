@@ -433,7 +433,7 @@ const tablePt = {
   gap: 0.5rem;
   background: transparent;
   border: none;
-  color: var(--color-text-default);
+  color: var(--color-text-primary);
   font-size: var(--text-md);
   font-weight: 500;
   cursor: pointer;

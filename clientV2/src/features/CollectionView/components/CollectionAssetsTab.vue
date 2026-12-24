@@ -110,7 +110,7 @@ function assetReviewTo(rowData) {
     <Splitter
       layout="vertical"
       :pt="{
-        gutter: { style: 'background: var(--color-border-dark)' },
+        gutter: { style: 'background: transparent' },
         root: { style: 'border: none; background: transparent' },
       }"
       style="height: 100%"

@@ -142,7 +142,7 @@ async function onTransferConfirmed() {
   border-radius: 4px;
   border: none;
   background: transparent;
-  color: var(--color-text-default);
+  color: var(--color-text-primary);
   font-size: var(--text-md);
   font-weight: 500;
   cursor: pointer;
@@ -188,7 +188,7 @@ async function onTransferConfirmed() {
 
 .warning-icon {
   font-size: var(--text-display);
-  color: var(--color-text-warning, #f59e0b);
+  color: var(--color-warning-yellow);
   flex-shrink: 0;
 }
 

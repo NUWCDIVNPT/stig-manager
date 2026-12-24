@@ -189,7 +189,7 @@ const checkboxPt = {
 
 .force-check-label {
   font-size: var(--text-md);
-  color: var(--color-text-secondary);
+  color: var(--color-text-primary);
   cursor: pointer;
   line-height: 1.4;
   user-select: none;
