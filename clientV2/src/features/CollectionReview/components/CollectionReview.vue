@@ -52,6 +52,9 @@ function handleRouteError(err) {
   if (status === 404 || status === 403 || status === 400) {
     redirectToNotFound()
   }
+  else {
+    triggerError(err)
+  }
 }
 
 // A malformed revision in the URL is a bad URL (the API answers 400); any other checklist error is reported
@@ -314,28 +317,41 @@ function onReviewSaved(review) {
   upsertReview(review.assetId, review)
 }
 
-const isBulkSaving = ref(false)
+// Applies one review change to the selected rule on each row's Asset, then reloads the reviews
+const { isLoading: isBulkSaving, execute: saveBatch } = useAsyncState(
+  async (review, rows) => {
+    const response = await postReviewBatch(collectionId.value, {
+      source: { review },
+      assets: { assetIds: rows.map(r => r.assetId) },
+      rules: { ruleIds: [selectedRuleId.value] },
+    })
+    // The API saves what it can and still succeeds. Without a result it can't create a review,
+    // and it leaves those Assets out of failedValidation, so count what was saved instead.
+    const notSaved = rows.length - response.inserted - response.updated
+    if (notSaved > 0) {
+      const reasons = new Set(response.validationErrors.map(e => e.error))
+      if (!review.result && notSaved > response.failedValidation) {
+        reasons.add('a new review needs a result')
+      }
+      const summary = `${notSaved} of ${rows.length} review(s) could not be saved`
+      triggerError([summary, [...reasons].join(', ')].filter(Boolean).join(': '))
+    }
+    if (selectedRuleId.value) {
+      await loadReviews(selectedRuleId.value)
+    }
+  },
+  { immediate: false },
+)
 
 const rejectModalVisible = ref(false)
 const batchEditModalVisible = ref(false)
 const pendingRejectRows = ref([])
 
-async function runBulkAction(actionType, rows, rejectText) {
+function runBulkAction(actionType, rows, rejectText) {
   if (!rows?.length) { return }
   const status = statusPayloadForAction(actionType, rejectText)
   if (status === null) { return }
-  isBulkSaving.value = true
-  try {
-    await postReviewBatch(collectionId.value, {
-      source: { review: { status } },
-      assets: { assetIds: rows.map(r => r.assetId) },
-      rules: { ruleIds: [selectedRuleId.value] },
-    })
-    if (selectedRuleId.value) { await loadReviews(selectedRuleId.value) }
-  }
-  finally {
-    isBulkSaving.value = false
-  }
+  saveBatch({ status }, rows)
 }
 
 // Each of these ends in a reviews reload, and a failed one empties the grid
@@ -369,21 +385,10 @@ function onRejectCancel() {
   pendingRejectRows.value = []
 }
 
-async function onBatchEditConfirm(payload) {
+function onBatchEditConfirm(payload) {
   const rows = selectedRows.value
   if (!rows?.length) { return }
-  isBulkSaving.value = true
-  try {
-    await postReviewBatch(collectionId.value, {
-      source: { review: payload },
-      assets: { assetIds: rows.map(r => r.assetId) },
-      rules: { ruleIds: [selectedRuleId.value] },
-    })
-    if (selectedRuleId.value) { await loadReviews(selectedRuleId.value) }
-  }
-  finally {
-    isBulkSaving.value = false
-  }
+  saveBatch(payload, rows)
 }
 </script>
 
