@@ -4697,7 +4697,7 @@ SM.Manage.Stig.showStigProps = async function (benchmarkId, defaultRevisionStr, 
                       jsonData.assetIds = values.assets
                   }
                   let result = await Ext.Ajax.requestPromise({
-                      url: `${STIGMAN.Env.apiBase}/collections/${btn.collectionId}/stigs/${values.benchmarkId}`,
+                      url: `${STIGMAN.Env.apiBase}/collections/${btn.collectionId}/stigs/${encodeURIComponent(values.benchmarkId)}`,
                       method: 'POST',
                       headers: { 'Content-Type': 'application/json;charset=utf-8' },
                       jsonData
@@ -5097,7 +5097,7 @@ SM.Manage.Stig.Grid = Ext.extend(Ext.grid.GridPanel, {
                       if (btn == 'yes') {
                           const stigRecord = _this.getSelectionModel().getSelected()
                           await Ext.Ajax.requestPromise({
-                              url: `${STIGMAN.Env.apiBase}/collections/${_this.collectionId}/stigs/${stigRecord.data.benchmarkId}/assets`,
+                              url: `${STIGMAN.Env.apiBase}/collections/${_this.collectionId}/stigs/${encodeURIComponent(stigRecord.data.benchmarkId)}/assets`,
                               method: 'PUT',
                               jsonData: []
                           })

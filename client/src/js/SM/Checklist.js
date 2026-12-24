@@ -65,7 +65,7 @@ SM.Checklist.Asset.Grid = Ext.extend(Ext.grid.Grid, {
     ]
     const store = new Ext.data.JsonStore({
       proxy: new Ext.data.HttpProxy({
-        url: `${STIGMAN.Env.apiBase}/assets/${this.assetId}/checklists/${this.benchmarkId}/${this.revisionStr}?format=json-access`,
+        url: `${STIGMAN.Env.apiBase}/assets/${this.assetId}/checklists/${encodeURIComponent(this.benchmarkId)}/${encodeURIComponent(this.revisionStr)}?format=json-access`,
         method: 'GET'
       }),
       root: 'checklist',

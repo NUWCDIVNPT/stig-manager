@@ -303,7 +303,7 @@ SM.AssetSelection.SelectingPanel = Ext.extend(Ext.Panel, {
       if (benchmarkId) {
         promises.push(Ext.Ajax.requestPromise({
           responseType: 'json',
-          url: `${STIGMAN.Env.apiBase}/collections/${_this.collectionId}/stigs/${benchmarkId}/assets`,
+          url: `${STIGMAN.Env.apiBase}/collections/${_this.collectionId}/stigs/${encodeURIComponent(benchmarkId)}/assets`,
           method: 'GET'
         }))
         _this.trackedProperty = { dataProperty: 'benchmarkIds', value: benchmarkId }

@@ -26,7 +26,7 @@ async function addCollectionReview ( params ) {
 	
 		const apiAssets = await Ext.Ajax.requestPromise({
 			responseType: 'json',
-			url: `${STIGMAN.Env.apiBase}/collections/${leaf.collectionId}/stigs/${leaf.benchmarkId}/assets`,
+			url: `${STIGMAN.Env.apiBase}/collections/${leaf.collectionId}/stigs/${encodeURIComponent(leaf.benchmarkId)}/assets`,
 			method: 'GET',
 		  })	
 		const colAssets = apiAssets.map( colAsset => ({
@@ -109,7 +109,7 @@ async function addCollectionReview ( params ) {
 
 		const groupStore = new Ext.data.JsonStore({
 			proxy: new Ext.data.HttpProxy({
-				url: `${STIGMAN.Env.apiBase}/collections/${leaf.collectionId}/checklists/${leaf.benchmarkId}/${leaf.revisionStr}`,
+				url: `${STIGMAN.Env.apiBase}/collections/${leaf.collectionId}/checklists/${encodeURIComponent(leaf.benchmarkId)}/${encodeURIComponent(leaf.revisionStr)}`,
 				method: 'GET'
 			}),
 			root: '',
@@ -614,7 +614,7 @@ async function addCollectionReview ( params ) {
 		
 		const handleRevisionMenu = function (item, eventObject) {
 			const store = groupGrid.getStore()
-			store.proxy.setUrl(`${STIGMAN.Env.apiBase}/collections/${leaf.collectionId}/checklists/${leaf.benchmarkId}/${item.revisionStr}`, true)
+			store.proxy.setUrl(`${STIGMAN.Env.apiBase}/collections/${leaf.collectionId}/checklists/${encodeURIComponent(leaf.benchmarkId)}/${encodeURIComponent(item.revisionStr)}`, true)
 			store.load()
 			loadRevisionMenu(leaf.benchmarkId, item.revisionStr, idAppend)
 			groupGrid.sm_revisionStr = item.revisionStr
@@ -624,7 +624,7 @@ async function addCollectionReview ( params ) {
 			try {
 			const revisions = await Ext.Ajax.requestPromise({
 				responseType: 'json',
-				url: `${STIGMAN.Env.apiBase}/stigs/${benchmarkId}/revisions`,
+				url: `${STIGMAN.Env.apiBase}/stigs/${encodeURIComponent(benchmarkId)}/revisions`,
 				method: 'GET'
 			})
 			const revisionObject = getRevisionObj(revisions, activeRevisionStr, idAppend)
@@ -1196,7 +1196,7 @@ async function addCollectionReview ( params ) {
 		async function getHistory({collectionId, assetId, ruleId}) {
 			try {
 				const result = await Ext.Ajax.requestPromise({
-					url: `${STIGMAN.Env.apiBase}/collections/${collectionId}/reviews/${assetId}/${ruleId}`,
+					url: `${STIGMAN.Env.apiBase}/collections/${collectionId}/reviews/${assetId}/${encodeURIComponent(ruleId)}`,
 					method: 'GET',
 					params: {
 						projection: ['history']
@@ -1410,7 +1410,7 @@ async function addCollectionReview ( params ) {
 							}
 							apiReview = await Ext.Ajax.requestPromise({
 								responseType: 'json',
-								url: `${STIGMAN.Env.apiBase}/collections/${leaf.collectionId}/reviews/${e.record.data.assetId}/${e.grid.currentRuleId}`,
+								url: `${STIGMAN.Env.apiBase}/collections/${leaf.collectionId}/reviews/${e.record.data.assetId}/${encodeURIComponent(e.grid.currentRuleId)}`,
 								method: 'PATCH',
 								jsonData
 							})
@@ -1426,7 +1426,7 @@ async function addCollectionReview ( params ) {
 							}
 							apiReview = await Ext.Ajax.requestPromise({
 								responseType: 'json',
-								url: `${STIGMAN.Env.apiBase}/collections/${leaf.collectionId}/reviews/${e.record.data.assetId}/${e.grid.currentRuleId}`,
+								url: `${STIGMAN.Env.apiBase}/collections/${leaf.collectionId}/reviews/${e.record.data.assetId}/${encodeURIComponent(e.grid.currentRuleId)}`,
 								method: 'PUT',
 								jsonData
 							})
@@ -1604,7 +1604,7 @@ async function addCollectionReview ( params ) {
 				const contentPanel = Ext.getCmp('content-panel' + idAppend)
 				const content = await Ext.Ajax.requestPromise({
 					responseType: 'json',
-					url: `${STIGMAN.Env.apiBase}/stigs/${benchmarkId}/revisions/${revisionStr}/rules/${ruleId}`,
+					url: `${STIGMAN.Env.apiBase}/stigs/${encodeURIComponent(benchmarkId)}/revisions/${encodeURIComponent(revisionStr)}/rules/${encodeURIComponent(ruleId)}`,
 					method: 'GET',
 					params: {
 						projection: ['detail','ccis','check','fix']
@@ -1920,7 +1920,7 @@ async function addCollectionReview ( params ) {
 				const selections = sm.getSelections()
 				if (selections.length === 1) {
 					await Ext.Ajax.requestPromise({
-						url: `${STIGMAN.Env.apiBase}/collections/${leaf.collectionId}/reviews/${selections[0].data.assetId}/${grid.currentRuleId}`,
+						url: `${STIGMAN.Env.apiBase}/collections/${leaf.collectionId}/reviews/${selections[0].data.assetId}/${encodeURIComponent(grid.currentRuleId)}`,
 						method: 'PATCH',
 						jsonData: {
 							status

@@ -201,7 +201,7 @@ SM.Library.ChecklistGrid = Ext.extend(Ext.grid.GridPanel, {
         "statusDate",
         { name: 'display', convert: (v, r) => `Version ${r.version} Release ${r.release} (${r.benchmarkDate})` }
       ],
-      url: `${STIGMAN.Env.apiBase}/stigs/${_this.benchmarkId}/revisions`
+      url: `${STIGMAN.Env.apiBase}/stigs/${encodeURIComponent(_this.benchmarkId)}/revisions`
     })
     const revisionComboBox = new Ext.form.ComboBox({
       store: revisionStore,
@@ -230,7 +230,7 @@ SM.Library.ChecklistGrid = Ext.extend(Ext.grid.GridPanel, {
 
     async function getStig(benchmarkId, revisionStr) {
       let result = await Ext.Ajax.requestPromise({
-        url: `${STIGMAN.Env.apiBase}/stigs/${benchmarkId}/revisions/${revisionStr}/rules`,
+        url: `${STIGMAN.Env.apiBase}/stigs/${encodeURIComponent(benchmarkId)}/revisions/${encodeURIComponent(revisionStr)}/rules`,
         method: 'GET',
         params: {
           projection: ['check', 'fix', 'detail', 'ccis']
@@ -821,14 +821,14 @@ SM.Library.DiffPanel = Ext.extend(Ext.Panel, {
 
         const [lhResult, rhResult] = await Promise.all([
           Ext.Ajax.requestPromise({
-            url: `${STIGMAN.Env.apiBase}/stigs/${benchmarkId}/revisions/${lhRevisionStr}/rules`,
+            url: `${STIGMAN.Env.apiBase}/stigs/${encodeURIComponent(benchmarkId)}/revisions/${encodeURIComponent(lhRevisionStr)}/rules`,
             method: 'GET',
             params: {
               projection: ['check', 'fix', 'detail', 'ccis']
             }
           }),
           Ext.Ajax.requestPromise({
-            url: `${STIGMAN.Env.apiBase}/stigs/${benchmarkId}/revisions/${rhRevisionStr}/rules`,
+            url: `${STIGMAN.Env.apiBase}/stigs/${encodeURIComponent(benchmarkId)}/revisions/${encodeURIComponent(rhRevisionStr)}/rules`,
             method: 'GET',
             params: {
               projection: ['check', 'fix', 'detail', 'ccis']

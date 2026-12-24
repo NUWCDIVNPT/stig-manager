@@ -186,7 +186,7 @@ SM.NavTree.TreePanel = Ext.extend(Ext.tree.TreePanel, {
       this.getApiStig = async (benchmarkId) => {
         try {
           let result = await Ext.Ajax.requestPromise({
-            url: `${STIGMAN.Env.apiBase}/stigs/${benchmarkId}`,
+            url: `${STIGMAN.Env.apiBase}/stigs/${encodeURIComponent(benchmarkId)}`,
             method: 'GET'
           })
           return JSON.parse(result.response.responseText)

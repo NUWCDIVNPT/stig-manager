@@ -87,10 +87,24 @@ SM.Attachments.Grid = Ext.extend(Ext.grid.GridPanel, {
         return false
       }
     }
+    // A record's digest is the metadata key that holds its file. Records are stored data
+    // that any writer of the Review can set, so a key goes into a request URL only if it
+    // is one the API accepts and is not all dots: encodeURIComponent() leaves "." and
+    // ".." unchanged.
+    const isMetadataKey = function (value) {
+      return typeof value === 'string' && /^[\w.]+$/.test(value) && /\w/.test(value)
+    }
+    const metadataKeyUrl = function (key) {
+      if (!isMetadataKey(key)) {
+        throw new Error('The attachment record has an invalid digest')
+      }
+      const enc = encodeURIComponent
+      return `${STIGMAN.Env.apiBase}/collections/${enc(me.collectionId)}/reviews/${enc(me.assetId)}/${enc(me.ruleId)}/metadata/keys/${enc(key)}`
+    }
     const getMetadataValue = async function (key) {
       return Ext.Ajax.requestPromise({
         responseType: 'json',
-        url: `${STIGMAN.Env.apiBase}/collections/${me.collectionId}/reviews/${me.assetId}/${me.ruleId}/metadata/keys/${key}`,
+        url: metadataKeyUrl(key),
         method: 'GET'
       })
     }
@@ -161,7 +175,7 @@ SM.Attachments.Grid = Ext.extend(Ext.grid.GridPanel, {
     const putMetadataValue = async function (key, value) {
       return Ext.Ajax.requestPromise({
         responseType: 'json',
-        url: `${STIGMAN.Env.apiBase}/collections/${me.collectionId}/reviews/${me.assetId}/${me.ruleId}/metadata/keys/${key}`,
+        url: metadataKeyUrl(key),
         method: 'PUT',
         jsonData: JSON.stringify(value)
       })
@@ -170,7 +184,10 @@ SM.Attachments.Grid = Ext.extend(Ext.grid.GridPanel, {
       const confirm = await SM.confirmPromise('Confirm',`Remove ${SM.he(record.data.name)}?`)
       if (confirm === 'yes') {
         try {
-          await deleteMetadataKey(record.data.digest)
+          // no request for a record with an invalid digest: it is only taken out of the list
+          if (isMetadataKey(record.data.digest)) {
+            await deleteMetadataKey(record.data.digest)
+          }
         }
         catch (e) {
           SM.Error.handleError(e)
@@ -188,7 +205,7 @@ SM.Attachments.Grid = Ext.extend(Ext.grid.GridPanel, {
     }
     const deleteMetadataKey = async function (key) {
       let result = await Ext.Ajax.requestPromise({
-        url: `${STIGMAN.Env.apiBase}/collections/${me.collectionId}/reviews/${me.assetId}/${me.ruleId}/metadata/keys/${key}`,
+        url: metadataKeyUrl(key),
         method: 'DELETE'
       })
       return result.response.responseText ? JSON.parse(result.response.responseText) : ""

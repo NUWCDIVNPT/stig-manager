@@ -43,14 +43,14 @@ SM.StigRevision.RevisionMenu = Ext.extend(Ext.menu.Menu, {
 SM.StigRevision.removeStig = function (benchmarkId, force = false) {
   return Ext.Ajax.requestPromise({
     responseType: 'json',
-    url: `${STIGMAN.Env.apiBase}/stigs/${benchmarkId}?elevate=true&force=${force ? 'true' : 'false'}`,
+    url: `${STIGMAN.Env.apiBase}/stigs/${encodeURIComponent(benchmarkId)}?elevate=true&force=${force ? 'true' : 'false'}`,
     method: 'DELETE'
   })
 }
 
 SM.StigRevision.removeStigRevision = async function (benchmarkId, revisionStr, force = false) {
   const result = await Ext.Ajax.requestPromise({
-    url: `${STIGMAN.Env.apiBase}/stigs/${benchmarkId}/revisions/${revisionStr}?elevate=true&force=${force ? 'true' : 'false'}`,
+    url: `${STIGMAN.Env.apiBase}/stigs/${encodeURIComponent(benchmarkId)}/revisions/${encodeURIComponent(revisionStr)}?elevate=true&force=${force ? 'true' : 'false'}`,
     method: 'DELETE'
   })
   return JSON.parse(result.response.responseText)
@@ -58,7 +58,7 @@ SM.StigRevision.removeStigRevision = async function (benchmarkId, revisionStr, f
 
 SM.StigRevision.getStig = async function (benchmarkId) {
   const result = await Ext.Ajax.requestPromise({
-    url: `${STIGMAN.Env.apiBase}/stigs/${benchmarkId}`,
+    url: `${STIGMAN.Env.apiBase}/stigs/${encodeURIComponent(benchmarkId)}`,
     method: 'GET'
   })
   return JSON.parse(result.response.responseText)

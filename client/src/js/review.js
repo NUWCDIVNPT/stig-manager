@@ -95,7 +95,7 @@ async function addReview( params ) {
 
   var groupStore = new Ext.data.JsonStore({
     proxy: new Ext.data.HttpProxy({
-      url: `${STIGMAN.Env.apiBase}/assets/${leaf.assetId}/checklists/${leaf.benchmarkId}/${leaf.revisionStr}?format=json-access`,
+      url: `${STIGMAN.Env.apiBase}/assets/${leaf.assetId}/checklists/${encodeURIComponent(leaf.benchmarkId)}/${encodeURIComponent(leaf.revisionStr)}?format=json-access`,
       method: 'GET'
     }),
     root: 'checklist',
@@ -216,7 +216,7 @@ async function addReview( params ) {
               getCkl: function (leaf) {
                 return new Promise( async (resolve, reject) => {
                   var xhr = new XMLHttpRequest()
-                  var url = `${STIGMAN.Env.apiBase}/assets/${leaf.assetId}/checklists/${groupGrid.sm_benchmarkId}/${groupGrid.sm_revisionStr}?format=ckl`
+                  var url = `${STIGMAN.Env.apiBase}/assets/${leaf.assetId}/checklists/${encodeURIComponent(groupGrid.sm_benchmarkId)}/${encodeURIComponent(groupGrid.sm_revisionStr)}?format=ckl`
                   xhr.open('GET', url)
                   xhr.responseType = 'blob'
                   
@@ -264,7 +264,7 @@ async function addReview( params ) {
               getCklb: function (leaf) {
                 return new Promise( async (resolve, reject) => {
                   var xhr = new XMLHttpRequest()
-                  var url = `${STIGMAN.Env.apiBase}/assets/${leaf.assetId}/checklists/${groupGrid.sm_benchmarkId}/${groupGrid.sm_revisionStr}?format=cklb`
+                  var url = `${STIGMAN.Env.apiBase}/assets/${leaf.assetId}/checklists/${encodeURIComponent(groupGrid.sm_benchmarkId)}/${encodeURIComponent(groupGrid.sm_revisionStr)}?format=cklb`
                   xhr.open('GET', url)
                   xhr.responseType = 'blob'
                   
@@ -310,7 +310,7 @@ async function addReview( params ) {
               },
               getXccdf: async function (leaf) {
                 
-                const url = `${STIGMAN.Env.apiBase}/assets/${leaf.assetId}/checklists/${groupGrid.sm_benchmarkId}/${groupGrid.sm_revisionStr}?format=xccdf`
+                const url = `${STIGMAN.Env.apiBase}/assets/${leaf.assetId}/checklists/${encodeURIComponent(groupGrid.sm_benchmarkId)}/${encodeURIComponent(groupGrid.sm_revisionStr)}?format=xccdf`
                 let response = await fetch(url, {
                   method: 'GET',
                   headers: new Headers({
@@ -363,10 +363,32 @@ async function addReview( params ) {
   /******************************************************/
   // Export Artifacts function
   /******************************************************/
+  // Attachment records and the metadata values they name are stored data that any writer
+  // of the Review can set. artifactBytes() returns null for a record with no data and
+  // throws for data that is not base64. artifactFilename() returns a name that stays
+  // inside the folder of its rule.
+  function artifactBytes(metadata, digest) {
+    // only a value stored under the digest, not a property every object inherits
+    const base64 = Object.hasOwn(metadata, digest) ? metadata[digest] : undefined
+    if (typeof base64 !== 'string' || base64 === '') {
+      return null
+    }
+    const binary = atob(base64) // throws if the value is not base64
+    const bytes = new Uint8Array(binary.length)
+    for (let i = 0; i < binary.length; i++) {
+      bytes[i] = binary.charCodeAt(i)
+    }
+    return bytes
+  }
+  function artifactFilename(name) {
+    // path separators are replaced, and a name that is empty or a dot segment is not used
+    const filename = SM.Global.filenameEscaped(name ?? '')
+    return /^\.{0,2}$/.test(filename) ? 'attachment' : filename
+  }
   async function exportArtifacts(leaf) {
     try {
       // Fetch all reviews for this asset with metadata projection
-      const url = `${STIGMAN.Env.apiBase}/collections/${leaf.collectionId}/reviews/${leaf.assetId}?benchmarkId=${leaf.benchmarkId}&projection=metadata`
+      const url = `${STIGMAN.Env.apiBase}/collections/${leaf.collectionId}/reviews/${leaf.assetId}?benchmarkId=${encodeURIComponent(leaf.benchmarkId)}&projection=metadata`
       const response = await fetch(url, {
         method: 'GET',
         headers: new Headers({
@@ -395,7 +417,7 @@ async function addReview( params ) {
             continue
           }
           
-          if (artifacts && artifacts.length > 0) {
+          if (Array.isArray(artifacts) && artifacts.length > 0) {
             hasArtifacts = true
             // Create folder for this rule
             const ruleFolder = zip.folder(`Rule_${review.ruleId}`)
@@ -404,15 +426,15 @@ async function addReview( params ) {
             for (const artifact of artifacts) {
               try {
                 // Get the artifact data from metadata using the digest as key
-                const base64Data = review.metadata[artifact.digest]
-                if (base64Data) {
+                const bytes = artifactBytes(review.metadata, artifact.digest)
+                if (bytes) {
                   // Add file to the rule folder
-                  ruleFolder.file(artifact.name, base64Data, { base64: true })
+                  ruleFolder.file(artifactFilename(artifact.name), bytes)
                 } else {
                   console.warn(`No data found for artifact ${artifact.name} (digest: ${artifact.digest}) in rule ${review.ruleId}`)
                 }
               } catch (e) {
-                console.warn(`Error processing artifact ${artifact.name} for rule ${review.ruleId}:`, e)
+                console.warn(`Error processing artifact ${artifact?.name} for rule ${review.ruleId}:`, e)
               }
             }
           }
@@ -776,7 +798,7 @@ async function addReview( params ) {
 
   var handleRevisionMenu = function (item, eventObject) {
     let store = groupGrid.getStore()
-    store.proxy.setUrl(`${STIGMAN.Env.apiBase}/assets/${leaf.assetId}/checklists/${leaf.benchmarkId}/${item.revisionStr}?format=json-access`, true)
+    store.proxy.setUrl(`${STIGMAN.Env.apiBase}/assets/${leaf.assetId}/checklists/${encodeURIComponent(leaf.benchmarkId)}/${encodeURIComponent(item.revisionStr)}?format=json-access`, true)
     store.load();
     loadRevisionMenu(leaf.benchmarkId, item.revisionStr, idAppend)
     groupGrid.sm_revisionStr = item.revisionStr
@@ -786,7 +808,7 @@ async function addReview( params ) {
     try {
       let revisions = await Ext.Ajax.requestPromise({
         responseType: 'json',
-        url: `${STIGMAN.Env.apiBase}/stigs/${benchmarkId}/revisions`,
+        url: `${STIGMAN.Env.apiBase}/stigs/${encodeURIComponent(benchmarkId)}/revisions`,
         method: 'GET'
       })
       let revisionObject = getRevisionObj(revisions, activeRevisionStr, idAppend)
@@ -1384,7 +1406,7 @@ async function addReview( params ) {
       const requests = [
         Ext.Ajax.requestPromise({
           responseType: 'json',
-          url: `${STIGMAN.Env.apiBase}/stigs/${benchmarkId}/revisions/${revisionStr}/rules/${groupGridRecord.data.ruleId}`,
+          url: `${STIGMAN.Env.apiBase}/stigs/${encodeURIComponent(benchmarkId)}/revisions/${encodeURIComponent(revisionStr)}/rules/${encodeURIComponent(groupGridRecord.data.ruleId)}`,
           method: 'GET',
           params: {
             projection: ['detail','ccis','check','fix']
@@ -1392,7 +1414,7 @@ async function addReview( params ) {
         }),
         Ext.Ajax.requestPromise({
           responseType: 'json',
-          url: `${STIGMAN.Env.apiBase}/collections/${collectionId}/reviews/${assetId}/${groupGridRecord.data.ruleId}`,
+          url: `${STIGMAN.Env.apiBase}/collections/${collectionId}/reviews/${assetId}/${encodeURIComponent(groupGridRecord.data.ruleId)}`,
           method: 'GET',
           params: { 
             projection: ['history']
@@ -1625,7 +1647,7 @@ async function addReview( params ) {
 
       const reviewFromApi = await Ext.Ajax.requestPromise({
         responseType: 'json',
-        url: `${STIGMAN.Env.apiBase}/collections/${leaf.collectionId}/reviews/${leaf.assetId}/${fp.groupGridRecord.data.ruleId}`,
+        url: `${STIGMAN.Env.apiBase}/collections/${leaf.collectionId}/reviews/${leaf.assetId}/${encodeURIComponent(fp.groupGridRecord.data.ruleId)}`,
         headers: { 'Content-Type': 'application/json;charset=utf-8' },
         params: {
           projection: 'history'

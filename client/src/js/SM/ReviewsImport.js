@@ -2698,7 +2698,7 @@ async function showImportResultFile(params) {
                 }
                 const checklistFromApi = await Ext.Ajax.requestPromise({
                     responseType: 'json',
-                    url: `${STIGMAN.Env.apiBase}/assets/${params.assetId}/checklists/${params.benchmarkId}/${params.revisionStr}`,
+                    url: `${STIGMAN.Env.apiBase}/assets/${params.assetId}/checklists/${encodeURIComponent(params.benchmarkId)}/${encodeURIComponent(params.revisionStr)}`,
                     method: 'GET'
                 })
                 task.cancel()

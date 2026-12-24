@@ -153,7 +153,7 @@ SM.Acl.ResourceTreePanel = Ext.extend(Ext.tree.TreePanel, {
             const benchmarkId = match[2]
             const apiAssets = await Ext.Ajax.requestPromise({
                 responseType: 'json',
-                url: `${STIGMAN.Env.apiBase}/collections/${collectionId}/stigs/${benchmarkId}/assets`,
+                url: `${STIGMAN.Env.apiBase}/collections/${collectionId}/stigs/${encodeURIComponent(benchmarkId)}/assets`,
               method: 'GET'
             })
             const content = apiAssets.map(asset => ({
