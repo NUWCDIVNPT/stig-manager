@@ -270,11 +270,16 @@ module.exports.createUserGroup = async (req, res, next) => {
   }
 }
 
+// `collections` and `collectionGrants` are two names for the same data
+function requireElevationForGrants ({projection, elevate}) {
+  if (!elevate && projection?.some(p => p === 'collections' || p === 'collectionGrants')) {
+    throw new SmError.PrivilegeError('collections and collectionGrants projections require elevation')
+  }
+}
+
 module.exports.getUserGroups = async (req, res, next) => {
   try {
-    if (req.query.projection?.includes('collections') && !req.query.elevate) {
-      throw new SmError.PrivilegeError('collections projection requires elevation')
-    }
+    requireElevationForGrants(req.query)
     const response = await UserService.queryUserGroups({
       projections: req.query.projection
     })
@@ -287,9 +292,7 @@ module.exports.getUserGroups = async (req, res, next) => {
 
 module.exports.getUserGroup = async (req, res, next) => {
   try {
-    if (req.query.projection?.includes('collections') && !req.query.elevate) {
-      throw new SmError.PrivilegeError('collections projection requires elevation')
-    }
+    requireElevationForGrants(req.query)
     const response = await UserService.queryUserGroups({
       projections: req.query.projection,
       filters: {userGroupId: req.params.userGroupId}

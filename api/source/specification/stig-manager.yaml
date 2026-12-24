@@ -4662,6 +4662,12 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/UserGroupProjected'
+        default:
+          description: unexpected error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
       security:
         - oauth:
             - 'stig-manager:user:read'
@@ -10936,7 +10942,9 @@ components:
     UserGroupProjectionQuery:
       name: projection
       in: query
-      description: Additional properties to include in the response.
+      description: |
+        Additional properties to include in the response.
+        - `collections` and `collectionGrants` both return the `collectionGrants` property and require an elevated request.
       style: form
       explode: true
       schema:
