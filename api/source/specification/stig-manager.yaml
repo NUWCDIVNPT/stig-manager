@@ -3755,6 +3755,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/AppInfo'
+        '403':
+          $ref: '#/components/responses/Forbidden'
       security:
         - oauth:
             - stig-manager:op:read
@@ -3809,6 +3811,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Detail'
+        '403':
+          $ref: '#/components/responses/Forbidden'
       security:
         - oauth:
             - stig-manager:op:read

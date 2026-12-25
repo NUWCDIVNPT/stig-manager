@@ -94,26 +94,82 @@ describe('extensionCheck event hook registration', function () {
   })
 })
 
-describe('extensionCheck elevation behavior is unchanged', function () {
-  it('rejects an elevation-required operation without elevate', function () {
+describe('extensionCheck elevation', function () {
+  // query is the one the OpenAPI middleware hands to the operation handler: elevate is a
+  // boolean, whatever form of the parameter the request used. elevateRequested is what
+  // setupUser recorded from the query as it arrived.
+  const admin = { userId: '1', username: 'admin', privileges: { admin: true, create_collection: true } }
+  const nonAdmin = { userId: '42', username: 'lvasquez', privileges: { admin: false, create_collection: true } }
+
+  // userObject and elevateRequested have no defaults: cases leave them out on purpose.
+  function run ({ userObject, query, elevateRequested, elevationRequired }) {
     const req = makeReq(null)
-    req.openapi.schema['x-elevation-required'] = true
-    req.query = { elevate: false }
+    req.userObject = userObject
+    req.query = query
+    if (elevateRequested !== undefined) req.elevateRequested = elevateRequested
+    if (elevationRequired) req.openapi.schema['x-elevation-required'] = true
     const res = makeRes()
     let err
     extensionCheck.call(controller, req, res, e => { err = e })
-    expect(err).to.exist
+    return { err, handlerRan: res.controllerRan === true }
+  }
+
+  it('refuses elevate from a user without the admin privilege', function () {
+    for (const elevateRequested of [true, false]) {
+      const { err, handlerRan } = run({ userObject: nonAdmin, query: { elevate: true }, elevateRequested })
+      expect(err.name).to.equal('InvalidElevationError')
+      expect(err.status).to.equal(403)
+      expect(handlerRan).to.equal(false)
+    }
+  })
+
+  it('refuses elevate that the request did not arrive with, from a user with the admin privilege', function () {
+    for (const elevateRequested of [false, undefined]) {
+      const { err, handlerRan } = run({ userObject: admin, query: { elevate: true }, elevateRequested })
+      expect(err.name).to.equal('InvalidElevationError')
+      expect(err.status).to.equal(403)
+      expect(handlerRan).to.equal(false)
+    }
+  })
+
+  it('refuses elevate on an elevation-required operation from a user without the admin privilege', function () {
+    const { err, handlerRan } = run({ userObject: nonAdmin, query: { elevate: true }, elevateRequested: true, elevationRequired: true })
+    expect(err.name).to.equal('InvalidElevationError')
+    expect(handlerRan).to.equal(false)
+  })
+
+  it('refuses elevate when the request has no user or the user has no privileges', function () {
+    for (const userObject of [undefined, { userId: '42', username: 'lvasquez' }]) {
+      const { err, handlerRan } = run({ userObject, query: { elevate: true }, elevateRequested: true })
+      expect(err.name).to.equal('InvalidElevationError')
+      expect(handlerRan).to.equal(false)
+    }
+  })
+
+  it('invokes the handler for elevate from a user with the admin privilege', function () {
+    const { err, handlerRan } = run({ userObject: admin, query: { elevate: true }, elevateRequested: true })
+    expect(err).to.equal(undefined)
+    expect(handlerRan).to.equal(true)
+  })
+
+  it('invokes the handler for a user without the admin privilege when elevate is false or absent', function () {
+    for (const query of [{ elevate: false }, {}]) {
+      const { err, handlerRan } = run({ userObject: nonAdmin, query, elevateRequested: false })
+      expect(err).to.equal(undefined)
+      expect(handlerRan).to.equal(true)
+    }
+  })
+
+  it('rejects an elevation-required operation without elevate', function () {
+    const { err, handlerRan } = run({ userObject: nonAdmin, query: { elevate: false }, elevateRequested: false, elevationRequired: true })
     expect(err.name).to.equal('ElevationError')
-    expect(res.controllerRan).to.equal(undefined)
+    expect(handlerRan).to.equal(false)
   })
 
   it('invokes the handler for an elevation-required operation with elevate', function () {
-    const req = makeReq(null)
-    req.openapi.schema['x-elevation-required'] = true
-    req.query = { elevate: true }
-    const res = makeRes()
-    extensionCheck.call(controller, req, res, () => {})
-    expect(res.controllerRan).to.equal(true)
+    const { err, handlerRan } = run({ userObject: admin, query: { elevate: true }, elevateRequested: true, elevationRequired: true })
+    expect(err).to.equal(undefined)
+    expect(handlerRan).to.equal(true)
   })
 
   it('does not register an event hook when elevation is rejected', async function () {

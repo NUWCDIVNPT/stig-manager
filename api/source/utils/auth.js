@@ -119,6 +119,9 @@ function getUsername(tokenPayload) {
 // express middleware to setup user object, expects to be called after validateToken()
 const setupUser = async function (req, res, next) {
     try {
+        // Whether the request arrived with elevate=true. The OpenAPI middleware can change
+        // req.query later, and extensionCheck refuses an elevate that did not arrive this way.
+        req.elevateRequested = req.query.elevate === 'true'
         if (req.access_token) {
             // Get decoded JWT payload from request
             const tokenPayload = req.access_token
@@ -150,13 +153,15 @@ const setupUser = async function (req, res, next) {
                 }
             }
 
-            // Get privileges and check elevate param  
+            // Get privileges
             userObject.privileges = {
                 create_collection: getClaimByPath(tokenPayload).includes('create_collection'),
                 admin: getClaimByPath(tokenPayload).includes('admin')
             }
 
-            if ('elevate' in req.query && (req.query.elevate === 'true' && !userObject.privileges.admin)) {
+            // Refused here, before a request body is read. The upload gate for POST /stigs in
+            // middlewares.js relies on this.
+            if (req.elevateRequested && !userObject.privileges.admin) {
                 throw new SmError.InvalidElevationError() 
             }
 
