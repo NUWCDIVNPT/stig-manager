@@ -482,8 +482,10 @@ exports.addOrUpdateCollection = async function(writeAction, collectionId, body, 
   let connection // available to try, catch, and finally blocks
   try {
     const {grants, labels, ...collectionFields} = body
-    // Stringify JSON values
-    collectionFields.metadata = JSON.stringify(collectionFields.metadata ?? {})
+    // Stringify JSON values. An UPDATE that omits metadata leaves the existing metadata unchanged.
+    if ('metadata' in collectionFields || writeAction !== dbUtils.WRITE_ACTION.UPDATE) {
+      collectionFields.metadata = JSON.stringify(collectionFields.metadata ?? {})
+    }
     // Merge default settings with any provided settings
 
     if( writeAction === dbUtils.WRITE_ACTION.CREATE || writeAction === dbUtils.WRITE_ACTION.REPLACE ) {
