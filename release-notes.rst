@@ -1,3 +1,16 @@
+1.6.26
+-------
+
+Changes:
+
+  - (Security) The API now handles a request as elevated only if it was sent with ``elevate=true`` by a user with the ``admin`` privilege, and checks this after the request has been validated. This fixes a vulnerability that let any signed-in user make requests with the access of an Application Manager. See Note 1 and Note 2.
+  - (API) The API definition now includes the 403 response of ``GET /op/appinfo`` and ``GET /op/details``.
+  - (Tests) Added tests for the security fix.
+
+Note 1: SECURITY ADVISORY: In STIG Manager 1.5.9 through 1.6.25, any signed-in user can make requests with the access of an Application Manager. With these requests, the user can give themselves access to any Collection, delete Collections and STIGs, and manage Users and User Groups. All deployments should update to this release. The advisory describes the impact, a workaround, and how to check for signs of exploitation. See https://github.com/NUWCDIVNPT/stig-manager/security/advisories/GHSA-8c42-rr9q-686q.
+
+Note 2: This release does not include a database migration, and it does not change how Application Managers or the web apps work.
+
 1.6.25
 -------
 
