@@ -62,6 +62,34 @@ describe('PATCH - Collection', function () {
             }
           })
 
+          it("should not change the collection metadata when the request omits it",async function () {
+
+            const url = `${config.baseUrl}/collections/${reference.testCollection.collectionId}`
+            const {metadata} = requestBodies.resetTestCollection
+            expect(metadata).to.not.be.empty
+
+            for (const patchRequest of [{description: 'patched description'}, {name: 'patched name'}]) {
+              const res = await utils.executeRequest(url, 'PATCH', iteration.token, patchRequest)
+              if(distinct.canModifyCollection === false){
+                expect(res.status).to.eql(403)
+                continue
+              }
+              expect(res.status).to.eql(200)
+              expect(res.body).to.include(patchRequest)
+              expect(res.body.metadata).to.eql(metadata)
+            }
+          })
+          it("should remove the collection metadata when the request sends an empty object",async function () {
+
+            const url = `${config.baseUrl}/collections/${reference.testCollection.collectionId}`
+            const res = await utils.executeRequest(url, 'PATCH', iteration.token, {metadata: {}})
+            if(distinct.canModifyCollection === false){
+              expect(res.status).to.eql(403)
+              return
+            }
+            expect(res.status).to.eql(200)
+            expect(res.body.metadata).to.eql({})
+          })
           it("should change the collection settings import options",async function () {
 
             const patchRequest = {
