@@ -56,7 +56,7 @@ Test only against an installation that you run yourself. Before you report, conf
 
 ### Disclosure
 
-- Please keep the details of your report private until we publish the advisory, or until 30 days after your report, whichever comes first. If we need longer than 30 days, we will tell you and ask for more time.
+- Please keep the details of your report private until we publish the advisory, or until 90 days after your report, whichever comes first. If we need longer than 90 days, we will tell you and ask for more time.
 - After the advisory is published, please wait a further 30 days before you publish exploit code or step-by-step instructions, so that deployments have time to update.
 
 ### Other reports
