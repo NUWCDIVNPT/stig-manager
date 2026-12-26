@@ -127,7 +127,33 @@ A reverse proxy is still required to meet ASD requirements for mTLS authenticati
 Security Updates, Advisories, and Policies
 ---------------------------------------------
 
-The ASD requires application deployment representatives to be aware of application updates, advisories, processes, and policies.  The project's Security Policy and Security Advisories can be found on the `Security page of our GitHub site. <https://github.com/NUWCDIVNPT/stig-manager/security>`_  We encourage you to acquaint yourself with our published Security Policy, subscribe for notifications of new releases, and report any vulnerabilities you may find on your own in a responsible way. 
+The ASD requires application deployment representatives to be aware of application updates, advisories, processes, and policies.  The project's Security Policy and Security Advisories can be found on the `Security page of our GitHub site. <https://github.com/NUWCDIVNPT/stig-manager/security>`_  We encourage you to acquaint yourself with our published Security Policy.
+
+Security Updates
+~~~~~~~~~~~~~~~~
+
+The Project fixes vulnerabilities in new releases only. Earlier releases are not patched, so a deployment receives security fixes only by updating to the latest release. We encourage you to plan your deployment so that a new release can be deployed at short notice.
+
+The release notes, published with each `release on GitHub <https://github.com/NUWCDIVNPT/stig-manager/releases>`_, mark each security fix with ``(Security)``. A release that fixes a vulnerability also has a note that begins with ``SECURITY ADVISORY``, which summarizes the vulnerability and links to its advisory.
+
+To be notified of new releases and of security alerts for the Project, watch the `project on GitHub <https://github.com/NUWCDIVNPT/stig-manager>`_: select **Watch**, then **Custom**, then both **Releases** and **Security alerts**.
+
+Security Advisories
+~~~~~~~~~~~~~~~~~~~
+
+The Project publishes a Security Advisory for each known vulnerability on the `Security Advisories page of our GitHub site. <https://github.com/NUWCDIVNPT/stig-manager/security/advisories>`_ An advisory is published when the release that fixes the vulnerability is available. Each advisory gives:
+
+- the affected versions and the fixed version
+- the impact, including the access an attacker needs
+- a workaround for deployments that cannot update immediately, where one exists
+- a way to check for past exploitation, where one exists
+
+The exploitation checks usually search the API log, so they can only cover the period for which you have retained it. See `Logging and Analysis`_.
+
+Reporting a Vulnerability
+~~~~~~~~~~~~~~~~~~~~~~~~~
+
+If you find a vulnerability in STIG Manager, please report it to the Project privately, using the **Report a vulnerability** button on the `Security Advisories page <https://github.com/NUWCDIVNPT/stig-manager/security/advisories>`_. Please do not report it in a public Issue. The `Security Policy <https://github.com/NUWCDIVNPT/stig-manager/security/policy>`_ describes what to include in a report, how the Project handles it, and how to reach the Project by email instead.
 
 
 Assessing Your Deployment
