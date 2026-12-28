@@ -10,7 +10,7 @@ export const selectPt = {
 export const borderPt = { headerCell: { style: 'border-right: 1px solid var(--color-border-default)' } }
 
 export const splitterPt = {
-  gutter: { style: 'background: var(--color-border-dark)' },
+  gutter: { style: 'background: transparent' },
   root: { style: 'border: none; background: transparent' },
 }
 

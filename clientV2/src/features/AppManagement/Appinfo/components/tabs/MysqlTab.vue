@@ -37,7 +37,7 @@ const STATUS_CONFIG = {
 
 const splitterPt = {
   root: { style: 'border: none; background: transparent; height: 100%;' },
-  gutter: { style: 'background: var(--color-border-dark);' },
+  gutter: { style: 'background: transparent;' },
 }
 
 const bottomSplitterPt = {

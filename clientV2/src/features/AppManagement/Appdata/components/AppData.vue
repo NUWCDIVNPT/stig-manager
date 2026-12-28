@@ -95,7 +95,7 @@ const selectPt = {
 }
 
 const splitterPt = {
-  gutter: { style: 'background: var(--color-border-dark)' },
+  gutter: { style: 'background: transparent' },
   root: { style: 'border: none; background: transparent' },
 }
 
