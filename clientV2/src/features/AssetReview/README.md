@@ -75,7 +75,7 @@ AssetReview.vue
 **`AssetChecklistGrid.vue`** owns:
 
 - search, filters, column visibility and density
-- the row being edited, and saving its review
+- the row being edited, and saving its review (`useReviewRowEditor`, shared with Collection Review)
 - bulk actions (`useBulkReviewStatus`)
 
 It emits:
@@ -160,7 +160,7 @@ Submit All and Accept All act on the rows left after search and filters. They se
 
 ## Popover Anchoring
 
-`ReviewEditPopover` is its own floating panel, not a PrimeVue `Popover`, so it can check for unsaved edits before it closes. On a row click, the grid calls `openForRow(event, isSameRow)`:
+`ReviewEditPopover` is its own floating panel, not a PrimeVue `Popover`, so it can check for unsaved edits before it closes. On a row click, `useReviewRowEditor` calls `openForRow(event, isSameRow)`:
 
 1. The panel records the clicked row's edges and the click's X position. It keeps numbers, not the element, because a virtual-scrolled table can replace the row.
 2. It opens, moves to the new row, or asks to close if it's already open for that row.
@@ -172,9 +172,9 @@ One `mode` tracks its state: `closed`, `editing`, `warning` (asked to Save or Un
 
 ## Unsaved Changes
 
-`AssetChecklistGrid` exposes `blockIfUnsaved()`. It returns `true` while a save is in flight or the form has unsaved edits, and for unsaved edits it also shows the popover's warning. It guards:
+`AssetChecklistGrid` exposes `blockIfUnsaved()` from `useReviewRowEditor`. It returns `true` while a save is in flight or the form has unsaved edits, and for unsaved edits it also shows the popover's warning. It guards:
 
-- selecting or opening another row (`guardUnsaved(targetRow)`)
+- selecting or opening another row
 - Refresh and bulk actions
 - leaving the page or changing its path (`AssetReview.vue`'s route guards)
 
