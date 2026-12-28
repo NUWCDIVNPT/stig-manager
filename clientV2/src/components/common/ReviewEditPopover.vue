@@ -1,9 +1,10 @@
 <script setup>
-import Popover from 'primevue/popover'
+import FocusTrap from 'primevue/focustrap'
 import Textarea from 'primevue/textarea'
-import { computed, nextTick, onBeforeUnmount, provide, ref, toRefs, watch } from 'vue'
+import { computed, nextTick, provide, ref, toRefs, watch } from 'vue'
 import { useResizableHeight } from '../../shared/composables/useResizableHeight.js'
 import { useReviewEditForm } from '../../shared/composables/useReviewEditForm.js'
+import { useRowPlacement } from '../../shared/composables/useRowPlacement.js'
 import { rootFontSizePx } from '../../shared/lib/remToPx.js'
 import { REVIEW_STATUS } from '../../shared/lib/reviewConstants.js'
 import { formatReviewDate, resultOptions } from '../../shared/lib/reviewFormUtils.js'
@@ -71,15 +72,17 @@ const props = defineProps({
 
 const emit = defineEmits(['save', 'status-action', 'close'])
 
+const vFocustrap = FocusTrap
+
 // Expose props as refs so all .value access in the component body is unchanged
 const { currentReview, selectedRuleId, collectionId, assetId, fieldSettings, accessMode, canAccept, isSaving, saveError } = toRefs(props)
 
-const popover = ref()
-const lastAnchorEvent = ref(null)
-const closing = ref(false)
-const showUnsavedWarning = ref(false)
-const awaitingSave = ref(false)
+// 'closed', 'editing', 'warning' (asked to Save or Undo first) or 'saving' (its own save is in flight)
+const mode = ref('closed')
+const isOpen = computed(() => mode.value !== 'closed')
+// Why the last save failed; the panel stays open for another try
 const saveFailure = ref(null)
+const panelEl = ref(null)
 // Whether Review Resources is expanded. Deliberately not reset when the popover
 // closes or moves to another row: once a user unfolds it, it stays unfolded for
 // every review they open from this grid until they fold it again.
@@ -90,7 +93,7 @@ const showResources = ref(false)
 // history scrolls. Less on a short viewport. Both figures are measured from
 // the History tab: a row is its 32px Apply button plus cell padding, and the
 // chrome is the tab bar, table header and footer. Lives here rather than in
-// the stylesheet so the flip decision can reserve the space before the panel
+// the stylesheet so placePanel can reserve the space before the panel
 // exists; the panel CSS reads it back via --sm-resources-height.
 const RESOURCES_ROWS = 5
 const RESOURCES_ROW_REM = 3.05
@@ -104,12 +107,15 @@ function toggleResources() {
   showResources.value = !showResources.value
 }
 
-// Narrowest a narrow grid squeezes the box to, in rem; see placePopover and
-// the width rule in the stylesheet
-const MIN_WIDTH_REM = 60
+// The min width goes with the width rule in the stylesheet
+const { flippedAbove, anchorToRow, place, movesGrid } = useRowPlacement(panelEl, { minWidthRem: 60 })
 
-// Whether the box sits above its row; decided in placePopover
-const flippedAbove = ref(false)
+// Allows for Review Resources being opened later, so that never moves the box across the row
+function placePanel() {
+  const resourcesPx = resourcesHeightPx()
+  panelEl.value?.style.setProperty('--sm-resources-height', `${resourcesPx}px`)
+  place(showResources.value ? 0 : resourcesPx)
+}
 
 // Height of the Result/Detail/Comment area, set by the user with the resize
 // handle and shared by every grid that opens this popover. It is capped under
@@ -197,8 +203,7 @@ function onButtonClick(actionType) {
 
   if (actionType === 'submit' || actionType === 'accept') {
     emit('status-action', { ruleId, actionType })
-    closing.value = true
-    popover.value.hide()
+    close()
     return
   }
 
@@ -208,7 +213,7 @@ function onButtonClick(actionType) {
   }
 
   saveFailure.value = null
-  awaitingSave.value = true
+  mode.value = 'saving'
   emit('save', {
     ruleId,
     result: formResult.value,
@@ -221,454 +226,303 @@ function onButtonClick(actionType) {
 // Stay open until the PUT resolves: closing first would lose the user's text if
 // it fails. On failure the text stays here for another try.
 watch(isSaving, (saving) => {
-  if (saving || !awaitingSave.value) {
+  if (saving || mode.value !== 'saving') {
     return
   }
-  awaitingSave.value = false
   if (saveError.value) {
     saveFailure.value = saveError.value.body?.error ?? saveError.value.message
+    mode.value = 'editing'
     return
   }
-  closing.value = true
-  popover.value.hide()
+  close()
 })
 
-function onPopoverHide() {
-  unbindListeners()
-  if (closing.value) {
-    closing.value = false
-    emit('close')
+// Closes without asking. Anything the user does to leave goes through requestClose.
+function close() {
+  if (!isOpen.value) {
     return
   }
+  mode.value = 'closed'
+  saveFailure.value = null
+  emit('close')
+}
+
+function requestClose() {
   if (isDirty.value || isSaving.value) {
-    nextTick(() => {
-      popover.value?.show(lastAnchorEvent.value)
-    })
     triggerUnsavedWarning()
     return
   }
-  emit('close')
+  close()
 }
 
 // During a save the edits are already on their way, and the form says so.
 function triggerUnsavedWarning() {
-  showUnsavedWarning.value = !isSaving.value
+  if (isOpen.value && !isSaving.value) {
+    mode.value = 'warning'
+  }
 }
 
 function undo() {
   discardChanges()
-  showUnsavedWarning.value = false
   saveFailure.value = null
+  mode.value = 'editing'
 }
 
 function dismiss() {
   discardChanges()
-  showUnsavedWarning.value = false
-  saveFailure.value = null
-  closing.value = true
-  popover.value.hide()
+  close()
 }
 
-function openAt(event, method) {
-  // hide() while nothing is open sets this, and no hide event comes to clear it
-  closing.value = false
-  lastAnchorEvent.value = event
-  showUnsavedWarning.value = false
-  popover.value[method](event)
-}
-
-function toggle(event) {
-  openAt(event, 'toggle')
-}
-
-function show(event) {
-  openAt(event, 'show')
-}
-
-function hide() {
-  closing.value = true
-  awaitingSave.value = false
-  showUnsavedWarning.value = false
-  popover.value.hide()
-}
-
-// Hidden fixed element the popover is anchored to. It is sized to the clicked
-// row so PrimeVue's target tracking has a stable, non-scrolling element.
-const anchorEl = ref(null)
-
-// Place the box against the anchored row. PrimeVue only flips above the row
-// when the box as it is now would not fit below; decide instead from the
-// height it can reach with Review Resources open, so opening the panel never
-// moves the box to the other side of the row. A box too tall for either side
-// takes the roomier one and is held to the room there, scrolling inside
-// rather than running off the screen. The box is also held to the width of
-// the grid, down to a floor, before anything is measured, since a narrower box
-// can be a taller one. The decision is made here, on
-// show and reposition, and pinToAnchor only keeps it. (PrimeVue closes the
-// popover on window resize, so there is nothing to re-place then.)
-function placePopover() {
-  const el = popover.value?.container
-  const anchorEvent = lastAnchorEvent.value
-  const anchor = anchorEvent?.currentTarget
-  if (!el || !anchor) {
-    return
-  }
-  const reserve = resourcesHeightPx()
-  el.style.setProperty('--sm-resources-height', `${reserve}px`)
-
-  // The box stays inside the viewport and, when it fits, left of the grid's
-  // right edge so it does not cover the panel beside the grid. A grid
-  // narrower than the box squeezes it, but not below the floor: past that it
-  // overruns the grid's left edge instead.
-  const gutter = 12
-  const viewportW = document.documentElement.clientWidth
-  const gridRect = anchorEvent.boundary?.getBoundingClientRect()
-  const grid = gridRect?.width ? gridRect : { left: 0, right: Infinity }
-  const maxRight = Math.min(viewportW - gutter, grid.right)
-  const minLeft = Math.max(gutter, grid.left)
-  const maxWidth = Math.max(maxRight - minLeft, MIN_WIDTH_REM * rootFontSizePx())
-  el.style.setProperty('--sm-popover-max-width', `${maxWidth}px`)
-
-  // Measure without the limit left by the last placement
-  el.style.removeProperty('--sm-popover-max-height')
-  const anchorRect = anchor.getBoundingClientRect()
-  const reachable = el.offsetHeight + (showResources.value ? 0 : reserve)
-  // Clear of the viewport edge, the arrow and the box border
-  const edge = 20
-  const roomBelow = window.innerHeight - anchorRect.bottom - edge
-  const roomAbove = anchorRect.top - edge
-  flippedAbove.value = reachable > roomBelow && roomAbove > roomBelow
-  const room = flippedAbove.value ? roomAbove : roomBelow
-  // Below this the box is not usable, so let it overrun a cramped side
-  const minRoom = 200
-  el.style.setProperty('--sm-popover-max-height', `${Math.max(room, minRoom)}px`)
-  el.classList.toggle('p-popover-flipped', flippedAbove.value)
-  el.style.transformOrigin = flippedAbove.value ? 'bottom' : 'top'
-  pinToAnchor()
-
-  // Centre on the click, with the arrow on the click
-  const width = el.offsetWidth
-  const targetX = anchorEvent.clientX ?? (anchorRect.left + anchorRect.width / 2)
-  const left = Math.max(gutter, Math.min(targetX - width / 2, maxRight - width))
-  el.style.insetInlineStart = `${left + window.scrollX}px`
-  el.style.setProperty('--sm-popover-arrow-left', `${targetX - left - 10}px`)
-}
-
-// Keep the box on its side of the row as its height changes: a flipped box
-// grows upward, one below the row grows downward on its own.
-function pinToAnchor() {
-  const el = popover.value?.container
-  const anchor = lastAnchorEvent.value?.currentTarget
-  if (!el || !anchor) {
-    return
-  }
-  const anchorRect = anchor.getBoundingClientRect()
-  const top = flippedAbove.value ? Math.max(0, anchorRect.top - el.offsetHeight) : anchorRect.bottom
-  el.style.top = `${top + window.scrollY}px`
-}
-
-let contentObserver = null
-
-// PrimeVue re-aligns on every container resize with its own flip rule; swap
-// its observer for one that keeps ours. unbindContentResizeListener is a
-// private method (PrimeVue 4.5.5).
-function bindContentObserver() {
-  unbindContentObserver()
-  const pv = popover.value
-  pv.unbindContentResizeListener?.()
-  contentObserver = new ResizeObserver(pinToAnchor)
-  contentObserver.observe(pv.container)
-}
-
-function unbindContentObserver() {
-  contentObserver?.disconnect()
-  contentObserver = null
-}
-
-function reposition(event) {
-  lastAnchorEvent.value = event
-  nextTick(placePopover)
-}
-
-// Open, move or toggle the popover for the row under a click. The anchor is
-// sized to the row so the arrow lands on the row edge and the flip decision
-// sees the row's full extent.
+// Open the panel for the row under a click, or move it there. A click on the
+// row it is already open for asks to close it.
 function openForRow(event, isSameRow) {
-  // A click on the row being edited keeps its failed-save message
-  if (!isSameRow) {
-    saveFailure.value = null
+  if (isSameRow && isOpen.value) {
+    requestClose()
+    return
   }
-  const row = event.target?.closest ? event.target.closest('tr') : null
-  const rowRect = row ? row.getBoundingClientRect() : { top: 0, height: 0 }
-  const clickX = event.clientX ?? 0
-  anchorEl.value.style.left = `${clickX}px`
-  anchorEl.value.style.top = `${rowRect.top}px`
-  anchorEl.value.style.height = `${rowRect.height}px`
+  anchorToRow(event)
+  saveFailure.value = null
+  mode.value = 'editing'
+  nextTick(placePanel)
+}
 
-  const anchorEvent = {
-    currentTarget: anchorEl.value,
-    target: anchorEl.value,
-    clientX: clickX,
-    boundary: row?.closest('.p-datatable'),
-  }
-  if (isSameRow) {
-    toggle(anchorEvent)
-  }
-  else if (popover.value.visible) {
-    reposition(anchorEvent)
-  }
-  else {
-    show(anchorEvent)
+// Overlays opened from inside the panel: filter menus and their selects, long text, the copy menu
+const OVERLAYS = '.p-popover, .p-contextmenu, [data-pc-section="overlay"]'
+
+// The grids stop pointerdown, so a press on a row arrives as openForRow instead.
+function onDocumentPointerdown({ target }) {
+  if (!panelEl.value?.contains(target) && !target.closest?.(OVERLAYS)) {
+    requestClose()
   }
 }
 
-let outsideHandler = null
-let outsideBindTimer = null
-function bindOutsideHandler() {
-  unbindOutsideHandler()
-  outsideBindTimer = setTimeout(() => {
-    outsideBindTimer = null
-    outsideHandler = (event) => {
-      if (
-        event.target.closest('.p-popover')
-        || event.target.closest('.p-multiselect-list')
-        || event.target.closest('.p-multiselect-option')
-        || event.target.closest('.p-multiselect-header')
-      ) {
-        return
-      }
-      if (isDirty.value || isSaving.value) {
-        triggerUnsavedWarning()
-        return
-      }
-      closing.value = true
-      popover.value.hide()
-    }
-    document.addEventListener('pointerdown', outsideHandler)
-  }, 0)
-}
-
-function unbindOutsideHandler() {
-  if (outsideBindTimer) {
-    clearTimeout(outsideBindTimer)
-    outsideBindTimer = null
-  }
-  if (outsideHandler) {
-    document.removeEventListener('pointerdown', outsideHandler)
-    outsideHandler = null
+function onDocumentKeydown({ key }) {
+  if (key === 'Escape') {
+    requestClose()
   }
 }
 
-function unbindListeners() {
-  unbindOutsideHandler()
-  unbindContentObserver()
+// The grids handle their own scrolling; this is for anything they sit in.
+function onDocumentScroll({ target }) {
+  if (movesGrid(target)) {
+    requestClose()
+  }
 }
 
-function onPopoverShow() {
-  bindOutsideHandler()
-  bindContentObserver()
-  placePopover()
+// On touch devices the on-screen keyboard resizes the window as it opens.
+function onWindowResize() {
+  if (navigator.maxTouchPoints > 0) {
+    return
+  }
+  requestClose()
+  placePanel()
 }
 
-onBeforeUnmount(unbindListeners)
+watch(panelEl, (el, _previous, onCleanup) => {
+  if (!el) {
+    return
+  }
+  document.addEventListener('pointerdown', onDocumentPointerdown)
+  document.addEventListener('keydown', onDocumentKeydown)
+  document.addEventListener('scroll', onDocumentScroll, true)
+  window.addEventListener('resize', onWindowResize)
+  onCleanup(() => {
+    document.removeEventListener('pointerdown', onDocumentPointerdown)
+    document.removeEventListener('keydown', onDocumentKeydown)
+    document.removeEventListener('scroll', onDocumentScroll, true)
+    window.removeEventListener('resize', onWindowResize)
+  })
+}, { flush: 'post' })
 
-defineExpose({ openForRow, hide, isDirty, triggerUnsavedWarning })
+defineExpose({ openForRow, hide: close, isDirty, triggerUnsavedWarning })
 </script>
 
 <template>
-  <Popover
-    ref="popover"
-    append-to="body"
-    :dismissable="false"
-    :pt="{
-      root: {
-        'class': 'review-popover',
-        'data-tour': 'review-popover',
-      },
-      content: {
-        style: { maxHeight: 'min(85vh, var(--sm-popover-max-height, 100vh))', overflowY: 'auto', overflowX: 'hidden' },
-      },
-      transition: {
-        enterActiveClass: 'review-popover-enter',
-        leaveActiveClass: 'review-popover-leave',
-      },
-    }"
-    @show="onPopoverShow"
-    @hide="onPopoverHide"
-  >
-    <div class="review-edit-popover">
-      <button class="review-edit-popover__close" :title="isDirty ? 'Close (discards unsaved changes)' : 'Close'" :disabled="isSaving" @click="dismiss">
-        <i class="pi pi-times" />
-      </button>
-      <div v-if="subjectLabel" class="review-edit-popover__subject" :class="{ 'review-edit-popover__subject--with-handle': flippedAbove }">
-        <span class="review-edit-popover__subject-value" :title="subjectLabel">{{ subjectLabel }}</span>
-        <div v-if="flippedAbove" v-bind="resizeHandleAttrs" v-on="resizeHandleListeners" />
-      </div>
-      <div ref="mainEl" class="review-edit-popover__main" :style="mainStyle">
-        <div class="review-edit-popover__result" :class="{ 'review-edit-popover__result--emphasis': showResultEmphasis }">
-          <label class="review-edit-popover__label">
-            Result
-            <span class="review-edit-popover__required">*</span>
-            <HelpIcon :content="TOOLTIPS.reviewFields.result" />
-          </label>
-          <ul class="review-edit-popover__result-list">
-            <li
-              v-for="opt in resultOptions"
-              :key="opt.value"
-              class="review-edit-popover__result-item"
-              :class="{
-                'review-edit-popover__result-item--active': formResult === opt.value,
-                'review-edit-popover__result-item--disabled': !editable,
-              }"
-              @click="selectResult(opt.value)"
-            >
-              <ResultBadge :status="opt.display" />
-              <span>{{ opt.label }}</span>
-            </li>
-          </ul>
-        </div>
-
-        <div class="review-edit-popover__detail">
-          <label class="review-edit-popover__label">
-            Detail
-            <span v-if="detailRequired" class="review-edit-popover__required">*</span>
-            <HelpIcon :content="detailTooltipHtml" />
-          </label>
-          <Textarea
-            v-model="formDetail"
-            :disabled="!detailEnabled"
-            :maxlength="32767"
-            fluid
-            class="review-edit-popover__textarea"
-          />
-        </div>
-
-        <div class="review-edit-popover__comment">
-          <label class="review-edit-popover__label">
-            Comment
-            <span v-if="commentRequired" class="review-edit-popover__required">*</span>
-            <HelpIcon :content="commentTooltipHtml" />
-          </label>
-          <Textarea
-            v-model="formComment"
-            :disabled="!commentEnabled"
-            :maxlength="32767"
-            fluid
-            class="review-edit-popover__textarea"
-          />
-        </div>
-
-        <div class="review-edit-popover__actions">
-          <label class="review-edit-popover__label">Status</label>
-          <StatusButton
-            :label="buttonStates.save.text"
-            :disabled="!buttonStates.save.enabled || isSaving"
-            :active="isActionActive(buttonStates.save.actionType)"
-            :title="buttonStates.save.tooltip"
-            class="review-edit-popover__btn-fixed"
-            @click="onButtonClick(buttonStates.save.actionType)"
-          />
-          <StatusButton
-            :label="buttonStates.submit.text"
-            :disabled="!buttonStates.submit.enabled || isSaving"
-            :active="isActionActive(buttonStates.submit.actionType)"
-            :title="buttonStates.submit.tooltip"
-            @click="onButtonClick(buttonStates.submit.actionType)"
-          />
-          <StatusButton
-            v-if="buttonStates.accept.visible"
-            :label="buttonStates.accept.text"
-            :disabled="!buttonStates.accept.enabled || isSaving"
-            :active="isActionActive(buttonStates.accept.actionType)"
-            :title="buttonStates.accept.tooltip"
-            @click="onButtonClick(buttonStates.accept.actionType)"
-          />
-          <button
-            class="review-edit-popover__undo-btn"
-            :disabled="!isDirty || isSaving"
-            title="Undo changes"
-            @click="undo"
-          >
-            Undo
-          </button>
-        </div>
-      </div>
-
-      <!-- A flipped box with a subject strip carries the handle in the strip -->
+  <Teleport to="body">
+    <Transition name="review-popover">
       <div
-        v-if="!(flippedAbove && subjectLabel)"
-        v-bind="resizeHandleAttrs"
-        :class="{ 'review-edit-popover__resize-handle--top': flippedAbove }"
-        v-on="resizeHandleListeners"
-      />
+        v-if="isOpen"
+        ref="panelEl"
+        v-focustrap
+        class="review-popover"
+        :class="{ 'review-popover--flipped': flippedAbove }"
+        role="dialog"
+        aria-modal="true"
+        data-tour="review-popover"
+      >
+        <div class="review-popover__content">
+          <div class="review-edit-popover">
+            <button class="review-edit-popover__close" :title="isDirty ? 'Close (discards unsaved changes)' : 'Close'" :disabled="isSaving" @click="dismiss">
+              <i class="pi pi-times" />
+            </button>
+            <div v-if="subjectLabel" class="review-edit-popover__subject" :class="{ 'review-edit-popover__subject--with-handle': flippedAbove }">
+              <span class="review-edit-popover__subject-value" :title="subjectLabel">{{ subjectLabel }}</span>
+              <div v-if="flippedAbove" v-bind="resizeHandleAttrs" v-on="resizeHandleListeners" />
+            </div>
+            <div ref="mainEl" class="review-edit-popover__main" :style="mainStyle">
+              <div class="review-edit-popover__result" :class="{ 'review-edit-popover__result--emphasis': showResultEmphasis }">
+                <label class="review-edit-popover__label">
+                  Result
+                  <span class="review-edit-popover__required">*</span>
+                  <HelpIcon :content="TOOLTIPS.reviewFields.result" />
+                </label>
+                <ul class="review-edit-popover__result-list">
+                  <li
+                    v-for="opt in resultOptions"
+                    :key="opt.value"
+                    class="review-edit-popover__result-item"
+                    :class="{
+                      'review-edit-popover__result-item--active': formResult === opt.value,
+                      'review-edit-popover__result-item--disabled': !editable,
+                    }"
+                    @click="selectResult(opt.value)"
+                  >
+                    <ResultBadge :status="opt.display" />
+                    <span>{{ opt.label }}</span>
+                  </li>
+                </ul>
+              </div>
 
-      <div v-if="saveFailure" class="review-edit-popover__save-error" role="alert">
-        <i class="pi pi-exclamation-triangle" />
-        <span>Could not save: {{ saveFailure }}</span>
-      </div>
+              <div class="review-edit-popover__detail">
+                <label class="review-edit-popover__label">
+                  Detail
+                  <span v-if="detailRequired" class="review-edit-popover__required">*</span>
+                  <HelpIcon :content="detailTooltipHtml" />
+                </label>
+                <Textarea
+                  v-model="formDetail"
+                  :disabled="!detailEnabled"
+                  :maxlength="32767"
+                  fluid
+                  class="review-edit-popover__textarea"
+                />
+              </div>
 
-      <div v-if="showUnsavedWarning" class="review-edit-popover__unsaved-warning">
-        <i class="pi pi-exclamation-triangle" />
-        <span>Please <strong>Save</strong> or <strong>Undo</strong> your changes to close.</span>
-      </div>
+              <div class="review-edit-popover__comment">
+                <label class="review-edit-popover__label">
+                  Comment
+                  <span v-if="commentRequired" class="review-edit-popover__required">*</span>
+                  <HelpIcon :content="commentTooltipHtml" />
+                </label>
+                <Textarea
+                  v-model="formComment"
+                  :disabled="!commentEnabled"
+                  :maxlength="32767"
+                  fluid
+                  class="review-edit-popover__textarea"
+                />
+              </div>
 
-      <div class="review-edit-popover__attributions">
-        <ResultEngineBadges :result-engine="currentReview?.resultEngine" />
-        <div class="review-edit-popover__attr-section">
-          <span class="review-edit-popover__attr-label">Evaluated: </span>
-          <span v-if="currentReview?.ts" class="review-edit-popover__attr-pill">
-            <i class="pi pi-clock" />
-            {{ formatReviewDate(currentReview.ts) }}
-          </span>
-          <span v-if="currentReview?.username" class="review-edit-popover__attr-pill">
-            <i class="pi pi-user" />
-            {{ currentReview.username }}
-          </span>
-          <span v-if="!currentReview?.ts && !currentReview?.username" class="review-edit-popover__attr-pill review-edit-popover__attr-pill--empty">--</span>
+              <div class="review-edit-popover__actions">
+                <label class="review-edit-popover__label">Status</label>
+                <StatusButton
+                  :label="buttonStates.save.text"
+                  :disabled="!buttonStates.save.enabled || isSaving"
+                  :active="isActionActive(buttonStates.save.actionType)"
+                  :title="buttonStates.save.tooltip"
+                  class="review-edit-popover__btn-fixed"
+                  @click="onButtonClick(buttonStates.save.actionType)"
+                />
+                <StatusButton
+                  :label="buttonStates.submit.text"
+                  :disabled="!buttonStates.submit.enabled || isSaving"
+                  :active="isActionActive(buttonStates.submit.actionType)"
+                  :title="buttonStates.submit.tooltip"
+                  @click="onButtonClick(buttonStates.submit.actionType)"
+                />
+                <StatusButton
+                  v-if="buttonStates.accept.visible"
+                  :label="buttonStates.accept.text"
+                  :disabled="!buttonStates.accept.enabled || isSaving"
+                  :active="isActionActive(buttonStates.accept.actionType)"
+                  :title="buttonStates.accept.tooltip"
+                  @click="onButtonClick(buttonStates.accept.actionType)"
+                />
+                <button
+                  class="review-edit-popover__undo-btn"
+                  :disabled="!isDirty || isSaving"
+                  title="Undo changes"
+                  @click="undo"
+                >
+                  Undo
+                </button>
+              </div>
+            </div>
+
+            <!-- A flipped box with a subject strip carries the handle in the strip -->
+            <div
+              v-if="!(flippedAbove && subjectLabel)"
+              v-bind="resizeHandleAttrs"
+              :class="{ 'review-edit-popover__resize-handle--top': flippedAbove }"
+              v-on="resizeHandleListeners"
+            />
+
+            <div v-if="saveFailure" class="review-edit-popover__save-error" role="alert">
+              <i class="pi pi-exclamation-triangle" />
+              <span>Could not save: {{ saveFailure }}</span>
+            </div>
+
+            <div v-if="mode === 'warning'" class="review-edit-popover__unsaved-warning">
+              <i class="pi pi-exclamation-triangle" />
+              <span>Please <strong>Save</strong> or <strong>Undo</strong> your changes to close.</span>
+            </div>
+
+            <div class="review-edit-popover__attributions">
+              <ResultEngineBadges :result-engine="currentReview?.resultEngine" />
+              <div class="review-edit-popover__attr-section">
+                <span class="review-edit-popover__attr-label">Evaluated: </span>
+                <span v-if="currentReview?.ts" class="review-edit-popover__attr-pill">
+                  <i class="pi pi-clock" />
+                  {{ formatReviewDate(currentReview.ts) }}
+                </span>
+                <span v-if="currentReview?.username" class="review-edit-popover__attr-pill">
+                  <i class="pi pi-user" />
+                  {{ currentReview.username }}
+                </span>
+                <span v-if="!currentReview?.ts && !currentReview?.username" class="review-edit-popover__attr-pill review-edit-popover__attr-pill--empty">--</span>
+              </div>
+              <div class="review-edit-popover__attr-section">
+                <span class="review-edit-popover__attr-label">Statused: </span>
+                <template v-if="currentReview?.status && statusLabel">
+                  <span v-if="statusTs" class="review-edit-popover__attr-pill">
+                    <i class="pi pi-clock" />
+                    {{ formatReviewDate(statusTs) }}
+                  </span>
+                  <StatusBadge :status="statusLabel" />
+                  <span v-if="currentReview.status?.user?.username" class="review-edit-popover__attr-pill">
+                    <i class="pi pi-user" />
+                    {{ currentReview.status.user.username }}
+                  </span>
+                </template>
+                <span v-else class="review-edit-popover__attr-pill review-edit-popover__attr-pill--empty">--</span>
+              </div>
+            </div>
+
+            <div class="review-edit-popover__resources-toggle" @click="toggleResources">
+              <i class="pi" :class="showResources ? 'pi-angle-up' : 'pi-angle-down'" />
+              <span>Review Resources</span>
+              <div class="review-edit-popover__resources-toggle-line" />
+            </div>
+
+            <!-- useRowPlacement follows every resize of the panel, so it stays
+               on its side of the row while this grows or shrinks -->
+            <Transition name="expand">
+              <div v-if="showResources" class="review-edit-popover__resources-container">
+                <ReviewResources
+                  :rule-id="selectedRuleId"
+                  :collection-id="collectionId"
+                  :asset-id="assetId"
+                  :current-review="currentReview"
+                  :enabled-tabs="props.enabledTabs"
+                  @apply-review="applyReviewData"
+                />
+              </div>
+            </Transition>
+          </div>
         </div>
-        <div class="review-edit-popover__attr-section">
-          <span class="review-edit-popover__attr-label">Statused: </span>
-          <template v-if="currentReview?.status && statusLabel">
-            <span v-if="statusTs" class="review-edit-popover__attr-pill">
-              <i class="pi pi-clock" />
-              {{ formatReviewDate(statusTs) }}
-            </span>
-            <StatusBadge :status="statusLabel" />
-            <span v-if="currentReview.status?.user?.username" class="review-edit-popover__attr-pill">
-              <i class="pi pi-user" />
-              {{ currentReview.status.user.username }}
-            </span>
-          </template>
-          <span v-else class="review-edit-popover__attr-pill review-edit-popover__attr-pill--empty">--</span>
-        </div>
       </div>
-
-      <div class="review-edit-popover__resources-toggle" @click="toggleResources">
-        <i class="pi" :class="showResources ? 'pi-angle-up' : 'pi-angle-down'" />
-        <span>Review Resources</span>
-        <div class="review-edit-popover__resources-toggle-line" />
-      </div>
-
-      <!-- pinToAnchor runs on every container resize, so the popover stays
-           on its side of the row while this grows or shrinks -->
-      <Transition name="expand">
-        <div v-if="showResources" class="review-edit-popover__resources-container">
-          <ReviewResources
-            :rule-id="selectedRuleId"
-            :collection-id="collectionId"
-            :asset-id="assetId"
-            :current-review="currentReview"
-            :enabled-tabs="props.enabledTabs"
-            @apply-review="applyReviewData"
-          />
-        </div>
-      </Transition>
-    </div>
-  </Popover>
-  <div
-    ref="anchorEl"
-    style="position: fixed; width: 0px; pointer-events: none; visibility: hidden; z-index: -1;"
-  />
+    </Transition>
+  </Teleport>
 </template>
 
 <style scoped>
@@ -685,7 +539,7 @@ defineExpose({ openForRow, hide, isDirty, triggerUnsavedWarning })
      fields hold about as many characters per line as the legacy client's;
      it shrinks in proportion on a narrower window, down to 84rem. It is
      narrower still only where the grid is: see the limit on the box below.
-     24px is placePopover's gutter on both sides. */
+     24px is useRowPlacement's gutter on both sides. */
   width: clamp(84rem, 61.25vw, 98rem);
   max-width: min(calc(100vw - 24px), 100%);
   position: relative;
@@ -961,54 +815,74 @@ defineExpose({ openForRow, hide, isDirty, triggerUnsavedWarning })
   padding-top: 0.4rem;
 }
 
-:global(.review-popover) {
+/* Every PrimeVue overlay stacks above 1000, so ones opened from the panel land on top */
+.review-popover {
+  position: fixed;
+  top: 0;
+  z-index: 1000;
+  box-sizing: border-box;
+  /* set by useRowPlacement: the room the grid leaves */
+  max-width: var(--sm-popover-max-width);
+  /* Sit the box just off the anchored row edge so the 10px arrow tip enters the
+     row by a few px while the body stays clear of it, in both flip directions */
+  margin-top: 4px;
+  background: var(--p-overlay-popover-background);
+  color: var(--p-overlay-popover-color);
   border: 1px solid var(--p-primary-color);
+  border-radius: var(--p-overlay-popover-border-radius);
   box-shadow: 0 0 10px 2px color-mix(in srgb, var(--p-primary-color) 30%, transparent);
 }
 
-:global(.review-popover:not(.p-popover-flipped)::before) {
-  border-bottom-color: var(--p-primary-color) !important;
-  left: var(--sm-popover-arrow-left, calc(50% - 10px)) !important;
-  transform: none !important;
+.review-popover--flipped {
+  margin-top: -3px;
 }
 
-:global(.review-popover:not(.p-popover-flipped)::after) {
-  border-bottom-color: var(--color-background-dark) !important;
-  left: var(--sm-popover-arrow-left, calc(50% - 10px)) !important;
-  transform: none !important;
+.review-popover__content {
+  padding: var(--p-overlay-popover-padding);
+  max-height: min(85vh, var(--sm-popover-max-height, 100vh));
+  overflow: hidden auto;
 }
 
-:global(.review-popover.p-popover-flipped::before) {
-  border-top-color: var(--p-primary-color) !important;
-  left: var(--sm-popover-arrow-left, calc(50% - 10px)) !important;
-  transform: none !important;
+/* The arrow: a border-coloured triangle with a smaller background one over it */
+.review-popover::before,
+.review-popover::after {
+  content: '';
+  position: absolute;
+  bottom: 100%;
+  left: var(--sm-popover-arrow-left);
+  border: 10px solid transparent;
+  border-bottom-color: var(--p-primary-color);
+  pointer-events: none;
 }
 
-:global(.review-popover.p-popover-flipped::after) {
-  border-top-color: var(--color-background-dark) !important;
-  left: var(--sm-popover-arrow-left, calc(50% - 10px)) !important;
-  transform: none !important;
+.review-popover::after {
+  margin-left: 2px;
+  border-width: 8px;
+  border-bottom-color: var(--color-background-dark);
 }
 
-/* Sit the box just off the anchored row edge so the 10px arrow tip enters the
-   row by a few px while the body stays clear of it, in both flip directions */
-:global(.p-popover.review-popover) {
-  margin-block-start: 4px;
-  /* set by placePopover: the room the grid leaves */
-  box-sizing: border-box;
-  max-width: var(--sm-popover-max-width);
+.review-popover--flipped::before,
+.review-popover--flipped::after {
+  top: 100%;
+  bottom: auto;
+  border-color: var(--p-primary-color) transparent transparent;
 }
 
-:global(.p-popover.review-popover.p-popover-flipped) {
-  margin-block-start: -3px;
+.review-popover--flipped::after {
+  border-top-color: var(--color-background-dark);
 }
 
-:global(.review-popover-leave) {
+.review-popover-enter-active {
+  transition: opacity 0.1s cubic-bezier(0, 0, 0.2, 1);
+}
+
+.review-popover-leave-active {
   transition: opacity 0.05s linear;
 }
 
-:global(.review-popover-enter) {
-  transition: transform 0.05s cubic-bezier(0, 0, 0.2, 1), opacity 0.1s cubic-bezier(0, 0, 0.2, 1);
+.review-popover-enter-from,
+.review-popover-leave-to {
+  opacity: 0;
 }
 
 .review-edit-popover__attr-section {
@@ -1082,7 +956,7 @@ defineExpose({ openForRow, hide, isDirty, triggerUnsavedWarning })
 .review-edit-popover__resources-container {
   margin: 0 -0.8rem -0.8rem -0.8rem;
   border-top: 1px solid var(--color-border-light);
-  /* set by placePopover from resourcesHeightPx() */
+  /* set by placePanel from resourcesHeightPx() */
   height: var(--sm-resources-height);
   display: flex;
   flex-direction: column;

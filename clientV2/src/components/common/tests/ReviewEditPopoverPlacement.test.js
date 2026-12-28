@@ -8,33 +8,8 @@ import { renderWithProviders } from '../../../testUtils/utils.js'
 import ReviewEditPopover from '../ReviewEditPopover.vue'
 
 // Where the box goes: above or below the row, how tall it may get, and where
-// it sits across the grid. jsdom has no layout, so the Popover is a stand-in
-// that exposes its container, and every rect and size is supplied below.
-vi.mock('primevue/popover', async () => {
-  const { ref } = await import('vue')
-  return {
-    default: {
-      name: 'Popover',
-      emits: ['hide', 'show'],
-      setup(props, { expose, emit }) {
-        const container = ref(null)
-        const visible = ref(false)
-        const show = () => {
-          visible.value = true
-          emit('show')
-        }
-        const hide = () => {
-          visible.value = false
-          emit('hide')
-        }
-        expose({ container, visible, show, hide, toggle: () => (visible.value ? hide() : show()) })
-        return { container }
-      },
-      template: '<div ref="container" data-testid="popover-box"><slot /></div>',
-    },
-  }
-})
-
+// it sits across the grid. jsdom has no layout, so every
+// rect and size is supplied below.
 vi.mock('primevue/textarea', () => ({
   default: { name: 'Textarea', template: '<textarea />' },
 }))
@@ -72,10 +47,10 @@ describe('reviewEditPopover placement', () => {
 
     vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(VIEWPORT_WIDTH)
     vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function () {
-      return this.dataset.testid === 'popover-box' ? boxHeight : 0
+      return this.classList.contains('review-popover') ? boxHeight : 0
     })
     vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function () {
-      return this.dataset.testid === 'popover-box' ? BOX_WIDTH : 0
+      return this.classList.contains('review-popover') ? BOX_WIDTH : 0
     })
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function () {
       if (this.tagName === 'TR') {
@@ -83,10 +58,6 @@ describe('reviewEditPopover placement', () => {
       }
       if (this.classList.contains('p-datatable')) {
         return gridRect
-      }
-      // The hidden anchor is positioned with inline styles; lay it out from them
-      if (this.style.position === 'fixed') {
-        return rect(Number.parseFloat(this.style.top), Number.parseFloat(this.style.left), 0, Number.parseFloat(this.style.height))
       }
       return rect(0, 0, 0, 0)
     })
@@ -154,9 +125,9 @@ describe('reviewEditPopover placement', () => {
     await flushPromises()
   }
 
-  const box = () => screen.getByTestId('popover-box')
+  const box = () => document.querySelector('.review-popover')
   const maxHeight = () => box().style.getPropertyValue('--sm-popover-max-height')
-  const isFlipped = () => box().classList.contains('p-popover-flipped')
+  const isFlipped = () => box().classList.contains('review-popover--flipped')
   const mainHeight = () => document.querySelector('.review-edit-popover__main').style.getPropertyValue('--sm-main-height')
 
   describe('above or below the row', () => {
@@ -166,7 +137,6 @@ describe('reviewEditPopover placement', () => {
 
       expect(isFlipped()).toBe(false)
       expect(box().style.top).toBe('130px')
-      expect(box().style.transformOrigin).toBe('top')
     })
 
     it('opens above when Review Resources would not fit below and there is more room above', async () => {
@@ -176,7 +146,6 @@ describe('reviewEditPopover placement', () => {
 
       expect(isFlipped()).toBe(true)
       expect(box().style.top).toBe('200px') // row top less the box height
-      expect(box().style.transformOrigin).toBe('bottom')
     })
 
     it('stays below when the box would not fit but below is the roomier side', async () => {
@@ -200,6 +169,7 @@ describe('reviewEditPopover placement', () => {
     it('counts the Review Resources panel once when it is already open', async () => {
       window.innerHeight = 1350
       mount()
+      await clickRow({ top: 600 })
       await fireEvent.click(screen.getByText('Review Resources'))
       boxHeight = 400 + RESOURCES_PX
       // Room below is 700: the open box fits; counted twice it would not
@@ -277,7 +247,7 @@ describe('reviewEditPopover placement', () => {
   })
 
   describe('across the grid', () => {
-    const left = () => box().style.insetInlineStart
+    const left = () => box().style.left
     const arrowLeft = () => box().style.getPropertyValue('--sm-popover-arrow-left')
 
     it('centres on the click, with the arrow on the click', async () => {
@@ -358,7 +328,7 @@ describe('reviewEditPopover placement', () => {
       const seen = []
       mount()
       vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function () {
-        if (this.dataset.testid === 'popover-box') {
+        if (this.classList.contains('review-popover')) {
           seen.push(this.style.getPropertyValue('--sm-popover-max-width'))
           return boxHeight
         }
@@ -370,7 +340,7 @@ describe('reviewEditPopover placement', () => {
   })
 
   describe('following the box height', () => {
-    it('watches the container in place of PrimeVue', async () => {
+    it('watches the panel', async () => {
       mount()
       await clickRow()
 
