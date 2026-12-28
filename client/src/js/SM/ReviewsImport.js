@@ -26,10 +26,12 @@ SM.ReviewsImport.Grid = Ext.extend(Ext.grid.GridPanel, {
             },
             {
                 name: 'assetName',
+                type: 'string',
                 mapping: 'taskAsset.assetProps.name'
             },
             {
                 name: 'ip',
+                type: 'string',
                 mapping: 'taskAsset.assetProps.ip'
             },
             {
@@ -42,6 +44,7 @@ SM.ReviewsImport.Grid = Ext.extend(Ext.grid.GridPanel, {
             },
             {
                 name: 'benchmarkId',
+                type: 'string',
                 mapping: 'checklist.benchmarkId'
             },
             {

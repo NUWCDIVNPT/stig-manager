@@ -186,3 +186,16 @@ describe('extensionCheck elevation', function () {
     expect(received).to.have.lengthOf(0)
   })
 })
+
+describe('extensionCheck without an operation', function () {
+  it('refuses a request the OpenAPI middleware did not match to an operation', function () {
+    const req = makeReq(null)
+    delete req.openapi
+    const res = makeRes()
+    let err
+    extensionCheck.call(controller, req, res, e => { err = e })
+    expect(err?.name).to.equal('NotFoundError')
+    expect(err?.status).to.equal(404)
+    expect(res.controllerRan).to.equal(undefined)
+  })
+})

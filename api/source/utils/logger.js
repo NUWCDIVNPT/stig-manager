@@ -93,6 +93,10 @@ function serializeRequest (req) {
   if (config.log.mode === 'combined') {
     req.headers.accessToken = req.access_token
   }
+  // Log the Content-Type the client sent, which requestMediaType() may have replaced
+  const headers = req.receivedContentType === undefined
+    ? req.headers
+    : { ...req.headers, 'content-type': req.receivedContentType }
   return {
     requestId: req.requestId,
     date: req._startTime,
@@ -100,7 +104,7 @@ function serializeRequest (req) {
     // claims: req.userObject ? serializeUserObject(req.userObject) : undefined,
     method: req.method,
     url: req.originalUrl,
-    headers: req.headers,
+    headers,
     body: req.query.elevate === true ||  req.query.elevate === 'true' || config.log.level === 4 ? req.body : undefined
   }
 }

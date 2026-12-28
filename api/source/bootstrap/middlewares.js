@@ -7,6 +7,9 @@ const { middleware: openApiMiddleware } = require('express-openapi-validator')
 const config = require('../utils/config')
 const { modulePathResolver, buildResponseValidationConfig } = require('./bootstrapUtils')
 const auth = require('../utils/auth')
+const checkApiPath = require('./checkApiPath')
+const checkQueryNames = require('./checkQueryNames')
+const { requestMediaType } = require('./requestMediaType')
 const configureErrorHandlers = require('./errorHandlers')
 const { requestLogger } = require('../utils/logger')
 const state = require('../utils/state')
@@ -23,8 +26,11 @@ function configureMiddleware(app) {
       configureCors,
       configureLogging,
       configureServiceCheck,
+      configureApiPathCheck, // must precede everything else mounted at /api
       configureAuth,
+      configureQueryNameCheck, // must precede configureOpenApi
       configureBodyParsers, // must follow configureAuth
+      configureRequestMediaType, // must follow configureBodyParsers and precede configureOpenApi
       configureOpenApi,
       configureErrorHandlers,
   ]
@@ -63,9 +69,17 @@ function configureServiceCheck(app) {
   })
 }
 
+function configureApiPathCheck(app) {
+  app.use('/api', checkApiPath)
+}
+
 function configureAuth(app) {
   app.use('/api', auth.validateToken)
   app.use('/api', auth.setupUser)
+}
+
+function configureQueryNameCheck(app) {
+  app.use('/api', checkQueryNames)
 }
 
 // Request bodies are held in memory, so they are read only for requests that may send one.
@@ -98,6 +112,10 @@ function configureBodyParsers(app) {
   )
 
   app.use('/api', bodyParsers)
+}
+
+function configureRequestMediaType(app) {
+  app.use('/api', requestMediaType)
 }
 
 function configureOpenApi(app) {

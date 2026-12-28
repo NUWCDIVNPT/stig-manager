@@ -2,6 +2,7 @@ import { expect } from 'chai'
 import { getPorts, spawnApiPromise, spawnMySQL, simpleRequest, waitChildClose } from './lib.js'
 import MockOidc from '../../utils/mockOidc.js'
 import addContext from 'mochawesome/addContext.js'
+import http from 'node:http'
 
 const {apiPort, dbPort, oidcPort, apiOrigin} = getPorts(54000)
 
@@ -166,6 +167,62 @@ describe('Boot with both dependencies', function () {
       expect(stateChanged[0].data).to.eql({currentState: 'available', previousState: 'starting', dependencyStatus: {db: true, oidc: true}})
     })
   })
+})
+
+describe('Boot with STIGMAN_EXPERIMENTAL_LOGSTREAM', function () {
+  // Resolves with the HTTP status of a request to open the log stream
+  function logStreamStatus () {
+    return new Promise((resolve, reject) => {
+      const request = http.request(`${apiOrigin}/socket/log-socket`, {
+        headers: {
+          Connection: 'Upgrade',
+          Upgrade: 'websocket',
+          'Sec-WebSocket-Version': '13',
+          'Sec-WebSocket-Key': Buffer.alloc(16).toString('base64')
+        }
+      })
+      request.setTimeout(3000, () => request.destroy(new Error('No answer from the API')))
+      request.on('upgrade', (response, socket) => {
+        socket.destroy()
+        resolve(response.statusCode)
+      })
+      request.on('response', (response) => {
+        response.resume()
+        resolve(response.statusCode)
+      })
+      request.on('error', reject)
+      request.end()
+    })
+  }
+
+  for (const [value, status] of [['false', 404], ['true', 101], [undefined, 101]]) {
+    describe(`set to ${value}`, function () {
+      let api
+
+      before(async function () {
+        this.timeout(60000)
+        const env = { STIGMAN_DEPENDENCY_RETRIES: 2, STIGMAN_API_PORT: apiPort }
+        if (value) env.STIGMAN_EXPERIMENTAL_LOGSTREAM = value
+        api = await spawnApiPromise({ resolveOnType: 'listening', env })
+      })
+
+      after(async function () {
+        this.timeout(60000)
+        if (api) await api.stop().catch(() => {})
+        if (api) addContext(this, {title: 'api-log', value: api.logRecords})
+      })
+
+      it(`should answer a log stream connection with ${status}`, async function () {
+        this.timeout(5000)
+        expect(await logStreamStatus()).to.equal(status)
+      })
+
+      it('should answer other requests', async function () {
+        const res = await simpleRequest(`${apiOrigin}/api/op/state`)
+        expect(res.status).to.equal(200)
+      })
+    })
+  }
 })
 
 describe('Boot with old mysql', function () {

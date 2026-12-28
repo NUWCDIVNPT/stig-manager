@@ -1,3 +1,35 @@
+1.6.27
+-------
+
+Changes:
+
+  - (Security) The API now refuses a request unless its path starts with exactly ``/api`` and has only one possible reading. It also does not run an operation if the request was not validated. This fixes a vulnerability that let specially formed requests to ``/API/...`` skip the checks of the access token, scopes, parameters and body. See Note 1 and Note 2.
+  - (Security) Updated the ``ws`` library to 8.23.4. This fixes two vulnerabilities in the library that let anyone with network access to the API, without an account, stop it from responding or use up its memory. See https://github.com/websockets/ws/security/advisories/GHSA-25qv-j4h4-x525 and https://github.com/websockets/ws/security/advisories/GHSA-rx28-c24h-x234.
+  - (Security) The API now limits what a log stream client can send before it presents a valid token: the size of a message and the number of pieces it arrives in, the number of messages, and the number of connections. This fixes a vulnerability that let anyone with network access to the API, without an account, use up its memory and stop it. See Note 3.
+  - (Security) The API now makes one request for the OIDC provider's signing keys at a time, and recovers if the answer is cut off. This fixes a vulnerability that could make the API stop responding.
+  - (Security) The legacy web app now shows lists in an imported checklist or Application Info file as text. This fixes two vulnerabilities that let a crafted file run script in the browser of the user who opens it. See Note 5.
+  - (Security) The API now recognizes only the ``Content-Type`` values that it uses. This fixes a vulnerability that let anyone with network access to the API, without an account, keep it from answering other users. See Note 6.
+  - (Security) The API now refuses a request if the name of a query parameter contains ``[``. This fixes a vulnerability that let anyone with network access to the API, without an account, keep it from answering other users. See Note 2 and Note 6.
+  - (API) Setting ``STIGMAN_EXPERIMENTAL_LOGSTREAM`` to ``false`` now turns off the log stream in the API. Before, it only removed the log stream from the web apps.
+  - (Setup) We recommend setting ``STIGMAN_JWT_AUD_VALUE`` in every deployment. The default has not changed. See Note 4.
+  - (UI) In the legacy web app, typing a character such as ``(`` or ``[`` in a column filter no longer causes an error, unless the filter is set to match whole words.
+  - (Tests) Added tests for the API security fixes.
+
+Note 1: SECURITY ADVISORY: In STIG Manager 1.6.26 and earlier, anyone with network access to the API can make some requests without an account. In every affected release, these requests can list Users. In every release that has Service Jobs (1.5.14 and later), they can also run and delete the jobs and remove their schedules. In 1.6.24 and earlier, they can also create Users and give a User access to any Collection. All deployments should update to this release, including those that updated to 1.6.26. The advisory describes the impact, a workaround, and how to check for signs of exploitation. See https://github.com/NUWCDIVNPT/stig-manager/security/advisories/GHSA-mh5c-hcm8-65cx.
+
+Note 2: This release does not include a database migration, and normal use of the web apps does not change. Other API clients may need a change:
+
+  - A client that uses another spelling of ``/api``, such as ``/API/users``, now receives a 404 response and must use ``/api``. The same applies to ``STIGMAN_CLIENT_API_BASE``, if it is set.
+  - A client that sends a query parameter with ``[`` in its name now receives a 400 response. Some HTTP libraries write a list this way, as in ``projection[]=owners``. The client must send ``projection=owners``, and repeat the parameter for more than one value.
+
+Note 3: SECURITY ADVISORY: In STIG Manager 1.5.15 through 1.6.26, anyone with network access to the API can stop it by sending large messages, or many small ones, to the log stream. Setting ``STIGMAN_EXPERIMENTAL_LOGSTREAM`` to ``false`` does not prevent this in those releases. The advisory describes the impact and a workaround. See https://github.com/NUWCDIVNPT/stig-manager/security/advisories/GHSA-cx6j-mpj4-jpf5.
+
+Note 4: With ``STIGMAN_JWT_AUD_VALUE`` set, the API accepts only access tokens whose ``aud`` claim includes that value. Before setting it, check the ``aud`` claim in current access tokens, for users and for any service accounts, and choose a value that identifies STIG Manager. If there is none, configure the OIDC provider to add one first. If the value is not in the tokens, all requests that need a token are refused until the setting is corrected and the API is restarted.
+
+Note 5: SECURITY ADVISORIES: In STIG Manager 1.6.26 and earlier, a crafted CKL or CKLB file can run script in the browser of the user who imports it in the legacy web app. In 1.4.16 through 1.6.26, a crafted Application Info file can do the same to an Application Manager who loads it. The script can do anything that the user can. The advisories describe the impact and what to do until you update. See https://github.com/NUWCDIVNPT/stig-manager/security/advisories/GHSA-2qph-m4jf-965g and https://github.com/NUWCDIVNPT/stig-manager/security/advisories/GHSA-g4vg-gr6p-6jv8.
+
+Note 6: SECURITY ADVISORIES: In STIG Manager 1.6.26 and earlier, anyone with network access to the API can keep it from answering other users with small requests. There are two ways to do this. One affects all of these releases, and the other affects 1.5.16 and later. The advisories describe the impact, the workarounds, and how to check for signs of exploitation. See https://github.com/NUWCDIVNPT/stig-manager/security/advisories/GHSA-9v53-7gh3-2vr3 and https://github.com/NUWCDIVNPT/stig-manager/security/advisories/GHSA-j696-jx29-mqv4.
+
 1.6.26
 -------
 

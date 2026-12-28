@@ -918,8 +918,8 @@ SM.ColumnFilters.Renderers = {
     }  
   },
   highlighterShim: function (v, m, r, ri, ci, s) {
-    if (this.filter?.type === 'string' && this.filter.value?.value && this.filter.value.condition) {
-      let searchStr = SM.he(this.filter.value.value)
+    if (typeof v === 'string' && this.filter?.type === 'string' && this.filter.value?.value && this.filter.value.condition) {
+      let searchStr = Ext.escapeRe(SM.he(this.filter.value.value))
       const flags = `g${this.filter.value.matchCase ? '' : 'i'}`
       if (this.filter.value.matchWord) {
         searchStr = `\\b${searchStr}\\b`

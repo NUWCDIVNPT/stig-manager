@@ -57,7 +57,11 @@ SM.SetCheckboxSelModelHeaderState = function (sm) {
 }
 
 
-SM.styledEmptyRenderer = v => v ? v : '<span class="sm-empty-cell" />'
+// The grid views encode only strings, so encode the text of arrays and objects here
+SM.styledEmptyRenderer = v => {
+    if (!v) return '<span class="sm-empty-cell" />'
+    return typeof v === 'object' ? SM.he(v) : v
+}
 SM.styledZeroRenderer = v => v !== 0 ? v : '-'
 
 SM.ResultTipText = `<b>Result</b><br>The result of an evaluation of a STIG ruleId.<br><br><b>Export Mappings</b><br><b>CKL:</b> &lt;CHECKLIST&gt;&lt;STIGS&gt;&lt;iSTIG&gt;&lt;VULN&gt;&lt;STATUS&gt;<br>

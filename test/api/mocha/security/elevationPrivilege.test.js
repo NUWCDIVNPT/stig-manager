@@ -5,14 +5,16 @@
  * "[". If that name also contains an encoded "&", as in
  * elevate%5BtoString%5D%3D1%26elevate=true, the second parse yields an elevate=true that
  * was not a parameter of the request as it arrived. A privilege check made on the arriving
- * query does not see it, and the operation handlers would act on it.
+ * query does not see it, and the operation handlers would act on it. The API now refuses
+ * a name that contains "[" before the OpenAPI middleware runs.
  *
  * CORRECT BEHAVIOUR
  * -----------------
  * A request from a user without the admin privilege is never handled as elevated, in
  * whatever form the parameter is sent. Each such request is refused with 403, or with 400
- * when the form is not a valid boolean. A user with the admin privilege can still elevate
- * with elevate=true, and is refused the forms that are parsed a second time.
+ * when the name contains "[" or the form is not a valid boolean. A user with the admin
+ * privilege can still elevate with elevate=true, and is refused the forms that are parsed a
+ * second time.
  *
  * Tokens are signed with the insecure test key that the API accepts when
  * STIGMAN_DEV_ALLOW_INSECURE_TOKENS is true.
@@ -153,9 +155,9 @@ describe('Elevation requires the admin privilege', () => {
     for (const form of reparsedForms) {
       it(`is refused ?${form}`, async () => {
         const res = await asAdmin(`/collections?${form}`)
-        expect(res.status, JSON.stringify(res.body)).to.equal(403)
-        expect(res.body).to.not.be.an('array')
-        expect((await asAdmin(`/jobs?${form}`)).status).to.equal(403)
+        expect(res.status, JSON.stringify(res.body)).to.equal(400)
+        expect(res.body.detail).to.equal('Query parameter names may not contain "[".')
+        expect((await asAdmin(`/jobs?${form}`)).status).to.equal(400)
       })
     }
   })

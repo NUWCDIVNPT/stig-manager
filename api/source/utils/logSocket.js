@@ -13,6 +13,41 @@ const socketPath = '/socket/log-socket'
 // reconnect, or present the token again, after a code of 4000 or above.
 const userRefusedCloseCode = 4001
 
+// The largest message accepted from a client. A message is held in memory until
+// all of it arrives, which is before the client has presented a token.
+// The largest message a client needs to send is the one with its token.
+const maxMessageBytes = 64 * 1024
+
+// The most pieces one message can arrive in, as WebSocket fragments and as chunks
+// read from the network. Each piece uses memory in addition to its content.
+const maxMessageFragments = 64
+const maxMessageChunks = 1024
+
+// The most messages, pings and pongs accepted from a client while it has no valid
+// token. A client needs one message. Each is parsed, and can be logged and answered.
+const maxUnauthorizedMessages = 5
+
+// The most connections that can be open at once without a valid token. A client
+// normally presents its token as soon as it connects.
+const maxUnauthorizedConnections = 100
+
+// The most characters of a validation error that are sent to the client and logged.
+// The error can repeat text from the message.
+const maxValidationErrorLength = 500
+
+// The largest message whose content is logged while the client has no valid token.
+// Log output waits in memory if it is produced faster than it can be written.
+const maxUnauthorizedLogBytes = 8 * 1024
+
+// The longest key ID accepted in a token. It is logged before the token is verified.
+const maxKidLength = 500
+
+// How long to wait for a client to close its side of a connection, before dropping it
+const closeTimeoutMs = 2000
+
+// The sessions whose tokens are being checked. A check can outlast the connection.
+const authorizingSessions = new Set()
+
 class LogSession {
   constructor(ws, validator) {
     this.ws = ws;
@@ -27,14 +62,19 @@ class LogSession {
     this.filter = null;
     this.pingIntervalId = null
     this.unauthorizedTimerId = null
-    this.unauthorizedTimeoutMs = 10000
+    this.unauthorizedTimeoutMs = 5000
+    this.unauthorizedMessages = 0
+    this.pendingTokenChecks = 0
     this.pingIntervalMs = 30000
+    this.pongExpected = false
   }
 
   start = () => {
     logger.writeInfo(component, 'session-start', { sessionId: this.sessionId, message: 'Session started' });
     this.ws.on('message', this.onSocketMessage);
+    this.ws.on('error', this.onSocketError);
     this.ws.on('close', this.stop);
+    this.ws.on('ping', this.onSocketPing);
     this.ws.on('pong', this.onSocketPong);
     this.startHeartbeat();
     this.sendUnauthorized();
@@ -46,9 +86,8 @@ class LogSession {
     this.disableLogForwarding();
     this.stopHeartbeat();
 
-    this.ws.off('message', this.onSocketMessage);
+    // The other listeners stay, because what a client sends counts until the connection has closed
     this.ws.off('close', this.stop);
-    this.ws.off('pong', this.onSocketPong);
 
     if (this.tokenTimer) clearTimeout(this.tokenTimer);
     if (this.unauthorizedTimerId) {
@@ -106,18 +145,58 @@ class LogSession {
   sendPing = () => {
     try {
       this.ws.ping();
+      this.pongExpected = true;
       logger.writeInfo(component, 'ping-sent', { sessionId: this.sessionId });
     } catch {
       // Ignore ping errors
     }
   }
 
+  // The ws library answers a ping
+  onSocketPing = () => {
+    this.allowUnauthorizedMessage();
+  }
+
   onSocketPong = () => {
+    if (!this.allowUnauthorizedMessage()) return;
+    // A client can send any number of pongs. Log only the answer to a ping.
+    if (!this.pongExpected) return;
+    this.pongExpected = false;
     // Pong received, connection is alive
     logger.writeInfo(component, 'pong-received', { sessionId: this.sessionId });
   }
 
+  // Handles a message that is too large or malformed. The ws library closes the connection.
+  onSocketError = (error) => {
+    logger.writeWarn(component, 'socket-error', { sessionId: this.sessionId, message: error.message });
+  }
+
+  // Counts what a client sends while it has no valid token. Returns false, and drops
+  // the connection without waiting for the client, if there has been too much.
+  allowUnauthorizedMessage = () => {
+    if (this.authorized) return true;
+    this.unauthorizedMessages++;
+    if (this.unauthorizedMessages <= maxUnauthorizedMessages) return true;
+    // Messages that were already received can still arrive after the connection is dropped
+    if (this.unauthorizedMessages === maxUnauthorizedMessages + 1) {
+      logger.writeWarn(component, 'message-limit', { sessionId: this.sessionId, message: 'Too many messages without a valid token' });
+      this.ws.terminate();
+    }
+    return false;
+  }
+
+  // An error must not reach the ws library, which would never report the connection as closed
   onSocketMessage = (message) => {
+    if (!this.allowUnauthorizedMessage() || this.stopped) return;
+    try {
+      this.handleMessage(message);
+    } catch (e) {
+      logger.writeWarn(component, 'socket-error', { sessionId: this.sessionId, message: e.message });
+      this.ws.terminate();
+    }
+  }
+
+  handleMessage = (message) => {
     let msgObj;
     try {
       msgObj = JSON.parse(message);
@@ -129,10 +208,12 @@ class LogSession {
       this.validator.validate(msgObj.type, msgObj, 'logStream', 'receive');
     }
     catch (e) {
-      this.sendError('Message validation failed: ' + e.message);
+      this.sendError('Message validation failed: ' + e.message.slice(0, maxValidationErrorLength));
       return;
     }
-      if (msgObj.type === 'authorize' && (typeof msgObj.data?.token === 'string')) {
+      if (!this.authorized && message.length > maxUnauthorizedLogBytes) {
+        logger.writeInfo(component, 'message-receive', { sessionId: this.sessionId, type: msgObj.type, bytes: message.length });
+      } else if (msgObj.type === 'authorize' && (typeof msgObj.data?.token === 'string')) {
         const loggedMessage = this.deepClone(msgObj);
         // Log the claims of the token. A token that does not decode is logged only as present.
         loggedMessage.data.token = this.decodeToken(msgObj.data.token) || true;
@@ -142,7 +223,7 @@ class LogSession {
       }
     switch (msgObj.type) {
       case 'authorize':
-        this.onAuthorize(msgObj.data);
+        this.checkToken(msgObj.data);
         break;
       case 'command':
         if (this.authorized) {
@@ -235,6 +316,18 @@ class LogSession {
     return true;
   }
 
+  // Keeps the session counted while onAuthorize() waits, because its token stays in memory
+  checkToken = async (authData) => {
+    this.pendingTokenChecks++;
+    authorizingSessions.add(this);
+    try {
+      await this.onAuthorize(authData);
+    } finally {
+      this.pendingTokenChecks--;
+      if (this.pendingTokenChecks === 0) authorizingSessions.delete(this);
+    }
+  }
+
   onAuthorize = async (authData) => {
     // Validate token (format and expiration)
     try {
@@ -244,6 +337,7 @@ class LogSession {
       // Mock a bad token for testing
       // decoded.header.kid = 'xxx-bad-kid-xxx';
 
+      this.checkKid(decoded.header.kid);
       auth.checkInsecureKid(decoded);
       const signingKey = await auth.getSigningKey(decoded);
       auth.verifyToken(authData.token, signingKey);
@@ -262,14 +356,21 @@ class LogSession {
       this.startTokenTimer();
 
       this.authorized = true;
+      this.unauthorizedMessages = 0;
       this.sendAuthorized();
     } catch (e) {
       this.authorized = false;
       this.disableLogForwarding();
       logger.writeWarn(component, 'authorize-failed', { sessionId: this.sessionId, message: e.message });
+      if (this.stopped) return; // the connection closed during the check
       this.sendUnauthorized('Authorization failed: ' + e.detail || e.message);
       return;
     }
+  }
+
+  checkKid = (kid) => {
+    if (kid === undefined || (typeof kid === 'string' && kid.length <= maxKidLength)) return;
+    throw new SmError.AuthorizeError('Token key ID is too long or is not a string');
   }
 
   startTokenTimer = () => {
@@ -342,14 +443,39 @@ class LogSession {
 
 async function setupLogSocket (server, schemaPath) {
   const validator = asyncApiValidator.fromSource(schemaPath)
-  const wss = new WebSocket.Server({ server, path: socketPath })
+  const wss = new WebSocket.Server({
+    server,
+    path: socketPath,
+    maxPayload: maxMessageBytes,
+    maxFragments: maxMessageFragments,
+    maxBufferedChunks: maxMessageChunks,
+    closeTimeout: closeTimeoutMs,
+    verifyClient: (info, done) => {
+      if (countUnauthorized(wss.clients) < maxUnauthorizedConnections) return done(true)
+      logger.writeWarn(component, 'connection-refused', { message: 'Too many connections without a valid token' })
+      done(false, 503)
+    }
+  })
   wss.on('connection', (ws) => onConnection(ws, validator))
 }
 
 
+// A connection counts until it has closed and its tokens have been checked, even if its session has stopped
+function countUnauthorized (clients) {
+  let count = 0
+  for (const ws of clients) {
+    if (!ws.logSession?.authorized) count++
+  }
+  for (const { ws } of authorizingSessions) {
+    if (!clients.has(ws)) count++
+  }
+  return count
+}
+
 function onConnection (ws, validator) {
   const clientAddr = `${ws._socket.remoteAddress}:${ws._socket.remotePort}`;
   const logSession = new LogSession(ws, validator);
+  ws.logSession = logSession;
   logger.writeInfo(component, 'connection', {source: clientAddr, sessionId: logSession.sessionId, message: 'New log socket connection'});
   logSession.start();
 }

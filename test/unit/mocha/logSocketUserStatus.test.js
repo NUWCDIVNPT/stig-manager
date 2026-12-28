@@ -55,6 +55,8 @@ async function openLogSession() {
   socket.send = (message) => socket.sent.push(JSON.parse(message))
   socket.ping = () => {}
   socket.close = (code, reason) => socket.closed.push({ code, reason })
+  socket.terminated = 0
+  socket.terminate = () => { socket.terminated++ }
   socket._socket = { remoteAddress: '127.0.0.1', remotePort: 0 }
   socket.receive = async (message) => {
     socket.emit('message', JSON.stringify(message))
@@ -270,10 +272,60 @@ describe('Log Stream user status', () => {
     })
   })
 
-  it('does not look up a user before a token is presented', async () => {
-    mock.timers.tick(5000)
-    await settle()
-    expect(lookups).to.deep.equal([])
+  it('only logs when the check of a token fails after the session has ended', async () => {
+    const getSigningKey = auth.getSigningKey
+    let failLookup
+    auth.getSigningKey = () => new Promise((resolve, reject) => { failLookup = reject })
+    try {
+      await socket.authorize(getToken())
+      socket.emit('close')
+      const sentCount = socket.sent.length
+      failLookup(new Error('no key'))
+      await settle()
+      mock.timers.tick(10000)
+      expect(socket.sent).to.have.lengthOf(sentCount)
+      expect(entries.filter(e => e.type === 'session-stop')).to.have.lengthOf(1)
+      expect(entries.filter(e => e.type === 'authorize-failed')).to.have.lengthOf(1)
+    }
+    finally {
+      auth.getSigningKey = getSigningKey
+    }
+  })
+
+  it('logs the first pong after each ping', async () => {
+    const pongs = () => entries.filter(e => e.type === 'pong-received').length
+    await socket.authorize(getToken())
+    socket.emit('pong')
+    expect(pongs()).to.equal(0)
+    await nextHeartbeat()
+    socket.emit('pong')
+    socket.emit('pong')
+    expect(pongs()).to.equal(1)
+    await nextHeartbeat()
+    socket.emit('pong')
+    expect(pongs()).to.equal(2)
+  })
+
+  describe('when no token is presented', () => {
+    it('ends the session after 5 seconds, without looking up a user', async () => {
+      mock.timers.tick(4999)
+      expect(socket.closed).to.deep.equal([])
+      mock.timers.tick(1)
+      await settle()
+      expect(socket.closed).to.have.lengthOf(1)
+      expect(lookups).to.deep.equal([])
+    })
+
+    it('ignores messages after the session ends, and drops the connection if there are too many', async () => {
+      mock.timers.tick(5000)
+      const sentCount = socket.sent.length
+      for (let i = 0; i < 5; i++) await socket.authorize(getToken())
+      expect(socket.terminated).to.equal(0)
+      for (let i = 0; i < 5; i++) await socket.authorize(getToken())
+      expect(socket.terminated).to.equal(1)
+      expect(socket.sent).to.have.lengthOf(sentCount)
+      expect(lookups).to.deep.equal([])
+    })
   })
 })
 

@@ -119,6 +119,14 @@ describe('LogStream authorization', async function () {
     socket.ws.close();
   });
 
+  it('should close the connection if a message without a token is over 64 KiB', async function () {
+    const socket = await openSocket()
+    const closed = new Promise(resolve => socket.ws.on('close', resolve))
+    socket.ws.send('a'.repeat(64 * 1024 + 1));
+    const code = await Promise.race([closed, utils.wait(2000)])
+    expect(code).to.equal(1009);
+  });
+
   it('should error when token expires', async function () {
     this.timeout(10000);
     const socket = await openSocket()

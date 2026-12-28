@@ -1,6 +1,7 @@
 import { expect } from 'chai'
 import http from 'node:http'
 import { readFileSync } from 'node:fs'
+import { gzipSync } from 'node:zlib'
 import { getPorts, spawnApiPromise, spawnMySQL } from './lib.js'
 import MockOidc from '../../utils/mockOidc.js'
 import addContext from 'mochawesome/addContext.js'
@@ -67,7 +68,8 @@ describe('Request body handling', function () {
         STIGMAN_DB_PASSWORD: 'stigman',
         STIGMAN_DB_HOST: '127.0.0.1',
         STIGMAN_DB_PORT: dbPort,
-        STIGMAN_OIDC_PROVIDER: oidcOrigin
+        STIGMAN_OIDC_PROVIDER: oidcOrigin,
+        STIGMAN_EXPERIMENTAL_APPDATA: 'true'
       }
     })
     // An EventEmitter throws on an 'error' event that has no listener, and the API logs records of that type
@@ -143,6 +145,29 @@ describe('Request body handling', function () {
       expect(res.status).to.equal(400)
       expect(JSON.stringify(await res.json())).to.include('/body')
     })
+    for (const type of ['application/json; charset=utf-8', 'application/json;charset=UTF-8', 'Application/JSON; charset=utf-8; v=1']) {
+      it(`accepts JSON sent as ${type}`, async function () {
+        const user = await (await fetch(`${apiOrigin}/api/user`, { headers: { Authorization: `Bearer ${adminToken}` } })).json()
+        const res = await fetch(`${apiOrigin}/api/collections`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': type },
+          body: JSON.stringify({ name: `caf\u00e9 ${type}`, description: null, metadata: {}, grants: [{ userId: user.userId, roleId: 4 }] })
+        })
+        const body = await res.json()
+        expect(res.status, JSON.stringify(body)).to.equal(201)
+        expect(body.name).to.equal(`caf\u00e9 ${type}`)
+      })
+    }
+    for (const type of ['text/plain', 'application/xml', 'application/gzip']) {
+      it(`refuses ${type} for an operation that takes JSON`, async function () {
+        const res = await fetch(`${apiOrigin}/api/collections`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${userToken}`, 'Content-Type': type },
+          body: '{}'
+        })
+        expect(res.status).to.equal(415)
+      })
+    }
   })
 
   describe('limits a permitted upload to one file and no text fields', function () {
@@ -156,6 +181,31 @@ describe('Request body handling', function () {
         const res = await upload(parts)
         expect(res.status).to.equal(400)
         expect((await res.json()).error).to.equal('Incorrect request.')
+      })
+    }
+  })
+
+  // Last, because each import replaces all data
+  describe('imports app data', function () {
+    this.timeout(60000)
+    const jsonl = readFileSync(new URL('../../api/appdata/appdata.jsonl', import.meta.url))
+    for (const [type, body] of [
+      ['application/gzip', gzipSync(jsonl)],
+      ['application/x-gzip', gzipSync(jsonl)],
+      ['Application/GZIP; v=1', gzipSync(jsonl)],
+      ['application/jsonl', jsonl],
+      ['application/jsonl; charset=utf-8', jsonl]
+    ]) {
+      it(`sent as ${type}`, async function () {
+        const res = await fetch(`${apiOrigin}/api/op/appdata?elevate=true`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': type },
+          body
+        })
+        expect(res.status).to.equal(200)
+        const progress = (await res.text()).trim().split('\n').map(line => JSON.parse(line))
+        expect(progress.at(-1)).to.deep.equal({ status: 'success' })
+        expect(progress.some(({ valueCount }) => valueCount > 0)).to.equal(true)
       })
     }
   })

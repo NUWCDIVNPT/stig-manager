@@ -47,13 +47,17 @@ async function startServer(app, startTime) {
     const http = require('node:http')
     server = http.createServer(app)
   }
-  server.on('upgrade', (request) => {
-    logger.writeInfo('server', 'upgrade-request', { 
-      url: request.url,
-      headers: { ...request.headers, toJSON: logger.sanitizeHeaders },
-      remoteAddress: request.socket.remoteAddress
+  // Without an 'upgrade' listener, Node.js handles these as ordinary requests. With one and
+  // no log socket, their connections would stay open and get no answer.
+  if (config.experimental.logStream) {
+    server.on('upgrade', (request) => {
+      logger.writeInfo('server', 'upgrade-request', { 
+        url: request.url,
+        headers: { ...request.headers, toJSON: logger.sanitizeHeaders },
+        remoteAddress: request.socket.remoteAddress
+      })
     })
-  })
+  }
 
   const onListenError = (e) => {
     logger.writeError('server', 'shutdown', { message: `Server failed establishing or while listening on port ${config.http.port}`, error: serializeError(e) })
@@ -61,7 +65,9 @@ async function startServer(app, startTime) {
   }
   server.on('error', onListenError)
 
-  await logSocket.setupLogSocket(server, path.join(__dirname, '../specification/log-socket.yaml'))
+  if (config.experimental.logStream) {
+    await logSocket.setupLogSocket(server, path.join(__dirname, '../specification/log-socket.yaml'))
+  }
 
   server.listen(config.http.port, async function () {
     server.removeListener('error', onListenError)

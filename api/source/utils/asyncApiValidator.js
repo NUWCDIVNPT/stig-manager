@@ -126,7 +126,8 @@ function fromSource(schemaPath) {
   const yamlContent = fs.readFileSync(schemaPath, 'utf8')
   const spec = jsYaml.load(yamlContent)
 
-  const ajv = new Ajv({ allErrors: true, strict: false, unicodeRegExp: false })
+  // Stop at the first error. With allErrors, a short message can have thousands.
+  const ajv = new Ajv({ allErrors: false, strict: false, unicodeRegExp: false })
   addFormats(ajv)
 
   const schemas = spec.components.schemas

@@ -19,7 +19,7 @@ class JWKSCache extends EventEmitter {
     this.cacheRefreshAge = this.cacheMaxAge / 2
     this.staleTimeoutId = null
     this.refreshTimeoutId = null
-    this.isCacheUpdating = false
+    this.updateInProgress = null
   }
 
   getKey(kid) {
@@ -122,6 +122,7 @@ class JWKSCache extends EventEmitter {
           socketInfo.remotePort = socket.remotePort
     
           let rawData = ''
+          res.on('error', reject) // the connection can be lost during the answer
           res.setEncoding('utf8')
           res.on('data', (chunk) => rawData += chunk)
           res.on('end', () => {
@@ -225,43 +226,30 @@ class JWKSCache extends EventEmitter {
     return results
   }
 
+  // Resolves true if the keys were updated. Callers that arrive during an update share its result.
   updateCache() {
-    return new Promise((resolve) => {
-      if (!this.isCacheUpdating) {
-        this.isCacheUpdating = true
-        this.request(new URL(this.jwksUri), { method: 'GET' })
-          .then(jwks => {
-            clearTimeout(this.staleTimeoutId)
-            this.staleTimeoutId = setTimeout(this.onCacheStale.bind(this), this.cacheMaxAge)
-            this.clearAllCache()
-            this.removeExpiredUnknownKids()
-            const keys = this.extractKeysFromJwks(jwks.keys)
-            for (const key of keys) {
-              this.setKey(key.kid, key.publicKey)
-            }
-            
-            this.isCacheUpdating = false
-            this.emit('cacheUpdate', this.cache)
-            resolve(true)
-          })
-          .catch(error => {
-            this.isCacheUpdating = false
-            this.emit('cacheError', error)
-            resolve(false)
-          })
+    this.updateInProgress ??= this.fetchKeys().finally(() => { this.updateInProgress = null })
+    return this.updateInProgress
+  }
+
+  async fetchKeys() {
+    try {
+      const jwks = await this.request(new URL(this.jwksUri), { method: 'GET' })
+      clearTimeout(this.staleTimeoutId)
+      this.staleTimeoutId = setTimeout(this.onCacheStale.bind(this), this.cacheMaxAge)
+      this.clearAllCache()
+      this.removeExpiredUnknownKids()
+      const keys = this.extractKeysFromJwks(jwks.keys)
+      for (const key of keys) {
+        this.setKey(key.kid, key.publicKey)
       }
-      else { // an update is already in progress
-        logger.writeDebug('jwksCache', 'updateCache', { message: 'update already in progress' })
-        this.once('cacheUpdate', () => {
-          logger.writeDebug('jwksCache', 'cacheUpdate', { message: 'concurrent update event' })
-          resolve(true)
-        })
-        this.once('cacheError', () => {
-          logger.writeDebug('jwksCache', 'cacheError', { message: 'concurrent update event' })
-          resolve(false)
-        })
-      }
-    })
+      this.emit('cacheUpdate', this.cache)
+      return true
+    }
+    catch (error) {
+      this.emit('cacheError', error)
+      return false
+    }
   }
 }
 
