@@ -455,6 +455,16 @@ describe('assetReview.vue', () => {
       expect(mockRouterReplace).not.toHaveBeenCalledWith(expect.objectContaining({ name: 'not-found' }))
     })
 
+    it.each([['asset', fetchAsset], ['collection', fetchCollection]])('opens the error modal when the %s fetch fails for any other reason', async (_name, fetchMock) => {
+      const { error, clearError } = useGlobalError()
+      clearError()
+      fetchMock.mockRejectedValue(apiError(500, 'anything'))
+      createWrapper()
+      await flushPromises()
+
+      expect(error.value?.message).toBe('HTTP 500')
+    })
+
     it('redirects to not-found if the asset belongs to a different collection than the URL', async () => {
       fetchAsset.mockResolvedValue({ assetId: 'asset-1', name: 'Test Asset', collection: { collectionId: 'coll-2', name: 'Other' } })
       createWrapper()

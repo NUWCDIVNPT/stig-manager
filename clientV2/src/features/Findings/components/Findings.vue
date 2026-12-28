@@ -91,7 +91,7 @@ const {
 // Fetched once per collection (no benchmark/aggregator dependency).
 const { state: labels, execute: loadLabels } = useAsyncState(
   () => fetchCollectionLabels(collectionId.value),
-  { immediate: false, initialState: [], onError: null },
+  { immediate: false, initialState: [] },
 )
 
 watch(collectionId, () => {

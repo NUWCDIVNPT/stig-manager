@@ -39,18 +39,19 @@ const revisionStr = computed(() => route.params.revisionStr)
 // The all-STIGs route names no STIG
 const isAllStigs = computed(() => !benchmarkId.value)
 
-// Fatal route-level error handler.
-// Only used for fetchAsset and fetchCollection — the two resources that define
-// whether this page is accessible at all. Any error on these → redirect.
 function redirectToNotFound() {
   router.replace(notFoundLocation(route))
 }
 
 const isBadUrlError = err => [400, 403, 404].includes(getHttpStatus(err))
 
+// Only for fetchAsset and fetchCollection, the two resources that define whether this page is accessible at all
 function handleRouteError(err) {
   if (isBadUrlError(err)) {
     redirectToNotFound()
+  }
+  else {
+    triggerError(err)
   }
 }
 
