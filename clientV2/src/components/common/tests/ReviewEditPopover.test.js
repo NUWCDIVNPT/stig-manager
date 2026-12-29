@@ -1,35 +1,10 @@
 import { fireEvent, screen } from '@testing-library/vue'
 import { flushPromises } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { h, reactive, ref } from 'vue'
+import { h, nextTick, reactive, ref } from 'vue'
 import { renderWithProviders } from '../../../testUtils/utils.js'
 
 import ReviewEditPopover from '../ReviewEditPopover.vue'
-
-const popoverIsOpen = vi.hoisted(() => ({ value: true }))
-
-// mock popover to avoid testing the teleport and all the opening up math
-vi.mock('primevue/popover', () => ({
-  default: {
-    name: 'Popover',
-    emits: ['hide', 'show'],
-    setup(props, { expose, emit }) {
-      expose({
-        hide: () => popoverIsOpen.value && emit('hide'),
-        show: () => emit('show'),
-        toggle: vi.fn(),
-        alignOverlay: vi.fn(),
-      })
-      return {}
-    },
-    template: `
-      <div data-testid="mock-popover">
-        <button data-testid="trigger-hide" @click="$emit('hide')">Trigger Hide</button>
-        <slot></slot>
-      </div>
-    `,
-  },
-}))
 
 vi.mock('primevue/textarea', () => ({
   default: {
@@ -77,18 +52,52 @@ describe('reviewEditPopover.vue', () => {
     },
   }
 
+  let popover
+  let row
+
   beforeEach(() => {
     vi.clearAllMocks()
+    document.body.insertAdjacentHTML('beforeend', '<div data-fixture class="p-datatable"><table><tbody><tr><td>cell</td></tr></tbody></table></div>')
+    row = document.querySelector('[data-fixture] td')
   })
 
-  function createWrapper(props = {}) {
-    return renderWithProviders(ReviewEditPopover, {
-      props: {
-        ...defaultProps,
-        ...props,
-      },
-    })
+  afterEach(() => {
+    document.querySelector('[data-fixture]').remove()
+  })
+
+  const openForRow = async (isSameRow = false) => {
+    popover.value.openForRow({ target: row, clientX: 0 }, isSameRow)
+    await flushPromises()
   }
+
+  // Renders the popover and opens it on a row, as a grid does
+  function createWrapper(props = {}, { open = true } = {}) {
+    popover = ref(null)
+    const events = {}
+    const record = name => (...args) => (events[name] ??= []).push(args)
+    const state = reactive({ ...defaultProps, ...props })
+    renderWithProviders({
+      render: () => h(ReviewEditPopover, {
+        'ref': popover,
+        ...state,
+        'onSave': record('save'),
+        'onStatus-action': record('status-action'),
+        'onClose': record('close'),
+      }),
+    })
+    if (open) {
+      popover.value.openForRow({ target: row, clientX: 0 }, false)
+    }
+    return {
+      emitted: () => events,
+      rerender: (next) => {
+        Object.assign(state, next)
+        return nextTick()
+      },
+    }
+  }
+
+  const isOpen = () => !!document.querySelector('.review-popover')
 
   describe('rendering & Initialization', () => {
     it('populates result, detail, and comment fields from currentReview prop', async () => {
@@ -263,20 +272,10 @@ describe('reviewEditPopover.vue', () => {
     })
 
     it('keeps the error when the row being edited is clicked again', async () => {
-      const popoverRef = ref(null)
-      const state = reactive({ ...defaultProps, currentReview: null })
-      renderWithProviders({ render: () => h(ReviewEditPopover, { ref: popoverRef, ...state }) })
-      state.currentReview = defaultReview
-      await flushPromises()
-      await fireEvent.update(screen.getAllByTestId('mock-textarea')[0], 'Typed detail')
-      await fireEvent.click(screen.getByRole('button', { name: 'Save' }))
-      state.isSaving = true
-      await flushPromises()
-      Object.assign(state, { isSaving: false, saveError: new Error('HTTP 500') })
-      await flushPromises()
+      const { rerender } = await typeAndSave()
+      await rerender({ isSaving: false, saveError: new Error('HTTP 500') })
 
-      popoverRef.value.openForRow({ target: document.body, clientX: 0 }, true)
-      await flushPromises()
+      await openForRow(true)
 
       expect(screen.getByRole('alert')).toHaveTextContent('HTTP 500')
     })
@@ -304,14 +303,25 @@ describe('reviewEditPopover.vue', () => {
       expect(emitted().close).toHaveLength(1)
     })
 
-    it('does not warn about unsaved changes during the save', async () => {
+    it('stays open without a warning when the user tries to leave during the save', async () => {
       const { emitted } = await typeAndSave()
 
-      await fireEvent.click(screen.getByTestId('trigger-hide'))
-      await flushPromises()
+      await fireEvent.keyDown(document.body, { key: 'Escape' })
 
       expect(emitted().close).toBeUndefined()
       expect(screen.queryByText(/your changes to close/)).not.toBeInTheDocument()
+    })
+
+    it('ignores a save that finishes after the grid closed the popover and opened another row', async () => {
+      const { emitted, rerender } = await typeAndSave()
+      popover.value.hide()
+      await openForRow()
+
+      await rerender({ isSaving: false })
+      await flushPromises()
+
+      expect(emitted().close).toHaveLength(1)
+      expect(isOpen()).toBe(true)
     })
 
     it('does not close for a status change that finishes while nothing was saved', async () => {
@@ -324,55 +334,104 @@ describe('reviewEditPopover.vue', () => {
     })
   })
 
-  describe('unsaved Changes Warning & Dismissal', () => {
-    it('shows unsaved warning when triggered, and clears on Undo', async () => {
-      const { rerender, getByTestId } = createWrapper({ currentReview: null })
-      await rerender({ currentReview: defaultReview })
+  describe('leaving the review', () => {
+    const waysToLeave = {
+      'a press outside': () => fireEvent.pointerDown(document.body),
+      'Escape': () => fireEvent.keyDown(document.body, { key: 'Escape' }),
+      'a click on the same row': () => openForRow(true),
+      'a window resize': () => fireEvent(window, new Event('resize')),
+      'scrolling something the grid sits in': () => fireEvent.scroll(document),
+    }
+
+    async function openReview() {
+      const utils = createWrapper({ currentReview: null })
+      await utils.rerender({ currentReview: defaultReview })
       await flushPromises()
+      return utils
+    }
 
-      // Emit show to bind outside handler
-      const popoverMock = getByTestId('mock-popover')
-      await fireEvent(popoverMock, new Event('show'))
+    const typeDetail = () => fireEvent.update(screen.getAllByTestId('mock-textarea')[0], 'Typed detail')
 
-      // Make dirty
-      const textareas = screen.getAllByTestId('mock-textarea')
-      await fireEvent.update(textareas[0], 'Dirty detail')
+    it.each(Object.entries(waysToLeave))('%s closes a review with no changes', async (_name, leave) => {
+      const { emitted } = await openReview()
 
-      // Click the trigger-hide button we added to our mock
-      const triggerHide = screen.getByTestId('trigger-hide')
-      await fireEvent.click(triggerHide)
+      await leave()
 
-      // Wait for Vue reactivity
-      await new Promise(r => setTimeout(r, 10))
+      expect(emitted().close).toHaveLength(1)
+      expect(isOpen()).toBe(false)
+    })
 
-      expect(screen.getByText(/Please/i)).toBeInTheDocument()
+    it.each(Object.entries(waysToLeave))('%s keeps unsaved text and warns', async (_name, leave) => {
+      const { emitted } = await openReview()
+      await typeDetail()
 
-      // Click undo
-      const undoBtn = screen.getByRole('button', { name: /undo/i })
-      await fireEvent.click(undoBtn)
+      await leave()
 
-      // Warning should be gone
-      expect(screen.queryByText(/Please/i)).not.toBeInTheDocument()
+      expect(emitted().close).toBeUndefined()
+      expect(screen.getAllByTestId('mock-textarea')[0]).toHaveValue('Typed detail')
+      expect(screen.getByText(/your changes to close/)).toBeInTheDocument()
+    })
+
+    it('undo clears the warning, and the review can then be left', async () => {
+      const { emitted } = await openReview()
+      await typeDetail()
+      await waysToLeave.Escape()
+
+      await fireEvent.click(screen.getByTitle('Undo changes'))
+      expect(screen.queryByText(/your changes to close/)).not.toBeInTheDocument()
+
+      await waysToLeave.Escape()
+      expect(emitted().close).toHaveLength(1)
+    })
+
+    it('the close button discards the changes', async () => {
+      const { emitted } = await openReview()
+      await typeDetail()
+
+      await fireEvent.click(screen.getByTitle(/discards unsaved changes/))
+
+      expect(emitted().close).toHaveLength(1)
+      expect(popover.value.isDirty).toBe(false)
     })
 
     it('still guards unsaved edits after hide() is called with nothing open', async () => {
-      const popoverRef = ref(null)
-      const onClose = vi.fn()
-      const state = reactive({ ...defaultProps, onClose, currentReview: null })
-      renderWithProviders({ render: () => h(ReviewEditPopover, { ref: popoverRef, ...state }) })
-      popoverIsOpen.value = false
-      popoverRef.value.hide()
-      popoverIsOpen.value = true
+      const { emitted, rerender } = createWrapper({ currentReview: null }, { open: false })
+      popover.value.hide()
+      expect(emitted().close).toBeUndefined()
 
-      popoverRef.value.openForRow({ target: document.body, clientX: 0 }, false)
-      state.currentReview = defaultReview
-      await flushPromises()
-      await fireEvent.update(screen.getAllByTestId('mock-textarea')[0], 'Dirty detail')
-      await fireEvent.click(screen.getByTestId('trigger-hide'))
-      await flushPromises()
+      await openForRow()
+      await rerender({ currentReview: defaultReview })
+      await typeDetail()
+      await waysToLeave.Escape()
 
-      expect(onClose).not.toHaveBeenCalled()
-      expect(screen.getByText(/Please/i)).toBeInTheDocument()
+      expect(emitted().close).toBeUndefined()
+      expect(screen.getByText(/your changes to close/)).toBeInTheDocument()
+    })
+
+    it.each([
+      ['a filter menu', '<div class="p-popover"><button>pick</button></div>'],
+      ['a select in a filter menu', '<div data-pc-section="overlay"><button>pick</button></div>'],
+      ['the copy menu', '<div class="p-contextmenu"><button>pick</button></div>'],
+    ])('stays open for a press in %s', async (_name, html) => {
+      const { emitted } = await openReview()
+      const overlay = document.createElement('div')
+      overlay.innerHTML = html
+      document.body.append(overlay)
+
+      await fireEvent.pointerDown(overlay.querySelector('button'))
+      overlay.remove()
+
+      expect(emitted().close).toBeUndefined()
+    })
+
+    it('stops listening once closed', async () => {
+      const { emitted } = await openReview()
+      await waysToLeave.Escape()
+
+      await waysToLeave.Escape()
+      await fireEvent.pointerDown(document.body)
+
+      expect(emitted().close).toHaveLength(1)
     })
   })
 
@@ -393,25 +452,29 @@ describe('reviewEditPopover.vue', () => {
       window.innerHeight = innerHeight
     })
 
-    it('starts at the default height', () => {
+    it('starts at the default height', async () => {
       createWrapper({ currentReview: defaultReview })
+      await flushPromises()
       expect(mainHeight()).toBe('20rem')
     })
 
-    it('restores the stored height', () => {
+    it('restores the stored height', async () => {
       localStorage.setItem(KEY, '25')
       createWrapper({ currentReview: defaultReview })
+      await flushPromises()
       expect(mainHeight()).toBe('25rem')
     })
 
-    it('ignores a stored value that is not a height', () => {
+    it('ignores a stored value that is not a height', async () => {
       localStorage.setItem(KEY, 'tall')
       createWrapper({ currentReview: defaultReview })
+      await flushPromises()
       expect(mainHeight()).toBe('20rem')
     })
 
     it('arrow keys on the handle resize and store the height', async () => {
       createWrapper({ currentReview: defaultReview })
+      await flushPromises()
       const handle = screen.getByRole('separator')
 
       await fireEvent.keyDown(handle, { key: 'ArrowDown' })
@@ -426,6 +489,7 @@ describe('reviewEditPopover.vue', () => {
     it('does not shrink below the minimum', async () => {
       localStorage.setItem(KEY, '14')
       createWrapper({ currentReview: defaultReview })
+      await flushPromises()
       await fireEvent.keyDown(screen.getByRole('separator'), { key: 'ArrowUp' })
       expect(mainHeight()).toBe('14rem')
     })
@@ -433,6 +497,7 @@ describe('reviewEditPopover.vue', () => {
     it('does not grow past the viewport cap', async () => {
       window.innerHeight = 840 // 40% is 336px, 21rem
       createWrapper({ currentReview: defaultReview })
+      await flushPromises()
       const handle = screen.getByRole('separator')
 
       await fireEvent.keyDown(handle, { key: 'ArrowDown' })
@@ -445,13 +510,15 @@ describe('reviewEditPopover.vue', () => {
       localStorage.setItem(KEY, '45')
       window.innerHeight = 800
       createWrapper({ currentReview: defaultReview })
+      await flushPromises()
 
       await fireEvent.keyDown(screen.getByRole('separator'), { key: 'ArrowUp' })
       expect(mainHeight()).toBe('19rem')
     })
 
-    it('passes the cap to the stylesheet', () => {
+    it('passes the cap to the stylesheet', async () => {
       createWrapper({ currentReview: defaultReview })
+      await flushPromises()
       const main = document.querySelector('.review-edit-popover__main')
       expect(main.style.getPropertyValue('--sm-main-max-height')).toBe('40vh')
       expect(main.style.getPropertyValue('--sm-main-min-height')).toBe('14rem')
@@ -460,6 +527,7 @@ describe('reviewEditPopover.vue', () => {
     it('double-click resets to the default', async () => {
       localStorage.setItem(KEY, '30')
       createWrapper({ currentReview: defaultReview })
+      await flushPromises()
       await fireEvent.dblClick(screen.getByRole('separator'))
       expect(mainHeight()).toBe('20rem')
       expect(localStorage.getItem(KEY)).toBe('20')
@@ -467,7 +535,6 @@ describe('reviewEditPopover.vue', () => {
   })
 
   describe('uI Indicators', () => {
-
     it('toggling Review Resources expands the section', async () => {
       const { rerender } = createWrapper({ currentReview: null })
       await rerender({ currentReview: defaultReview })
