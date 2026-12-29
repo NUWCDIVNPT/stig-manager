@@ -1,6 +1,6 @@
 <script setup>
 import InputText from 'primevue/inputtext'
-import { ref } from 'vue'
+import { ref, shallowRef } from 'vue'
 import DeleteModal from './DeleteModal.vue'
 
 const props = defineProps({
@@ -13,7 +13,18 @@ const props = defineProps({
 const emit = defineEmits(['update:modelValue', 'save'])
 
 const deleteModalVisible = ref(false)
-const pendingDeleteIndex = ref(null)
+const pendingDeleteRow = shallowRef(null)
+
+// Rows have no id, so give each row object its own key. Keying by position would
+// leave the cursor on a different row when the parent replaces the rows.
+const rowKeys = new WeakMap()
+let nextRowKey = 0
+function rowKey(row) {
+  if (!rowKeys.has(row)) {
+    rowKeys.set(row, nextRowKey++)
+  }
+  return rowKeys.get(row)
+}
 
 function addRow() {
   const arr = [...props.modelValue]
@@ -21,25 +32,23 @@ function addRow() {
   emit('update:modelValue', arr)
 }
 
-function confirmRemoveRow(i) {
-  const row = props.modelValue[i]
+function removeRow(row) {
+  emit('update:modelValue', props.modelValue.filter(r => r !== row))
+  emit('save')
+}
+
+function confirmRemoveRow(row) {
   if (!row.key.trim() && !row.value.trim()) {
-    const arr = [...props.modelValue]
-    arr.splice(i, 1)
-    emit('update:modelValue', arr)
-    emit('save')
+    removeRow(row)
     return
   }
-  pendingDeleteIndex.value = i
+  pendingDeleteRow.value = row
   deleteModalVisible.value = true
 }
 
 function onDeleteConfirmed() {
-  const arr = [...props.modelValue]
-  arr.splice(pendingDeleteIndex.value, 1)
-  emit('update:modelValue', arr)
-  emit('save')
-  pendingDeleteIndex.value = null
+  removeRow(pendingDeleteRow.value)
+  pendingDeleteRow.value = null
 }
 </script>
 
@@ -54,7 +63,7 @@ function onDeleteConfirmed() {
 
     <div class="meta-content-area">
       <div class="meta-grid">
-        <template v-for="(row, i) in modelValue" :key="i">
+        <template v-for="row in modelValue" :key="rowKey(row)">
           <InputText
             v-model="row.key"
             placeholder="Key"
@@ -63,7 +72,7 @@ function onDeleteConfirmed() {
             @blur="emit('save')"
           />
           <InputText v-model="row.value" placeholder="Value" class="meta-input" @blur="emit('save')" />
-          <button class="meta-del" title="Remove" @click="confirmRemoveRow(i)">
+          <button class="meta-del" title="Remove" @click="confirmRemoveRow(row)">
             <i class="pi pi-times" />
           </button>
         </template>
@@ -76,7 +85,7 @@ function onDeleteConfirmed() {
     <DeleteModal
       v-model:visible="deleteModalVisible"
       title="Remove Metadata"
-      :message="`Remove the '${pendingDeleteIndex !== null ? modelValue[pendingDeleteIndex]?.key || 'this' : 'this'}' metadata key and its value?`"
+      :message="`Remove the '${pendingDeleteRow?.key || 'this'}' metadata key and its value?`"
       @confirm="onDeleteConfirmed"
     />
   </div>
