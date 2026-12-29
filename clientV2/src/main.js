@@ -43,6 +43,8 @@ try {
       triggerError(e.reason)
     }
   })
+  // Route guard and lazy route load errors; without a listener vue-router only logs them
+  router.onError(err => triggerError(err))
 
   const globalAppState = useGlobalAppStore()
   globalAppState.setUser(STIGMAN.curUser)
