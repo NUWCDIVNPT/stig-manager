@@ -9655,7 +9655,7 @@ components:
           items:
             $ref: '#/components/schemas/RuleId'
         severity:
-          type: string
+          $ref: '#/components/schemas/RuleSeverity'
         stigs:  
           type: array
           items:
