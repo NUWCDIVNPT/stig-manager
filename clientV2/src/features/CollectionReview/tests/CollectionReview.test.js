@@ -196,7 +196,7 @@ describe('collectionReview.vue', () => {
     fetchReviewsByRule.mockResolvedValue([
       { assetId: 'asset-1', result: 'fail' },
     ])
-    postReviewBatch.mockResolvedValue({})
+    postReviewBatch.mockResolvedValue({ inserted: 0, updated: 1, failedValidation: 0, validationErrors: [] })
   })
 
   function createWrapper() {
@@ -343,6 +343,16 @@ describe('collectionReview.vue', () => {
       await flushPromises()
 
       expect(mockRouterReplace).not.toHaveBeenCalledWith(expect.objectContaining({ name: 'not-found' }))
+    })
+
+    it('reports a collection fetch that fails for any other reason', async () => {
+      const { error, clearError } = useGlobalError()
+      clearError()
+      fetchCollection.mockRejectedValue(apiError(500, 'anything'))
+      createWrapper()
+      await flushPromises()
+
+      expect(error.value?.message).toBe('HTTP 500')
     })
 
     it('passes its STIG revisions to the checklist grid (one fetch for the page)', async () => {
@@ -755,6 +765,62 @@ describe('collectionReview.vue', () => {
         assets: { assetIds: ['asset-1'] },
         rules: { ruleIds: ['V-123'] },
       })
+    })
+  })
+
+  describe('bulk actions that do not fully succeed', () => {
+    const { error, clearError } = useGlobalError()
+    const actions = [
+      ['a status action', ['emit-bulk-submit']],
+      ['a reject', ['emit-bulk-reject', 'emit-confirm-reject']],
+      ['a batch edit', ['emit-bulk-batchEdit', 'emit-confirm-batch']],
+    ]
+
+    async function runAction(buttons) {
+      clearError()
+      createWrapper()
+      await flushPromises()
+      await fireEvent.click(screen.getByTestId('emit-select-row'))
+      fetchReviewsByRule.mockClear()
+      for (const button of buttons) {
+        await fireEvent.click(screen.getByTestId(button))
+        await flushPromises()
+      }
+    }
+
+    it.each(actions)('reports the reviews the API refused in %s, and reloads', async (_name, buttons) => {
+      postReviewBatch.mockResolvedValue({
+        inserted: 0,
+        updated: 0,
+        failedValidation: 1,
+        validationErrors: [{ assetId: 'asset-1', ruleId: 'V-123', error: 'no grant for this asset/ruleId' }],
+      })
+      await runAction(buttons)
+
+      expect(error.value?.message).toBe('1 of 1 review(s) could not be saved: no grant for this asset/ruleId')
+      expect(fetchReviewsByRule).toHaveBeenCalledTimes(1)
+    })
+
+    it('reports Assets the API leaves out because they have no review to update', async () => {
+      // What the API answers to a status-only change on an Asset with no review
+      postReviewBatch.mockResolvedValue({ inserted: 0, updated: 0, failedValidation: 0, validationErrors: [] })
+      await runAction(['emit-bulk-submit'])
+
+      expect(error.value?.message).toBe('1 of 1 review(s) could not be saved: a new review needs a result')
+    })
+
+    it.each(actions)('reports nothing when %s saves every review', async (_name, buttons) => {
+      await runAction(buttons)
+
+      expect(postReviewBatch).toHaveBeenCalledTimes(1)
+      expect(error.value).toBeNull()
+    })
+
+    it.each(actions)('reports %s that fails', async (_name, buttons) => {
+      postReviewBatch.mockRejectedValue(new Error('HTTP 500'))
+      await runAction(buttons)
+
+      expect(error.value?.message).toBe('HTTP 500')
     })
   })
 

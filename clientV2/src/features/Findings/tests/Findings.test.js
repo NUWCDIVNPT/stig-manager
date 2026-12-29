@@ -1,6 +1,7 @@
 import { screen, waitFor } from '@testing-library/vue'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
+import { useGlobalError } from '../../../shared/composables/useGlobalError.js'
 import { renderWithProviders } from '../../../testUtils/utils.js'
 import Findings from '../components/Findings.vue'
 
@@ -71,6 +72,15 @@ beforeEach(() => {
   fetchFailedReviews.mockResolvedValue([])
   fetchCollectionStigSummary.mockResolvedValue([])
   fetchCollectionLabels.mockResolvedValue([])
+})
+
+it('reports a failed label fetch, which leaves the reviews without label pills', async () => {
+  const { error, clearError } = useGlobalError()
+  clearError()
+  fetchCollectionLabels.mockRejectedValue(new Error('HTTP 500'))
+  await mountFindings()
+
+  await waitFor(() => expect(error.value?.message).toBe('HTTP 500'))
 })
 
 describe('findings URL state', () => {

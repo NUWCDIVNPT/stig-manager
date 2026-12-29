@@ -211,7 +211,7 @@ function toggleDashboardSidebar() {
   <div class="collection-view">
     <Splitter
       :pt="{
-        gutter: { style: isManagement ? 'display: none' : 'background: var(--color-border-dark)' },
+        gutter: { style: isManagement ? 'display: none' : 'background: transparent' },
         root: { style: 'border: none; border-radius: 0; background: transparent; height: 100%; overflow: hidden;' },
       }"
     >
