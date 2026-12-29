@@ -17,16 +17,15 @@ import ReviewEditPopover from '../../../components/common/ReviewEditPopover.vue'
 import ReviewTextCell from '../../../components/common/ReviewTextCell.vue'
 import StatusBadge from '../../../components/common/StatusBadge.vue'
 import StatusFooter from '../../../components/common/StatusFooter.vue'
-import { patchReview, putReview } from '../../../shared/api/reviewsApi.js'
-import { useAsyncState } from '../../../shared/composables/useAsyncState.js'
 import { useGridDensity } from '../../../shared/composables/useGridDensity.js'
 import { useGridSort } from '../../../shared/composables/useGridSort.js'
+import { useReviewRowEditor } from '../../../shared/composables/useReviewRowEditor.js'
 import { durationToNow } from '../../../shared/lib.js'
 import { calculateChecklistStats, getEngineDisplay, getResultDisplay } from '../../../shared/lib/checklistUtils.js'
 import { gridColumnPt } from '../../../shared/lib/dataTablePt.js'
 import { exportTimestamp } from '../../../shared/lib/exportCells.js'
 import { assetLabelsSortValue, reviewResultSortValue, statusSortValue } from '../../../shared/lib/gridSorts.js'
-import { formatReviewDate, statusPayloadForAction } from '../../../shared/lib/reviewFormUtils.js'
+import { formatReviewDate } from '../../../shared/lib/reviewFormUtils.js'
 import { getReviewFieldTooltipHtml, TOOLTIPS } from '../../../shared/lib/tooltips.js'
 
 const props = defineProps({
@@ -129,66 +128,44 @@ function onSelectionChange(val) {
   emit('update:selection', val)
 }
 
+// --- Popover wiring ---
+const enabledTabs = ['history', 'statusText']
+
+const {
+  popover: reviewEditPopover,
+  editingRow,
+  currentReview,
+  isSaving,
+  saveError,
+  isEditing,
+  blockIfUnsaved,
+  openRow,
+  onSave,
+  onStatusAction,
+  onClose,
+  onGridWheel,
+  onGridScroll,
+} = useReviewRowEditor({
+  collectionId: () => props.collectionId,
+  assetIdOf: row => row.assetId,
+  rowKey: row => row.assetId,
+  findRow: assetId => props.gridData.find(r => r.assetId === assetId),
+  onSaved: (review, { assetId }) => emit('review-saved', { ...review, assetId }),
+  // Rows merge by asset, so after a rule change a late reply would land on the new rule
+  waitForStatus: true,
+})
+
+defineExpose({ blockIfUnsaved })
+
 const getRowClass = (data) => {
   const classes = []
   if (data.access !== 'rw') {
     classes.push('row-non-writable')
   }
-  if (editingAssetId.value === data.assetId) {
+  if (isEditing(data)) {
     classes.push('row-editing')
   }
   return classes.join(' ')
-}
-
-// --- Popover wiring ---
-const reviewEditPopover = ref(null)
-const editingRow = ref(null)
-const editingAssetId = computed(() => editingRow.value?.assetId ?? null)
-const enabledTabs = ['history', 'statusText']
-
-const currentReview = computed(() => props.gridData.find(r => r.assetId === editingRow.value?.assetId) ?? null)
-
-const { isLoading: isSavingReview, error: saveError, execute: executeSaveReview } = useAsyncState(
-  async ({ assetId, ruleId, result, detail, comment, status }) => {
-    const row = props.gridData.find(r => r.assetId === assetId)
-    const resultChanged = row ? result !== row.result : true
-    const body = {
-      result,
-      detail: detail ?? '',
-      comment: comment ?? '',
-      resultEngine: resultChanged ? null : (row?.resultEngine ?? null),
-      status: status || 'saved',
-    }
-    const saved = await putReview(props.collectionId, assetId, ruleId, body)
-    emit('review-saved', { ...saved, assetId })
-    return saved
-  },
-  // The popover stays open and shows a failed save inline.
-  { immediate: false, onError: null },
-)
-
-const { isLoading: isSavingStatus, execute: executeSaveStatus } = useAsyncState(
-  async ({ assetId, ruleId, actionType }) => {
-    const status = statusPayloadForAction(actionType)
-    if (status === null) { return null }
-    const saved = await patchReview(props.collectionId, assetId, ruleId, { status })
-    emit('review-saved', { ...saved, assetId })
-    return saved
-  },
-  { immediate: false },
-)
-
-const isSaving = computed(() => isSavingReview.value || isSavingStatus.value)
-
-// Returns false when another row's review still has unsaved edits
-function openRowEditor(event, rowData) {
-  const isSameRow = editingRow.value?.assetId === rowData.assetId
-  if (!isSameRow && blockIfUnsaved()) {
-    return false
-  }
-  editingRow.value = rowData
-  reviewEditPopover.value?.openForRow(event, isSameRow)
-  return true
 }
 
 function onRowClick(event) {
@@ -203,68 +180,13 @@ function onRowClick(event) {
     return
   }
   // A plain click opens the row's review and makes it the only selected row
-  if (openRowEditor(event.originalEvent || event, rowData)) {
+  if (openRow(event.originalEvent || event, rowData)) {
     // Re-clicking the lone selected row would only churn the selection
     if (props.selection.length !== 1 || !selectedIdSet.value.has(rowData.assetId)) {
       emit('update:selection', [rowData])
     }
     selectAnchorId = rowData.assetId
   }
-}
-
-function onPopoverSave(payload) {
-  if (!editingRow.value) { return }
-  executeSaveReview({
-    assetId: editingRow.value.assetId,
-    ruleId: payload.ruleId,
-    result: payload.result,
-    detail: payload.detail,
-    comment: payload.comment,
-    status: payload.status,
-  })
-}
-
-function onPopoverStatusAction(payload) {
-  if (!editingRow.value) { return }
-  executeSaveStatus({
-    assetId: editingRow.value.assetId,
-    ruleId: payload.ruleId,
-    actionType: payload.actionType,
-  })
-}
-
-function onPopoverClose() {
-  editingRow.value = null
-}
-
-const scrollLocked = computed(() => !!editingRow.value && (!!reviewEditPopover.value?.isDirty || isSaving.value))
-
-// True when the open review must not be left yet: a save is in flight, or the
-// form has unsaved edits, which also raises the popover's warning.
-function blockIfUnsaved() {
-  if (isSaving.value) {
-    return true
-  }
-  if (reviewEditPopover.value?.isDirty) {
-    reviewEditPopover.value.triggerUnsavedWarning()
-    return true
-  }
-  return false
-}
-
-defineExpose({ blockIfUnsaved })
-
-function onGridWheel(event) {
-  if (scrollLocked.value) {
-    event.preventDefault()
-  }
-}
-
-function onGridScroll() {
-  if (!editingRow.value || blockIfUnsaved()) {
-    return
-  }
-  reviewEditPopover.value?.hide()
 }
 
 const filteredData = computed(() => props.rows ?? props.gridData)
@@ -568,9 +490,9 @@ const dataTablePt = {
     :save-error="saveError"
     :enabled-tabs="enabledTabs"
     :subject-label="editingRow?.assetName"
-    @save="onPopoverSave"
-    @status-action="onPopoverStatusAction"
-    @close="onPopoverClose"
+    @save="onSave"
+    @status-action="onStatusAction"
+    @close="onClose"
   />
 
   <div v-if="isSaving" class="rule-table-grid__mask" aria-busy="true">
