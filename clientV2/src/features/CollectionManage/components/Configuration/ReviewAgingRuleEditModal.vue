@@ -26,7 +26,6 @@ import {
   defaultForm,
   formToRule,
   INTERVAL_UNIT_OPTIONS,
-  isCollectionTarget,
   isValidIntervalValue,
   ruleToForm,
   TRIGGER_FIELD_OPTIONS,
@@ -72,6 +71,7 @@ const scopeIconMap = {
   STIG: shieldGreenCheckIcon,
 }
 
+// What the user picked. `target` below is worked out from these, never stored.
 const selectedAsset = ref(null)
 const selectedLabel = ref(null)
 const selectedStigId = ref(null)
@@ -85,45 +85,35 @@ const { items: allLabels, ensure: ensureLabels }
 const { items: collectionStigs, ensure: ensureCollectionStigs }
   = useLazyResource(() => fetchCollectionStigs(props.collectionId))
 
-const { state: assetStigs, execute: loadAssetStigs } = useAsyncState(
-  assetId => fetchAssetStigs(assetId),
+// STIGs of the picked Asset or Label
+const { state: pickedStigs, isLoading: isLoadingPickedStigs, execute: loadPickedStigs } = useAsyncState(
+  () => {
+    pickedStigs.value = []
+    return selectedAsset.value
+      ? fetchAssetStigs(selectedAsset.value.assetId)
+      : fetchCollectionStigs(props.collectionId, selectedLabel.value.labelId)
+  },
   { initialState: [], immediate: false },
 )
 
-const { state: labelStigs, execute: loadLabelStigs } = useAsyncState(
-  labelId => fetchCollectionStigs(props.collectionId, labelId),
-  { initialState: [], immediate: false },
+const hasPicked = computed(() => !!(selectedAsset.value || selectedLabel.value))
+const isWaitingForStigs = computed(() => hasPicked.value && isLoadingPickedStigs.value)
+const availableStigs = computed(() =>
+  (hasPicked.value ? pickedStigs.value : collectionStigs.value).map(s => s.benchmarkId),
 )
 
-const availableStigs = computed(() => {
-  let raw = []
-  if (targetScope.value === 'Asset' && selectedAsset.value) {
-    raw = assetStigs.value || []
+// Null for the whole Collection, or until the scope's required pick is made
+const target = computed(() => {
+  const benchmarkId = selectedStigId.value || undefined
+  switch (targetScope.value) {
+    case 'Asset': return selectedAsset.value && { asset: selectedAsset.value, benchmarkId }
+    case 'Label': return selectedLabel.value && { label: selectedLabel.value, benchmarkId }
+    case 'STIG': return benchmarkId ? { benchmarkId } : null
+    default: return null
   }
-  else if (targetScope.value === 'Label' && selectedLabel.value) {
-    raw = labelStigs.value || []
-  }
-  else {
-    raw = collectionStigs.value || []
-  }
-  return raw.map(r => typeof r === 'string' ? r : (r.benchmarkId || r))
 })
 
-const isTargetValid = computed(() => {
-  if (targetScope.value === 'Collection') {
-    return true
-  }
-  if (targetScope.value === 'Asset') {
-    return !!selectedAsset.value
-  }
-  if (targetScope.value === 'Label') {
-    return !!selectedLabel.value
-  }
-  if (targetScope.value === 'STIG') {
-    return !!selectedStigId.value
-  }
-  return false
-})
+const isTargetValid = computed(() => targetScope.value === 'Collection' || !!target.value)
 
 const titleError = computed(() => {
   if (!form.title?.trim()) {
@@ -142,7 +132,7 @@ const intervalError = computed(() => {
   return ''
 })
 
-const isValid = computed(() => !titleError.value && !intervalError.value && isTargetValid.value)
+const isValid = computed(() => !titleError.value && !intervalError.value && isTargetValid.value && !isWaitingForStigs.value)
 
 // Keep the first update value valid whenever the update field changes.
 watch(() => form.updateField, (field) => {
@@ -152,85 +142,52 @@ watch(() => form.updateField, (field) => {
   }
 })
 
-function initPickersFromTarget(newTarget) {
-  if (isCollectionTarget(newTarget)) {
-    targetScope.value = 'Collection'
-    selectedAsset.value = null
-    selectedLabel.value = null
-    selectedStigId.value = null
+function scopeOf(ruleTarget) {
+  if (ruleTarget.asset) {
+    return 'Asset'
   }
-  else if (newTarget.asset) {
-    targetScope.value = 'Asset'
-    selectedAsset.value = newTarget.asset
-    selectedStigId.value = newTarget.benchmarkId || null
+  if (ruleTarget.label) {
+    return 'Label'
   }
-  else if (newTarget.label) {
-    targetScope.value = 'Label'
-    selectedLabel.value = newTarget.label
-    selectedStigId.value = newTarget.benchmarkId || null
-  }
-  else if (newTarget.benchmarkId) {
-    targetScope.value = 'STIG'
-    selectedAsset.value = null
-    selectedLabel.value = null
-    selectedStigId.value = newTarget.benchmarkId
-  }
+  return ruleTarget.benchmarkId ? 'STIG' : 'Collection'
 }
 
 function onScopeChange() {
   selectedAsset.value = null
   selectedLabel.value = null
   selectedStigId.value = null
-}
-
-watch(targetScope, (newScope) => {
-  if (newScope === 'Asset') {
+  if (targetScope.value === 'Asset') {
     ensureAssets()
   }
-}, { immediate: true })
+}
 
-watch(selectedAsset, (asset) => {
-  if (asset) {
-    loadAssetStigs(asset.assetId)
+// Keeps the chosen STIG if the new Asset or Label has it. Null means the load failed or was
+// replaced by a newer one, so there is nothing to check against.
+async function onAssetOrLabelChange() {
+  const loaded = await loadPickedStigs()
+  if (loaded && hasPicked.value && !availableStigs.value.includes(selectedStigId.value)) {
+    selectedStigId.value = null
   }
-})
-
-watch(selectedLabel, (label) => {
-  if (label) {
-    loadLabelStigs(label.labelId)
-  }
-})
-
-watch([targetScope, selectedAsset, selectedLabel, selectedStigId], () => {
-  if (targetScope.value === 'Collection') {
-    form.target = { collection: true }
-  }
-  else if (targetScope.value === 'Asset') {
-    form.target = {
-      asset: selectedAsset.value || null,
-      benchmarkId: selectedStigId.value || undefined,
-    }
-  }
-  else if (targetScope.value === 'Label') {
-    form.target = {
-      label: selectedLabel.value || null,
-      benchmarkId: selectedStigId.value || undefined,
-    }
-  }
-  else if (targetScope.value === 'STIG') {
-    form.target = {
-      benchmarkId: selectedStigId.value || null,
-    }
-  }
-})
+}
 
 watch(() => props.visible, (open) => {
-  if (open) {
-    Object.assign(form, ruleToForm(props.rule))
-    initPickersFromTarget(form.target)
+  if (!open) {
+    return
+  }
+  Object.assign(form, ruleToForm(props.rule))
+  const ruleTarget = props.rule?.target ?? {}
+  targetScope.value = scopeOf(ruleTarget)
+  selectedAsset.value = ruleTarget.asset ?? null
+  selectedLabel.value = ruleTarget.label ?? null
+  selectedStigId.value = ruleTarget.benchmarkId ?? null
 
-    ensureLabels()
-    ensureCollectionStigs()
+  ensureLabels()
+  ensureCollectionStigs()
+  if (selectedAsset.value) {
+    ensureAssets()
+  }
+  if (hasPicked.value) {
+    loadPickedStigs()
   }
 })
 
@@ -242,7 +199,7 @@ function onSave() {
   if (props.isReadOnly || !isValid.value) {
     return
   }
-  emit('save', formToRule(form))
+  emit('save', formToRule(form, target.value))
   close()
 }
 
@@ -345,13 +302,20 @@ const inputNumberPt = (invalid = false) => {
               v-model="selectedAsset"
               :options="allAssets"
               option-label="name"
+              data-key="assetId"
               filter
               :loading="isLoadingAssets"
               :virtual-scroller-options="{ itemSize: ROW_HEIGHT }"
               :disabled="isReadOnly || targetScope !== 'Asset'"
               placeholder="Search for an asset..."
               :pt="collectionSelectPt"
-            />
+              @change="onAssetOrLabelChange"
+            >
+              <!-- Without this slot, a value missing from the loaded options shows as the placeholder -->
+              <template #value="{ value, placeholder }">
+                {{ value?.name ?? placeholder }}
+              </template>
+            </Select>
           </div>
 
           <div class="labeled-field">
@@ -363,11 +327,17 @@ const inputNumberPt = (invalid = false) => {
               v-model="selectedLabel"
               :options="allLabels"
               option-label="name"
+              data-key="labelId"
               filter
               :disabled="isReadOnly || targetScope !== 'Label'"
               placeholder="Search for a label..."
               :pt="collectionSelectPt"
-            />
+              @change="onAssetOrLabelChange"
+            >
+              <template #value="{ value, placeholder }">
+                {{ value?.name ?? placeholder }}
+              </template>
+            </Select>
           </div>
 
           <div class="labeled-field">
@@ -380,11 +350,16 @@ const inputNumberPt = (invalid = false) => {
               v-model="selectedStigId"
               :options="availableStigs"
               filter
+              :loading="isWaitingForStigs"
               :disabled="isReadOnly || targetScope === 'Collection'"
               :placeholder="targetScope === 'STIG' ? 'Search for a STIG...' : 'All STIGs'"
               :show-clear="targetScope !== 'STIG'"
               :pt="collectionSelectPt"
-            />
+            >
+              <template #value="{ value, placeholder }">
+                {{ value || placeholder }}
+              </template>
+            </Select>
           </div>
         </div>
       </div>

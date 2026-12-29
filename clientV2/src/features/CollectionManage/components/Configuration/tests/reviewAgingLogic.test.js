@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import {
   formToRule,
   intervalToSeconds,
-  isCollectionTarget,
   isValidIntervalValue,
   ruleActionSummary,
   ruleIntervalLabel,
@@ -46,11 +45,9 @@ describe('interval conversion', () => {
 })
 
 describe('targets', () => {
-  it('treats null and {collection:true} as Collection scope', () => {
-    expect(isCollectionTarget(null)).toBe(true)
-    expect(isCollectionTarget({ collection: true })).toBe(true)
+  it('treats a missing target as Collection scope', () => {
     expect(targetToPut(null)).toBeUndefined()
-    expect(targetDisplayLabel({ collection: true })).toBe('Collection')
+    expect(targetDisplayLabel(null)).toBe('Collection')
   })
 
   it('reduces display targets to ID-only PUT shapes', () => {
@@ -81,7 +78,6 @@ describe('serialization', () => {
     const form = {
       title: 'Delete old reviews',
       enabled: true,
-      target: null,
       triggerField: 'ts',
       intervalValue: 30,
       intervalUnit: 'days',
@@ -106,7 +102,6 @@ describe('serialization', () => {
     const form = {
       title: 'Reset stale',
       enabled: true,
-      target: { benchmarkId: 'U_MS_Windows_11_STIG' },
       triggerField: 'statusTs',
       intervalValue: 7,
       intervalUnit: 'days',
@@ -114,7 +109,7 @@ describe('serialization', () => {
       updateField: 'status',
       updateValue: 'saved',
     }
-    const rule = formToRule(form)
+    const rule = formToRule(form, { benchmarkId: 'U_MS_Windows_11_STIG' })
     expect(rule.target).toEqual({ benchmarkId: 'U_MS_Windows_11_STIG' })
     expect(rule.updateField).toBe('status')
     expect(rule.updateValue).toBe('saved')
@@ -125,16 +120,15 @@ describe('serialization', () => {
   })
 
   it('round-trips through ruleToForm', () => {
-    const rule = formToRule({ ...minimalForm(), title: 'X', target: { asset: { assetId: '9', name: 'h' } } })
-    const form = ruleToForm(rule)
-    expect(form.title).toBe('X')
-    expect(form.target).toEqual({ asset: { assetId: '9', name: 'h' } })
+    const rule = formToRule({ ...minimalForm(), title: 'X' }, { asset: { assetId: '9', name: 'h' } })
+    expect(rule.target).toEqual({ asset: { assetId: '9', name: 'h' } })
+    expect(ruleToForm(rule)).toEqual({ ...minimalForm(), title: 'X' })
   })
 
   it('reduces rich targets and strips client fields for the PUT payload', () => {
     const rules = [{
       _clientId: 'abc',
-      ...formToRule({ ...minimalForm(), target: { asset: { assetId: '9', name: 'h' }, benchmarkId: 'b' } }),
+      ...formToRule(minimalForm(), { asset: { assetId: '9', name: 'h' }, benchmarkId: 'b' }),
     }]
     const payload = rulesToPutPayload(rules)
     expect(payload[0]._clientId).toBeUndefined()
@@ -156,7 +150,6 @@ function minimalForm() {
   return {
     title: 'Rule',
     enabled: true,
-    target: null,
     triggerField: 'ts',
     intervalValue: 30,
     intervalUnit: 'days',

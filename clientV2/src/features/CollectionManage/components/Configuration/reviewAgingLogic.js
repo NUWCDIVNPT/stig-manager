@@ -69,17 +69,12 @@ export function secondsToInterval(seconds) {
 
 // ── Target shapes ───────────────────────────────────────────────────────────
 
-// True when the display target represents whole-Collection scope.
-export function isCollectionTarget(displayTarget) {
-  return !displayTarget || displayTarget.collection === true
-}
-
 // Reduce a target to the ID-only shape sent in the PUT payload. Accepts either
 // the display-rich GET shape ({ asset: { assetId } }) or an already-flattened
 // id-only shape ({ assetId }), so it is safe to run over any rule's target.
 // Returns undefined for Collection scope (absence of a target == Collection).
 export function targetToPut(target) {
-  if (isCollectionTarget(target)) {
+  if (!target) {
     return undefined
   }
   const put = {}
@@ -99,7 +94,7 @@ export function targetToPut(target) {
 
 // Human-readable summary of a display target for the rules grid / selected panel.
 export function targetDisplayLabel(displayTarget) {
-  if (isCollectionTarget(displayTarget)) {
+  if (!displayTarget) {
     return 'Collection'
   }
   const parts = []
@@ -121,7 +116,6 @@ export function defaultForm() {
   return {
     title: 'New Rule',
     enabled: true,
-    target: null,
     triggerField: 'ts',
     intervalValue: 30,
     intervalUnit: 'days',
@@ -141,7 +135,6 @@ export function ruleToForm(rule) {
   return {
     title: rule.title ?? 'New Rule',
     enabled: rule.enabled ?? true,
-    target: rule.target ?? null,
     triggerField: rule.triggerField ?? 'ts',
     intervalValue: interval.value,
     intervalUnit: interval.unit,
@@ -151,10 +144,9 @@ export function ruleToForm(rule) {
   }
 }
 
-// Serialize the form into a grid rule object. The target is kept in its
-// display-rich shape (same as rules loaded from the API); it is reduced to the
-// ID-only PUT shape later, in rulesToPutPayload.
-export function formToRule(form) {
+// Serialize the form and its target into a grid rule. The target stays display-rich;
+// rulesToPutPayload later reduces it to the ID-only PUT shape.
+export function formToRule(form, target) {
   const rule = {
     title: form.title?.trim() ? form.title.trim() : null,
     enabled: !!form.enabled,
@@ -166,8 +158,8 @@ export function formToRule(form) {
     rule.updateField = form.updateField
     rule.updateValue = form.updateValue
   }
-  if (!isCollectionTarget(form.target)) {
-    rule.target = form.target
+  if (target) {
+    rule.target = target
   }
   return rule
 }
@@ -231,7 +223,7 @@ export function formatInterval(seconds) {
 // stig. Label lines carry name/color so the row can render the colored chip.
 export function ruleTargetLines(rule) {
   const target = rule.target
-  if (isCollectionTarget(target)) {
+  if (!target) {
     return [{ type: 'collection', icon: 'pi pi-folder', text: 'Collection' }]
   }
   const lines = []
