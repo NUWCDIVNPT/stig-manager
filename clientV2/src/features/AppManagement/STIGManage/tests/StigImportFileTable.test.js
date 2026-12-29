@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderWithProviders } from '../../../../testUtils/utils.js'
-import ImportStigModal from '../components/ImportStigModal.vue'
+import StigImportFileTable from '../components/StigImportFileTable.vue'
 import { useStigImportStore } from '../stores/stigImportStore.js'
 
 vi.mock('../api/stigsAdminApi.js', () => ({
@@ -9,19 +9,19 @@ vi.mock('../api/stigsAdminApi.js', () => ({
 
 vi.mock('../components/StigImportProgressNotification.vue', () => ({ default: {} }))
 
-const row = (id, size) => ({ id, filename: id, source: '', size, kind: 'xml', depth: 0, status: 'success', action: 'inserted', message: '', detail: '' })
+const row = (id, size) => ({ id, filename: id, source: '', size, type: 'xml', depth: 0, status: 'inserted', message: '', detail: '' })
 
-describe('importStigModal total size', () => {
+describe('stigImportFileTable total size', () => {
   let store
 
   beforeEach(() => {
     store = useStigImportStore()
-    store.reset()
+    store.open()
   })
 
   async function totalSizeFor(rows) {
     store.state.rows = rows
-    renderWithProviders(ImportStigModal, { props: { visible: true } })
+    renderWithProviders(StigImportFileTable)
     return vi.waitFor(() => {
       const el = document.querySelector('.table-footer__size')
       expect(el).not.toBeNull()

@@ -21,17 +21,17 @@ describe('useStigImportStore', () => {
     vi.mocked(importStigFile).mockReset()
     vi.mocked(importStigFile).mockResolvedValue({ action: 'inserted', revisionStr: 'V1R1' })
     store = useStigImportStore()
-    store.reset()
+    store.open()
   })
 
   it('replaces a zip row with rows for its xml entries and uploads them', async () => {
     const zip = await makeZipFile('bundle.zip', { 'a.xml': 'x', 'dir/b.xml': 'x', 'readme.txt': 'x' })
-    store.setPendingFiles([zip])
+    store.addFiles([zip])
     await store.start(false)
 
     expect(store.state.rows.map(r => [r.filename, r.source, r.status])).toEqual([
-      ['a.xml', 'bundle.zip', 'success'],
-      ['b.xml', 'bundle.zip', 'success'],
+      ['a.xml', 'bundle.zip', 'inserted'],
+      ['b.xml', 'bundle.zip', 'inserted'],
     ])
     expect(importStigFile).toHaveBeenCalledTimes(2)
   })
@@ -43,13 +43,13 @@ describe('useStigImportStore', () => {
       bytes = await zipBytes({ [`level${level}.xml`]: 'x', [`level${level + 1}.zip`]: bytes })
     }
     const zip = await makeZipFile('level0.zip', { 'level0.xml': 'x', 'level1.zip': bytes })
-    store.setPendingFiles([zip])
+    store.addFiles([zip])
     await store.start(false)
 
     const tooDeep = store.state.rows.find(r => r.filename === `level${MAX_ZIP_DEPTH + 1}.zip`)
     expect(tooDeep).toMatchObject({
       depth: MAX_ZIP_DEPTH + 1,
-      status: 'error',
+      status: 'failed',
       message: `Nested more than ${MAX_ZIP_DEPTH} levels deep`,
     })
 

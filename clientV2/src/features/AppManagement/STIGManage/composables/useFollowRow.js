@@ -1,10 +1,10 @@
-import { nextTick, ref } from 'vue'
+import { nextTick, onBeforeUnmount, onMounted } from 'vue'
 
 // Keeps a target row visible in a fixed-item-size virtual scroller while
 // "pinned". Scrolling the target out of view unpins (auto-scroll stops);
 // scrolling it back into view re-pins.
 export function useFollowRow(getViewportEl, { itemSize }) {
-  const pinned = ref(true)
+  let pinned = true
   let el = null
   let targetIndex = 0
 
@@ -15,12 +15,11 @@ export function useFollowRow(getViewportEl, { itemSize }) {
 
   function onScroll() {
     if (el) {
-      pinned.value = isTargetVisible()
+      pinned = isTargetVisible()
     }
   }
 
   function attach() {
-    detach()
     el = getViewportEl()
     el?.addEventListener('scroll', onScroll, { passive: true })
   }
@@ -30,10 +29,13 @@ export function useFollowRow(getViewportEl, { itemSize }) {
     el = null
   }
 
+  onMounted(attach)
+  onBeforeUnmount(detach)
+
   // Scrolls so row `index` sits at the bottom of the viewport, if pinned
   async function followRow(index) {
     targetIndex = index
-    if (!pinned.value) {
+    if (!pinned) {
       return
     }
     await nextTick()
@@ -45,5 +47,5 @@ export function useFollowRow(getViewportEl, { itemSize }) {
     }
   }
 
-  return { pinned, attach, detach, followRow }
+  return { followRow }
 }
