@@ -16,7 +16,6 @@
   "dependencies": {
     "@nuwcdivnpt/stig-manager-client-modules": "^1.6.10",
     "@primeuix/themes": "^1.2.3",
-    "@primevue/themes": "^4.4.1",
     "@trojs/openapi-dereference": "^0.2.5",
     "chart.js": "^4.5.1",
     "diff": "^9.0.0",
