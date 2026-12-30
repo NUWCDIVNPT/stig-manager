@@ -71,6 +71,7 @@ vi.mock('../../../components/common/ReviewEditPopover.vue', () => ({
       <div data-testid="mock-popover">
         <button data-testid="trigger-save" @click="$emit('save', { ruleId: 'V-123', result: 'pass', detail: 'test detail', comment: 'test comment', status: 'saved' })">Save</button>
         <button data-testid="trigger-status" @click="$emit('status-action', { ruleId: 'V-123', actionType: 'submit' })">Status</button>
+        <button data-testid="trigger-close" @click="$emit('close')">Close</button>
         <div data-testid="popover-save-error" v-if="saveError">{{ saveError }}</div>
         <div data-testid="popover-asset-id" v-if="assetId">{{ assetId }}</div>
       </div>
@@ -350,7 +351,7 @@ describe('ruleTableGrid.vue', () => {
       })
 
       expect(emitted()['review-saved']).toBeTruthy()
-      expect(emitted()['review-saved'][0][0]).toEqual({ id: 'review-1', assetId: 'asset-1' })
+      expect(emitted()['review-saved'][0][0]).toEqual({ id: 'review-1', assetId: 'asset-1', ruleId: 'V-123' })
     })
 
     it('emitting @status-action calls patchReview and emits review submission', async () => {
@@ -369,8 +370,30 @@ describe('ruleTableGrid.vue', () => {
       })
 
       expect(emitted()['review-saved']).toBeTruthy()
-      expect(emitted()['review-saved'][0][0]).toEqual({ id: 'review-1', assetId: 'asset-1' })
+      expect(emitted()['review-saved'][0][0]).toEqual({ id: 'review-1', assetId: 'asset-1', ruleId: 'V-123' })
     })
+  })
+
+  // A review covers the same check in every revision, and the API names it by the rule it was last saved under
+  it('reports the rule a review was saved for, not the one the API names it by', async () => {
+    putReview.mockResolvedValueOnce({ assetId: 'asset-1', ruleId: 'V-123-older-revision', result: 'pass' })
+    const { emitted } = createWrapper()
+    await fireEvent.click(screen.getByText('Asset 1').closest('tr'))
+    await fireEvent.click(screen.getByTestId('trigger-save'))
+    await flushPromises()
+
+    expect(emitted()['review-saved'][0][0].ruleId).toBe('V-123')
+  })
+
+  it('lets the user move on while a Submit is still saving', async () => {
+    patchReview.mockReturnValueOnce(new Promise(() => {}))
+    const grid = ref(null)
+    renderWithProviders({ render: () => h(RuleTableGrid, { ...defaultProps, ref: grid }) })
+    await fireEvent.click(screen.getByText('Asset 1').closest('tr'))
+    await fireEvent.click(screen.getByTestId('trigger-status'))
+    await fireEvent.click(screen.getByTestId('trigger-close'))
+
+    expect(grid.value.blockIfUnsaved()).toBe(false)
   })
 
   describe('unsaved edits', () => {

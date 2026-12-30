@@ -300,26 +300,14 @@ watch([collectionId, selectedRuleId], () => {
   batchEditModalVisible.value = false
 })
 
-function upsertReview(assetId, updated) {
-  if (!reviewsData.value) {
+// A save can finish after another rule is picked. That rule's rows must not take it.
+function onReviewSaved(saved) {
+  if (saved.ruleId !== selectedRuleId.value) {
     return
   }
-  const idx = reviewsData.value.findIndex(r => r.assetId === assetId)
-  if (idx === -1) {
-    reviewsData.value = [...reviewsData.value, { ...updated, assetId }]
-  }
-  else {
-    const merged = { ...reviewsData.value[idx], ...updated, assetId }
-    reviewsData.value = [
-      ...reviewsData.value.slice(0, idx),
-      merged,
-      ...reviewsData.value.slice(idx + 1),
-    ]
-  }
-}
-
-function onReviewSaved(review) {
-  upsertReview(review.assetId, review)
+  const isSame = review => review.assetId === saved.assetId
+  const before = reviewsData.value.find(isSame)
+  reviewsData.value = [...reviewsData.value.filter(review => !isSame(review)), { ...before, ...saved }]
 }
 
 // Applies one review change to the selected rule on each row's Asset, then reloads the reviews

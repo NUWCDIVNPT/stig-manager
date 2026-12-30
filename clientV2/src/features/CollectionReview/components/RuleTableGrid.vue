@@ -150,9 +150,7 @@ const {
   assetIdOf: row => row.assetId,
   rowKey: row => row.assetId,
   findRow: assetId => props.gridData.find(r => r.assetId === assetId),
-  onSaved: (review, { assetId }) => emit('review-saved', { ...review, assetId }),
-  // Rows merge by asset, so after a rule change a late reply would land on the new rule
-  waitForStatus: true,
+  onSaved: (review, savedFor) => emit('review-saved', { ...review, ...savedFor }),
 })
 
 defineExpose({ blockIfUnsaved })

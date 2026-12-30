@@ -15,10 +15,9 @@ import { useAsyncState } from './useAsyncState.js'
  * @param {(row: object) => *} options.rowKey identifies a row across reloads
  * @param {(key: *) => object|undefined} options.findRow the grid's current copy of a row
  * @param {(review: object, ids: { assetId: string|number, ruleId: string }) => void} options.onSaved
- * @param {boolean} [options.waitForStatus] also block while a Submit, Accept or Unsubmit is in
- *   flight after the popover closes. Needed where a late reply could be merged into the wrong row.
+ *   gets what the review was saved for. A status change can finish after the user has moved on, so check it.
  */
-export function useReviewRowEditor({ collectionId, assetIdOf, rowKey, findRow, onSaved, waitForStatus = false }) {
+export function useReviewRowEditor({ collectionId, assetIdOf, rowKey, findRow, onSaved }) {
   const popover = ref(null)
   const editingRow = ref(null)
   const currentReview = computed(() => (editingRow.value && findRow(rowKey(editingRow.value))) ?? null)
@@ -67,7 +66,7 @@ export function useReviewRowEditor({ collectionId, assetIdOf, rowKey, findRow, o
   // True when the open review must not be left yet: a save is in flight, or the form has
   // unsaved edits, which also raises the popover's warning.
   function blockIfUnsaved() {
-    if (isSaving.value && (waitForStatus || editingRow.value)) {
+    if (isSaving.value && editingRow.value) {
       return true
     }
     if (popover.value?.isDirty) {

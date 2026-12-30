@@ -17,14 +17,13 @@ const SAVE = { ruleId: 'r1', result: 'pass', detail: 'd', comment: 'c', status: 
 describe('useReviewRowEditor', () => {
   let rows, popover, onSaved
 
-  function setup(options = {}) {
+  function setup() {
     const editor = useReviewRowEditor({
       collectionId: 'c1',
       assetIdOf: row => row.assetId,
       rowKey: row => row.id,
       findRow: key => rows.value.find(row => row.id === key),
       onSaved,
-      ...options,
     })
     editor.popover.value = popover
     return editor
@@ -147,19 +146,14 @@ describe('useReviewRowEditor', () => {
       expect(blockIfUnsaved()).toBe(false)
     })
 
-    it.each([
-      ['does not wait for a Submit once the popover has closed', false],
-      ['waits for a Submit after the popover has closed, with waitForStatus', true],
-    ])('%s', async (_name, waitForStatus) => {
-      const finish = hold(patchReview)
-      const { openRow, onStatusAction, onClose, blockIfUnsaved } = setup({ waitForStatus })
+    it('does not wait for a Submit once the popover has closed', () => {
+      hold(patchReview)
+      const { openRow, onStatusAction, onClose, blockIfUnsaved } = setup()
       openRow({}, ROW_A)
       onStatusAction({ ruleId: 'r1', actionType: 'submit' })
+      expect(blockIfUnsaved()).toBe(true)
+
       onClose()
-
-      expect(blockIfUnsaved()).toBe(waitForStatus)
-
-      await finish()
       expect(blockIfUnsaved()).toBe(false)
     })
 
