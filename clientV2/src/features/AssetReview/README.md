@@ -75,7 +75,7 @@ AssetReview.vue
 **`AssetChecklistGrid.vue`** owns:
 
 - search, filters, column visibility and density
-- the row being edited, and saving its review
+- the row being edited, and saving its review (`useReviewRowEditor`, shared with Collection Review)
 - bulk actions (`useBulkReviewStatus`)
 
 It emits:
@@ -160,19 +160,21 @@ Submit All and Accept All act on the rows left after search and filters. They se
 
 ## Popover Anchoring
 
-PrimeVue's `Popover` follows its target element, which doesn't work for rows in a virtual-scrolled table. `ReviewEditPopover` instead anchors to a hidden fixed `div` of its own. On a row click, the grid calls `openForRow(event, isSameRow)`:
+`ReviewEditPopover` is its own floating panel, not a PrimeVue `Popover`, so it can check for unsaved edits before it closes. On a row click, `useReviewRowEditor` calls `openForRow(event, isSameRow)`:
 
-1. The anchor is sized to the clicked row, at the click's X position.
-2. The popover opens, moves to the new row, or toggles if it's the same row.
-3. `placePopover()` puts it above or below the row, allowing for the height it reaches with Review Resources open, so opening that panel never moves it to the other side.
+1. The panel records the clicked row's edges and the click's X position. It keeps numbers, not the element, because a virtual-scrolled table can replace the row.
+2. It opens, moves to the new row, or asks to close if it's already open for that row.
+3. `useRowPlacement` puts it above or below the row, allowing for the height it reaches with Review Resources open, so opening that panel never moves it to the other side.
+
+One `mode` tracks its state: `closed`, `editing`, `warning` (asked to Save or Undo first) or `saving`. A press outside, Escape, a window resize and a click on the same row all go through `requestClose()`, which warns instead of closing if there are unsaved edits. `hide()` closes without asking, so check `blockIfUnsaved()` first.
 
 ---
 
 ## Unsaved Changes
 
-`AssetChecklistGrid` exposes `blockIfUnsaved()`. It returns `true` while a save is in flight or the form has unsaved edits, and for unsaved edits it also shows the popover's warning. It guards:
+`AssetChecklistGrid` exposes `blockIfUnsaved()` from `useReviewRowEditor`. It returns `true` while a save is in flight or the form has unsaved edits, and for unsaved edits it also shows the popover's warning. It guards:
 
-- selecting or opening another row (`guardUnsaved(targetRow)`)
+- selecting or opening another row
 - Refresh and bulk actions
 - leaving the page or changing its path (`AssetReview.vue`'s route guards)
 

@@ -10,6 +10,7 @@ import StatusFooter from '../../../../components/common/StatusFooter.vue'
 import { useColumnVisibility } from '../../../../shared/composables/useColumnVisibility.js'
 import { useGridSearch } from '../../../../shared/composables/useGridSearch.js'
 import { compactTablePt } from '../../../../shared/lib/dataTablePt.js'
+import { rowHeightPx } from '../../../../shared/lib/rowHeights.js'
 import { statusClass } from '../lib/transactions.js'
 
 // South panel: the "API Transactions" grid. Rows come from the store (built by
@@ -22,6 +23,8 @@ const props = defineProps({
 })
 
 const emit = defineEmits(['update:selection', 'row-click', 'row-dblclick'])
+
+const ROW_HEIGHT = rowHeightPx('dense')
 
 const dataTableRef = ref(null)
 
@@ -71,32 +74,42 @@ const {
   { field: 'status', header: 'Status', filterValues: r => r.status || '' },
 ], { visibleFields })
 
-// Auto-scroll to the newest row, but only while the user is already parked at
-// the bottom — matches the log viewer's behavior so inspecting older rows isn't
-// interrupted by incoming traffic.
+// The store appends in place, but the virtual scroller only resizes for a new array.
+const tableRows = computed(() => [...rows.value])
+
+// Follow the newest row only while the user is already at the bottom, like the log viewer.
 let shouldAutoScroll = true
 
-function scrollContainer() {
-  return dataTableRef.value?.$el?.querySelector('.p-datatable-table-container')
-}
+const scroller = () => dataTableRef.value?.getVirtualScrollerRef?.()
+const scrollContainer = () => scroller()?.$el
 
 function onScroll(event) {
   const el = event.target
   shouldAutoScroll = el.scrollHeight - el.scrollTop - el.clientHeight < 5
 }
 
-// Key on the newest row's id, not the length: once the store caps transactions
-// the length stops changing, but each append still swaps in a new last row.
-watch(() => rows.value[rows.value.length - 1]?.requestId, () => {
-  if (!shouldAutoScroll) {
+// Runs before the grid updates, so the scroller's items are still the old rows, as sorted.
+watch(tableRows, async () => {
+  const el = scrollContainer()
+  if (!el) {
     return
   }
-  nextTick(() => {
-    const el = scrollContainer()
-    if (el) {
-      el.scrollTop = el.scrollHeight
-    }
-  })
+  if (shouldAutoScroll) {
+    await nextTick()
+    el.scrollTop = el.scrollHeight
+    return
+  }
+  if (el.scrollTop === 0) {
+    return
+  }
+  // Older rows drop off at the store's cap; keep the row being read in place.
+  const top = Math.floor(el.scrollTop / ROW_HEIGHT)
+  const anchorId = scroller().items?.[top]?.requestId
+  await nextTick()
+  const index = scroller()?.items?.findIndex(r => r.requestId === anchorId) ?? -1
+  if (index !== -1 && index !== top) {
+    el.scrollTop += (index - top) * ROW_HEIGHT
+  }
 })
 
 watch(dataTableRef, (instance) => {
@@ -117,7 +130,18 @@ function onRowDblClick(event) {
   emit('row-dblclick', event.data.requestId)
 }
 
-const tablePt = compactTablePt({ footer: 'divider', headerPadding: '0.3rem 0.6rem' })
+const basePt = compactTablePt({ footer: 'divider', headerPadding: '0.3rem 0.6rem' })
+// Rows are pinned to the scroller's item size, so cells stay on one line.
+const tablePt = {
+  ...basePt,
+  // The tableRows watch holds the scroll position; the browser's anchoring would move it twice.
+  virtualScroller: { root: { style: 'overflow-anchor: none;' } },
+  bodyRow: { style: 'height: var(--item-size);' },
+  column: {
+    ...basePt.column,
+    bodyCell: { style: 'height: var(--item-size); padding: 0 0.6rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;' },
+  },
+}
 
 // Vertical divider between header cells — matches the Service Jobs grids.
 const borderPt = { headerCell: { style: 'border-right: 1px solid var(--color-border-default)' } }
@@ -138,16 +162,18 @@ const centerBorderPt = { ...borderPt, columnHeaderContent: { style: 'justify-con
     <DataTable
       ref="dataTableRef"
       v-model:selection="selectedRow"
-      :value="rows"
+      :value="tableRows"
       selection-mode="single"
       data-key="requestId"
       scrollable
       scroll-height="flex"
+      :virtual-scroller-options="{ itemSize: ROW_HEIGHT, delay: 0 }"
+      :style="{ '--item-size': `${ROW_HEIGHT}px` }"
       resizable-columns
       column-resize-mode="fit"
       export-filename="stig-manager-api-transactions"
       class="flex-fill"
-      :table-style="{ 'min-width': '70rem' }"
+      :table-style="{ 'min-width': '70rem', 'table-layout': 'fixed' }"
       :pt="tablePt"
       @row-click="onRowClick"
       @row-dblclick="onRowDblClick"
@@ -168,7 +194,7 @@ const centerBorderPt = { ...borderPt, columnHeaderContent: { style: 'justify-con
       </Column>
       <Column v-if="visibleFields.has('user')" field="user" header="User" sortable :pt="borderPt" style="width: 9%;">
         <template #body="{ data }">
-          <HighlightText :text="data.user" :term="highlightTerm('user')" />
+          <span :title="data.user"><HighlightText :text="data.user" :term="highlightTerm('user')" /></span>
         </template>
       </Column>
       <Column v-if="visibleFields.has('browser')" field="browser" header="Browser" sortable :pt="borderPt" style="width: 9%;">
@@ -178,7 +204,7 @@ const centerBorderPt = { ...borderPt, columnHeaderContent: { style: 'justify-con
       </Column>
       <Column v-if="visibleFields.has('operationId')" field="operationId" header="Operation ID" sortable :pt="borderPt" style="width: 12%;">
         <template #body="{ data }">
-          <HighlightText :text="data.operationId" :term="highlightTerm('operationId')" />
+          <span :title="data.operationId"><HighlightText :text="data.operationId" :term="highlightTerm('operationId')" /></span>
         </template>
       </Column>
       <Column v-if="visibleFields.has('url')" field="url" header="URL" sortable :pt="borderPt" style="width: 22%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;">

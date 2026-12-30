@@ -4,14 +4,13 @@ import { useRoute } from 'vue-router'
 
 import ReviewEditPopover from '../../../components/common/ReviewEditPopover.vue'
 import { REVIEW_FILTER_OPTIONS } from '../../../components/common/reviewFilterOptions.js'
-import { fetchReview, patchReview, putReview } from '../../../shared/api/reviewsApi.js'
-import { useAsyncState } from '../../../shared/composables/useAsyncState.js'
+import { fetchReview } from '../../../shared/api/reviewsApi.js'
 import { useColumnVisibility } from '../../../shared/composables/useColumnVisibility.js'
 import { useGridDensity } from '../../../shared/composables/useGridDensity.js'
 import { useGridSearch } from '../../../shared/composables/useGridSearch.js'
+import { useReviewRowEditor } from '../../../shared/composables/useReviewRowEditor.js'
 import { getEngineDisplay, getResultDisplay } from '../../../shared/lib/checklistUtils.js'
 import { capitalize, catLabel, statusText } from '../../../shared/lib/exportCells.js'
-import { statusPayloadForAction } from '../../../shared/lib/reviewFormUtils.js'
 import { useBulkReviewStatus } from '../composables/useBulkReviewStatus.js'
 import { checklistRowKey } from '../lib/checklistRowKey.js'
 import AssetChecklistGridHeader from './AssetChecklistGridHeader.vue'
@@ -170,6 +169,33 @@ watch(filteredRows, (rows) => {
   visibleRows.value = rows
 }, { immediate: true })
 
+const gridTable = ref()
+
+const {
+  popover: reviewEditPopover,
+  editingRow,
+  currentReview,
+  isSaving,
+  saveError,
+  isEditing,
+  blockIfUnsaved,
+  openRow,
+  closeEditor,
+  onSave,
+  onStatusAction,
+  onClose,
+  onGridWheel,
+  onGridScroll,
+} = useReviewRowEditor({
+  collectionId,
+  assetIdOf: () => assetId.value,
+  rowKey: checklistRowKey,
+  findRow: key => ruleLookupMap.value.get(key),
+  onSaved: (review, { ruleId }) => emit('review-saved', { ...review, ruleId }),
+})
+
+defineExpose({ blockIfUnsaved })
+
 const pendingAction = ref(null)
 
 const confirmVisible = computed({
@@ -226,62 +252,6 @@ const stigAccess = computed(() => {
 // Counts every loaded STIG, so the header's count holds still while searching and filtering
 const stigCount = computed(() => props.allStigs ? new Set(gridData.value.map(row => row.benchmarkId)).size : 0)
 
-const isSameRow = (a, b) => !!a && !!b && checklistRowKey(a) === checklistRowKey(b)
-
-const reviewEditPopover = ref()
-const gridTable = ref()
-const editingRow = ref(null)
-
-const currentReview = computed(() => (editingRow.value && ruleLookupMap.value.get(checklistRowKey(editingRow.value))) ?? null)
-
-const { isLoading: isSavingReview, error: saveError, execute: executeSaveReview } = useAsyncState(
-  async ({ ruleId, result, detail, comment, status }) => {
-    const row = gridData.value.find(r => r.ruleId === ruleId)
-    const resultChanged = row ? result !== row.result : true
-    const body = {
-      result,
-      detail: detail ?? '',
-      comment: comment ?? '',
-      resultEngine: resultChanged ? null : (row?.resultEngine ?? null),
-      status: status || 'saved',
-    }
-    const saved = await putReview(collectionId.value, assetId.value, ruleId, body)
-    emit('review-saved', { ...saved, ruleId })
-    return saved
-  },
-  // The popover stays open and shows a failed save inline.
-  { immediate: false, onError: null },
-)
-
-const { isLoading: isSavingStatus, execute: executeSaveStatus } = useAsyncState(
-  async ({ ruleId, actionType }) => {
-    const status = statusPayloadForAction(actionType)
-    if (status === null) { return null }
-    const saved = await patchReview(collectionId.value, assetId.value, ruleId, { status })
-    emit('review-saved', { ...saved, ruleId })
-    return saved
-  },
-  { immediate: false },
-)
-
-const isSaving = computed(() => isSavingReview.value || isSavingStatus.value)
-
-function onPopoverSave(payload) {
-  if (!editingRow.value) { return }
-  executeSaveReview({
-    ruleId: payload.ruleId,
-    result: payload.result,
-    detail: payload.detail,
-    comment: payload.comment,
-    status: payload.status,
-  })
-}
-
-function onPopoverStatusAction(payload) {
-  if (!editingRow.value) { return }
-  executeSaveStatus({ ruleId: payload.ruleId, actionType: payload.actionType })
-}
-
 const route = useRoute()
 
 // CSV export basename, matching the legacy client's `${assetName}-${benchmarkId}`.
@@ -300,8 +270,7 @@ watch([
   // The router reuses this component across assets, so an open row editor
   // (and any unsaved edits in it) would otherwise carry over to the new asset.
   if (editingRow.value) {
-    reviewEditPopover.value?.hide()
-    editingRow.value = null
+    closeEditor()
   }
 })
 
@@ -320,51 +289,11 @@ async function hydrateReview(rowData) {
   }
 }
 
-function openRowEditor(event, rowData) {
-  const sameRow = isSameRow(editingRow.value, rowData)
-  editingRow.value = rowData
-  if (!sameRow) {
-    hydrateReview(rowData)
-  }
-  reviewEditPopover.value.openForRow(event, sameRow)
-}
-
-const scrollLocked = computed(() => !!editingRow.value && (!!reviewEditPopover.value?.isDirty || isSaving.value))
-
-// True when the open review must not be left yet: a save is in flight, or the
-// form has unsaved edits, which also raises the popover's warning. Submit and
-// Accept close the popover first, so moving on doesn't wait for them.
-function blockIfUnsaved() {
-  if (editingRow.value && isSaving.value) {
-    return true
-  }
-  if (reviewEditPopover.value?.isDirty) {
-    reviewEditPopover.value.triggerUnsavedWarning()
-    return true
-  }
-  return false
-}
-
-defineExpose({ blockIfUnsaved })
-
-function onGridWheel(event) {
-  if (scrollLocked.value) {
-    event.preventDefault()
-  }
-}
-
 // A failed reload replaces the grid with an error, taking the open editor with it.
 function onRefresh() {
   if (!blockIfUnsaved()) {
     emit('refresh')
   }
-}
-
-function onGridScroll() {
-  if (!editingRow.value || blockIfUnsaved()) {
-    return
-  }
-  reviewEditPopover.value?.hide()
 }
 
 watch([() => gridData.value, () => isLoading.value], ([data, loading]) => {
@@ -379,7 +308,7 @@ watch([() => gridData.value, () => isLoading.value], ([data, loading]) => {
   // Only a rule the search and filters show stays selected (any rule, if they hide all), so a
   // filter carried over from the asset's other STIGs isn't hiding the selection. Else the top row as sorted.
   const shown = filteredRows.value.length ? filteredRows.value : data
-  if (!shown.some(r => isSameRow(r, selectedRow.value))) {
+  if (!selectedRow.value || !shown.some(r => checklistRowKey(r) === checklistRowKey(selectedRow.value))) {
     selectRow(gridTable.value?.shownRows()[0] ?? shown[0])
   }
 
@@ -388,18 +317,10 @@ watch([() => gridData.value, () => isLoading.value], ([data, loading]) => {
   }
 }, { flush: 'post' }) // after the table renders the new rows, so its sorted order is current
 
-function guardUnsaved(targetRow) {
-  return isSameRow(editingRow.value, targetRow) || !blockIfUnsaved()
-}
-
 function onSelectionChange(newRow) {
-  if (!newRow) {
-    return
+  if (newRow && (isEditing(newRow) || !blockIfUnsaved())) {
+    selectRow(newRow)
   }
-  if (!guardUnsaved(newRow)) {
-    return
-  }
-  selectRow(newRow)
 }
 
 // Defined here because an inline arrow in the template would re-render the header whenever the grid renders
@@ -409,7 +330,7 @@ async function onJumpToStig(benchmarkId) {
   if (blockIfUnsaved()) {
     return
   }
-  reviewEditPopover.value?.hide()
+  closeEditor()
   const row = await gridTable.value.jumpToStig(benchmarkId)
   if (row) {
     selectRow(row)
@@ -418,11 +339,15 @@ async function onJumpToStig(benchmarkId) {
 
 function onRowClick(event) {
   event.originalEvent?.stopPropagation()
-  if (!guardUnsaved(event.data)) {
+  const row = event.data
+  const wasEditing = isEditing(row)
+  if (!openRow(event.originalEvent || event, row)) {
     return
   }
-  selectRow(event.data)
-  openRowEditor(event.originalEvent || event, event.data)
+  selectRow(row)
+  if (!wasEditing) {
+    hydrateReview(row)
+  }
 }
 </script>
 
@@ -481,9 +406,9 @@ function onRowClick(event) {
       :can-accept="canAccept"
       :is-saving="isSaving"
       :save-error="saveError"
-      @save="onPopoverSave"
-      @status-action="onPopoverStatusAction"
-      @close="editingRow = null"
+      @save="onSave"
+      @status-action="onStatusAction"
+      @close="onClose"
     />
 
     <BulkStatusConfirmModal

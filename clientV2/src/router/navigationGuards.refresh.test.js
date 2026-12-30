@@ -87,15 +87,17 @@ describe('navigation guard grant refresh (real user store)', () => {
     expect(router.currentRoute.value.name).toBe('not-found')
   })
 
-  it('denies without throwing when the refresh fails, and keeps the old user', async () => {
-    const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
-    mockFetchCurrentUser.mockRejectedValue(new Error('network down'))
+  it('cancels the navigation with the error when the refresh fails, instead of showing the 404 page', async () => {
+    const err = new Error('HTTP 500')
+    mockFetchCurrentUser.mockRejectedValue(err)
     const router = createTestRouter()
-    await expect(router.push('/collection/7/stigs')).resolves.not.toThrow()
-    expect(router.currentRoute.value.name).toBe('not-found')
+    const onError = vi.fn()
+    router.onError(onError)
+    await router.push('/collections')
+    await expect(router.push('/collection/7/stigs')).rejects.toBe(err)
+    expect(onError).toHaveBeenCalledWith(err, expect.anything(), expect.anything())
+    expect(router.currentRoute.value.name).toBe('collections')
     expect(store.user.collectionGrants).toHaveLength(1)
-    expect(consoleSpy).toHaveBeenCalled()
-    consoleSpy.mockRestore()
   })
 
   it('never fetches when you already have the grant', async () => {

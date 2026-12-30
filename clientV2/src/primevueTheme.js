@@ -1,5 +1,5 @@
+import { definePreset } from '@primeuix/themes'
 import Material from '@primeuix/themes/material'
-import { definePreset } from '@primevue/themes'
 import { showGridCopyMenu } from './shared/lib/gridCopyMenu.js'
 
 export const BluePreset = definePreset(Material, {
