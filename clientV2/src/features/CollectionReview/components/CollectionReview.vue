@@ -290,9 +290,14 @@ const selectedRows = computed({
 
 const { actionStates } = useReviewActionAvailability(selectedRows, fieldSettings)
 
-// clearing selected rows when we change ruleid
-watch(selectedRuleId, () => {
+const rejectModalVisible = ref(false)
+const batchEditModalVisible = ref(false)
+
+// Selected rows and the dialogs acting on them belong to one rule. Browser Back can change it under an open dialog.
+watch([collectionId, selectedRuleId], () => {
   selectedAssetIds.value = new Set()
+  rejectModalVisible.value = false
+  batchEditModalVisible.value = false
 })
 
 function upsertReview(assetId, updated) {
@@ -343,10 +348,6 @@ const { isLoading: isBulkSaving, execute: saveBatch } = useAsyncState(
   { immediate: false },
 )
 
-const rejectModalVisible = ref(false)
-const batchEditModalVisible = ref(false)
-const pendingRejectRows = ref([])
-
 function runBulkAction(actionType, rows, rejectText) {
   if (!rows?.length) { return }
   const status = statusPayloadForAction(actionType, rejectText)
@@ -367,7 +368,6 @@ function onBulkAction(actionType) {
     return
   }
   if (actionType === 'reject') {
-    pendingRejectRows.value = [...rows]
     rejectModalVisible.value = true
     return
   }
@@ -375,14 +375,7 @@ function onBulkAction(actionType) {
 }
 
 function onRejectConfirm(text) {
-  const rows = pendingRejectRows.value
-  pendingRejectRows.value = []
-  if (!rows.length) { return }
-  runBulkAction('reject', rows, text)
-}
-
-function onRejectCancel() {
-  pendingRejectRows.value = []
+  runBulkAction('reject', selectedRows.value, text)
 }
 
 function onBatchEditConfirm(payload) {
@@ -465,9 +458,8 @@ function onBatchEditConfirm(payload) {
 
     <RejectReasonModal
       v-model:visible="rejectModalVisible"
-      :count="pendingRejectRows.length"
+      :count="selectedRows.length"
       @confirm="onRejectConfirm"
-      @cancel="onRejectCancel"
     />
 
     <BatchEditModal
