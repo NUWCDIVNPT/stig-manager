@@ -46,9 +46,18 @@ vi.mock('../components/RuleTable.vue', () => ({
       <span data-testid="rows">{{ gridData.map(r => r.assetName + ':' + (r.result ?? '-')).join(' ') }}</span>
       <button @click="$emit('update:selection', gridData)">Select all</button>
       <button @click="$emit('bulk-action', 'submit')">Submit</button>
+      <button @click="$emit('bulk-action', 'reject')">Reject</button>
+      <button @click="$emit('bulk-action', 'batchEdit')">Batch Edit</button>
       <button v-for="ruleId in ['a1', 'a2']" :key="ruleId" @click="$emit('review-saved', { assetId: '12', ruleId, result: 'saved' })">Saved {{ ruleId }}</button>
     </div>`,
   },
+}))
+// Closed dialogs keep their button here, as a real one does while it fades out
+vi.mock('../components/RejectReasonModal.vue', () => ({
+  default: { props: ['visible'], emits: ['confirm'], template: `<button :data-open="visible" @click="$emit('confirm', 'why')">Confirm Reject</button>` },
+}))
+vi.mock('../components/BatchEditModal.vue', () => ({
+  default: { props: ['visible'], emits: ['confirm'], template: `<button :data-open="visible" @click="$emit('confirm', { result: 'pass' })">Confirm Batch Edit</button>` },
 }))
 vi.mock('../../../components/common/RuleInfo.vue', () => ({
   default: { props: ['ruleContent', 'isLoading'], template: '<div data-testid="rule-info">{{ isLoading ? "loading" : ruleContent?.ruleId ?? "none" }}</div>' },
@@ -83,7 +92,8 @@ describe('collection review page', () => {
       answer(`checklist ${stig}`, labels.labelName?.includes('none') ? [] : RULES[stig].map(ruleId => ({ ruleId }))))
     fetchAssetsByCollectionStig.mockImplementation((c, stig, labels) =>
       answer(`assets ${stig}`, labels.labelName?.includes('none') ? [] : [{ assetId: `${c}1`, name: 'web' }, { assetId: `${c}2`, name: 'db' }]))
-    fetchRule.mockImplementation((stig, rev, ruleId) => answer(`rule ${stig} ${ruleId}`, { ruleId }))
+    fetchRule.mockImplementation((stig, rev, ruleId) =>
+      RULES[stig].includes(ruleId) ? answer(`rule ${stig} ${ruleId}`, { ruleId }) : Promise.reject(new Error('404')))
     // Each rule's first asset has a review named after the rule, the second has none
     fetchReviewsByRule.mockImplementation((c, ruleId) => answer(`reviews ${c} ${ruleId}`, [{ assetId: `${c}1`, ruleId, result: `${c}/${ruleId}` }]))
     postReviewBatch.mockReset().mockImplementation((c, body) => answer(`save ${c}`, { inserted: 0, updated: body.assets.assetIds.length, failedValidation: 0, validationErrors: [] }))
@@ -92,7 +102,8 @@ describe('collection review page', () => {
       history: createMemoryHistory(),
       routes: [
         { path: '/collection/:collectionId/benchmark/:benchmarkId/revision/:revisionStr', name: 'collection-benchmark-review', component: CollectionReview },
-        { path: '/collection/:collectionId/asset/:assetId/benchmark/:benchmarkId/revision/:revisionStr', name: 'asset', component: { template: '<p>Asset page</p>' } },
+        { path: '/collection/:collectionId/asset/:assetId/benchmark/:benchmarkId/revision/:revisionStr', name: 'asset', component: { template: '<p>Other page</p>' } },
+        { path: '/other', name: 'other', component: { template: '<p>Other page</p>' } },
       ],
     })
   })
@@ -100,6 +111,7 @@ describe('collection review page', () => {
   async function visit(path) {
     await router.push(path)
     if (!view) {
+      view = true
       render({ render: () => h(RouterView) }, { global: { plugins: [PrimeVue, router], directives: { tooltip: Tooltip } } })
     }
     await flushPromises()
@@ -115,7 +127,6 @@ describe('collection review page', () => {
   }
   async function opened(path) {
     await visit(path)
-    view = true
     requests.length = 0
   }
   beforeEach(() => {
@@ -138,6 +149,16 @@ describe('collection review page', () => {
     await visit(page('stig-a', '?ruleId=a2'))
     expect(asked()).toEqual(['assets stig-a', 'checklist stig-a', 'reviews 1 a2', 'rule stig-a a2'])
     expect([selectedRule(), ruleInfo(), rows()]).toEqual(['a2', 'a2', 'web:1/a2 db:-'])
+  })
+
+  it.each([
+    ['at first', async () => {}],
+    ['from another STIG', () => visit(page('stig-b'))],
+  ])('ends on the first rule, without an error, when the URL names one the STIG lacks (%s)', async (_name, before) => {
+    await before()
+    await visit(page('stig-a', '?ruleId=gone'))
+    expect([selectedRule(), ruleInfo(), rows(), isLoading()]).toEqual(['a1', 'a1', 'web:1/a1 db:-', false])
+    expect(triggerError).not.toHaveBeenCalled()
   })
 
   it('loads only the rule and its reviews when another rule is picked', async () => {
@@ -229,6 +250,76 @@ describe('collection review page', () => {
     expect(rows()).toBe('web:1/a2 db:-')
   })
 
+  // Same rule, so nothing but the reload tells the two apart
+  it.each([
+    ['a label filter change', () => visit(page('stig-a', '?ruleId=a1&labelName=prod'))],
+    ['leaving the rule and coming back', async () => {
+      await click('rule a2')
+      await click('rule a1')
+    }],
+  ])('shows a finished save over reviews that were read before it, after %s', async (_name, reload) => {
+    await opened(page('stig-a'))
+    hold('reviews 1 a1')
+    await reload()
+    fetchReviewsByRule.mockImplementation(() => answer('reviews again', [{ assetId: '12', ruleId: 'a1', result: 'saved' }]))
+    await click('Saved a1')
+    await release('reviews 1 a1')
+    expect([rows(), isLoading()]).toEqual(['web:- db:saved', false])
+  })
+
+  // Browser Back or a link can change the label filter, and with it the rows, under an open dialog
+  describe.each(['Reject', 'Batch Edit'])('%s open while its rows change', (dialog) => {
+    const isOpen = () => screen.getByRole('button', { name: `Confirm ${dialog}` }).dataset.open === 'true'
+    const filtered = page('stig-a', '?ruleId=a1&labelName=prod')
+    const web = { assetId: '11', name: 'web' }
+    const db = { assetId: '12', name: 'db' }
+
+    async function openOnAllRows() {
+      await opened(page('stig-a'))
+      await click('Select all')
+      await click(dialog)
+      expect(isOpen()).toBe(true)
+    }
+
+    it.each([
+      ['drops one of them', () => fetchAssetsByCollectionStig.mockResolvedValue([web])],
+      ['drops them all', () => fetchAssetsByCollectionStig.mockResolvedValue([])],
+      ['fails to load their reviews', () => fetchReviewsByRule.mockRejectedValue(new Error('boom'))],
+    ])('closes when a label filter %s', async (_name, change) => {
+      await openOnAllRows()
+      change()
+      await visit(filtered)
+      expect(isOpen()).toBe(false)
+    })
+
+    it('closes when a label filter swaps them for other picked rows', async () => {
+      await opened(page('stig-a'))
+      await click('Select all')
+      fetchAssetsByCollectionStig.mockResolvedValue([web])
+      await visit(filtered)
+      await click(dialog)
+      fetchAssetsByCollectionStig.mockResolvedValue([db])
+      await visit(page('stig-a', '?ruleId=a1&labelName=test'))
+      expect(isOpen()).toBe(false)
+    })
+
+    it('stays open, and saves them, when a label filter keeps them', async () => {
+      await openOnAllRows()
+      await visit(filtered)
+      expect(isOpen()).toBe(true)
+      await click(`Confirm ${dialog}`)
+      expect(postReviewBatch.mock.calls.map(([, body]) => body.assets.assetIds)).toEqual([['11', '12']])
+    })
+
+    it('saves nothing if it is confirmed while closing with no rows left', async () => {
+      await openOnAllRows()
+      fetchAssetsByCollectionStig.mockResolvedValue([])
+      await visit(filtered)
+      await click(`Confirm ${dialog}`)
+      expect(postReviewBatch).not.toHaveBeenCalled()
+    })
+  })
+
   it('drops the selected rows with the rule', async () => {
     await opened(page('stig-a'))
     await click('Select all')
@@ -236,10 +327,51 @@ describe('collection review page', () => {
     expect(screen.getByTestId('reviews').dataset.selected).toBe('')
   })
 
-  it('asks for nothing more on the way out to another page', async () => {
+  it.each([
+    ['with the same params', '/collection/1/asset/7/benchmark/stig-b/revision/V1R1'],
+    ['without them', '/other'],
+  ])('asks for nothing more on the way out to a page %s', async (_name, path) => {
     await opened(page('stig-a', '?ruleId=a2'))
-    await visit('/collection/1/asset/7/benchmark/stig-b/revision/V1R1')
-    expect(screen.getByText('Asset page')).toBeInTheDocument()
+    fetchCollection.mockClear()
+    await visit(path)
+    expect(screen.getByText('Other page')).toBeInTheDocument()
     expect(asked()).toEqual([])
+    expect(fetchCollection).not.toHaveBeenCalled()
+  })
+
+  // A row without its review looks unreviewed, and saving it would replace the real one
+  describe('before a rule\'s reviews arrive', () => {
+    it('loads a rule from the URL without waiting for the checklist', async () => {
+      hold('checklist stig-a')
+      await visit(page('stig-a', '?ruleId=a2'))
+      expect([ruleInfo(), rows(), isLoading()]).toEqual(['a2', 'web:1/a2 db:-', false])
+    })
+
+    it('shows the rows as loading while the checklist has no rule to pick yet', async () => {
+      hold('checklist stig-a')
+      await visit(page('stig-a'))
+      expect(isLoading()).toBe(true)
+
+      await release('checklist stig-a')
+      expect([rows(), isLoading()]).toEqual(['web:1/a1 db:-', false])
+    })
+
+    it('offers no rows when the checklist fails, since there is no rule to review', async () => {
+      fetchCollectionChecklist.mockRejectedValue(new Error('boom'))
+      await visit(page('stig-a'))
+      expect([rows(), isLoading()]).toEqual(['', false])
+      expect(triggerError).toHaveBeenCalled()
+    })
+
+    it('shows the rows as loading, without the last Collection\'s reviews, on the same rule in another one', async () => {
+      await opened(page('stig-a', '?ruleId=a2'))
+      hold('checklist stig-a')
+      hold('reviews 2 a2')
+      await visit(page('stig-a', '?ruleId=a2', '2'))
+      expect([rows(), isLoading()]).toEqual(['web:- db:-', true])
+
+      await release('reviews 2 a2')
+      expect([rows(), isLoading()]).toEqual(['web:2/a2 db:-', false])
+    })
   })
 })

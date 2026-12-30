@@ -150,7 +150,7 @@ const {
   assetIdOf: row => row.assetId,
   rowKey: row => row.assetId,
   findRow: assetId => props.gridData.find(r => r.assetId === assetId),
-  onSaved: (review, savedFor) => emit('review-saved', { ...review, ...savedFor }),
+  onSaved: review => emit('review-saved', review),
 })
 
 defineExpose({ blockIfUnsaved })

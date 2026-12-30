@@ -90,7 +90,7 @@ describe('useReviewRowEditor', () => {
       await flushPromises()
 
       expect(putReview).toHaveBeenCalledWith('c1', '1', 'r1', { result: 'pass', detail: 'd', comment: 'c', status: 'saved', resultEngine: ENGINE })
-      expect(onSaved).toHaveBeenCalledWith({ result: 'pass' }, { assetId: '1', ruleId: 'r1' })
+      expect(onSaved).toHaveBeenCalledWith({ result: 'pass', assetId: '1', ruleId: 'r1' })
     })
 
     it('drops the result engine when the result changes', () => {
@@ -110,7 +110,34 @@ describe('useReviewRowEditor', () => {
       await flushPromises()
 
       expect(patchReview).toHaveBeenCalledWith('c1', '1', 'r1', { status: 'submitted' })
-      expect(onSaved).toHaveBeenCalledWith({ status: 'submitted' }, { assetId: '1', ruleId: 'r1' })
+      expect(onSaved).toHaveBeenCalledWith({ status: 'submitted', assetId: '1', ruleId: 'r1' })
+    })
+
+    // The API names a review by the rule it was last saved under, maybe one from another revision
+    it.each([
+      ['a save', putReview, ({ onSave }) => onSave(SAVE)],
+      ['a status change', patchReview, ({ onStatusAction }) => onStatusAction({ ruleId: 'r1', actionType: 'submit' })],
+    ])('hands back %s under the rule it was for, whatever rule the API names', async (_name, request, save) => {
+      request.mockResolvedValue({ assetId: '1', ruleId: 'older-rule' })
+      const editor = setup()
+      editor.openRow({}, ROW_A)
+
+      save(editor)
+      await flushPromises()
+
+      expect(onSaved).toHaveBeenCalledWith({ assetId: '1', ruleId: 'r1' })
+    })
+
+    it('ignores a click in the popover while it fades out', () => {
+      const { openRow, onClose, onSave, onStatusAction } = setup()
+      openRow({}, ROW_A)
+      onClose()
+
+      onSave(SAVE)
+      onStatusAction({ ruleId: 'r1', actionType: 'submit' })
+
+      expect(putReview).not.toHaveBeenCalled()
+      expect(patchReview).not.toHaveBeenCalled()
     })
 
     it('leaves a failed save to the popover, but reports a failed status change', async () => {

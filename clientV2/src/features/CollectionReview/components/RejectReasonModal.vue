@@ -15,7 +15,7 @@ const props = defineProps({
   },
 })
 
-const emit = defineEmits(['update:visible', 'confirm', 'cancel'])
+const emit = defineEmits(['update:visible', 'confirm'])
 
 const visibleModel = computed({
   get: () => props.visible,
@@ -84,11 +84,6 @@ function onConfirm() {
   emit('confirm', text.value.trim())
   visibleModel.value = false
 }
-
-function onCancel() {
-  emit('cancel')
-  visibleModel.value = false
-}
 </script>
 
 <template>
@@ -115,7 +110,7 @@ function onCancel() {
         <Button
           label="Cancel"
           :pt="cancelBtnPt"
-          @click="onCancel"
+          @click="visibleModel = false"
         />
         <Button
           label="Reject with this feedback"

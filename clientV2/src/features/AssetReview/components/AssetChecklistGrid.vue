@@ -191,7 +191,7 @@ const {
   assetIdOf: () => assetId.value,
   rowKey: checklistRowKey,
   findRow: key => ruleLookupMap.value.get(key),
-  onSaved: (review, { ruleId }) => emit('review-saved', { ...review, ruleId }),
+  onSaved: review => emit('review-saved', review),
 })
 
 defineExpose({ blockIfUnsaved })

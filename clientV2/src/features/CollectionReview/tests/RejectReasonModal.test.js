@@ -58,13 +58,6 @@ describe('rejectReasonModal', () => {
   })
 
   describe('cancel action', () => {
-    it('emits cancel', async () => {
-      const user = userEvent.setup()
-      const { emitted } = renderWithProviders(RejectReasonModal, { props: { visible: true } })
-      await user.click(await screen.findByRole('button', { name: 'Cancel' }))
-      expect(emitted().cancel).toBeTruthy()
-    })
-
     it('emits update:visible=false', async () => {
       const user = userEvent.setup()
       const { emitted } = renderWithProviders(RejectReasonModal, { props: { visible: true } })

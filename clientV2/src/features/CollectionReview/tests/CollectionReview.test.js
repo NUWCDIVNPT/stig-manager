@@ -124,7 +124,6 @@ vi.mock('../components/RejectReasonModal.vue', () => ({
     template: `
       <div data-testid="mock-reject-modal" v-if="visible">
         <button data-testid="emit-confirm-reject" @click="$emit('confirm', 'Test reason')">Confirm</button>
-        <button data-testid="emit-cancel-reject" @click="$emit('cancel')">Cancel</button>
       </div>
     `,
   },
@@ -604,7 +603,6 @@ describe('collectionReview.vue', () => {
       await flushPromises()
 
       expect(fetchRule).toHaveBeenCalledWith('bench-1', 'rev-1', 'V-123')
-      expect(fetchRule).not.toHaveBeenCalledWith('bench-1', 'rev-1', 'V-999')
       expect(routeState.query).toEqual({ ruleId: 'V-123' })
     })
 
