@@ -1664,8 +1664,7 @@ async function queryUnreviewedByCollection ({
   labelIds,
   labelNames,
   projections,
-  grant,
-  userObject
+  grant
 }) {
   let columns, groupBy, orderBy
   let projectionMap = []
@@ -1756,10 +1755,9 @@ async function queryUnreviewedByCollection ({
   const predicates = {
     statements: [
       'a.collectionId = ?',
-      // '(cg.userId = ? AND CASE WHEN cg.roleId = 1 THEN usa.userId = cg.userId ELSE TRUE END)',
       '(r.reviewId is null or r.resultId not in (2,3,4))',
     ],
-    binds: [collectionId, userObject.userId]
+    binds: [collectionId]
   }
   if (assetId) {
     predicates.statements.push('a.assetId = ?')

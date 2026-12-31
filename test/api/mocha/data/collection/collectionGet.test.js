@@ -1427,6 +1427,35 @@ describe('GET - Collection', function () {
           }
           expect(res.status).to.eql(200)
         })
+        it('should apply each filter to the unreviewed assets', async function () {
+          const url = `${config.baseUrl}/collections/${reference.testCollection.collectionId}/unreviewed/assets`
+          const all = await utils.executeRequest(url, 'GET', iteration.token)
+          if (distinct.grant === "none"){
+            expect(all.status).to.eql(403)
+            return
+          }
+          expect(all.status).to.eql(200)
+          // one "assetId ruleId" key for each unreviewed Rule on an Asset that passes the test
+          const keys = (body, test = () => true) => [...new Set(body.flatMap(item => item.unreviewed
+            .map(unreviewed => ({...item, ...unreviewed}))
+            .filter(test)
+            .map(row => `${row.assetId} ${row.ruleId}`)))]
+
+          const filters = [
+            [`assetId=${reference.testCollection.testAssetId}`, row => row.assetId === reference.testCollection.testAssetId],
+            [`benchmarkId=${reference.testCollection.benchmark}`, row => row.benchmarkId === reference.testCollection.benchmark],
+            ['severity=high', row => row.severity === 'high'],
+            [`labelId=${reference.testCollection.lvl1Label}`, row => row.labels.some(label => label.labelId === reference.testCollection.lvl1Label)],
+            [`labelName=${reference.testCollection.lvl1LabelName}`, row => row.labels.some(label => label.name === reference.testCollection.lvl1LabelName)]
+          ]
+          for (const [query, test] of filters) {
+            const res = await utils.executeRequest(`${url}?${query}`, 'GET', iteration.token)
+            expect(res.status, query).to.eql(200)
+            const expected = keys(all.body, test)
+            if (iteration.name === 'stigmanadmin') expect(expected, query).to.not.be.empty
+            expect(keys(res.body), query).to.have.members(expected)
+          }
+        })
         it('should return 403 for deleted collection', async function () {
           const res = await utils.executeRequest(`${config.baseUrl}/collections/${reference.deletedCollection.collectionId}/unreviewed/assets`, 'GET', iteration.token)
           expect(res.status).to.eql(403)
@@ -1442,6 +1471,35 @@ describe('GET - Collection', function () {
             return
           }
           expect(res.status).to.eql(200)
+        })
+        it('should apply each filter to the unreviewed rules', async function () {
+          const url = `${config.baseUrl}/collections/${reference.testCollection.collectionId}/unreviewed/rules`
+          const all = await utils.executeRequest(url, 'GET', iteration.token)
+          if (distinct.grant === "none"){
+            expect(all.status).to.eql(403)
+            return
+          }
+          expect(all.status).to.eql(200)
+          // one "assetId ruleId" key for each unreviewed Rule on an Asset that passes the test
+          const keys = (body, test = () => true) => [...new Set(body.flatMap(item => item.unreviewed
+            .map(unreviewed => ({...item, ...unreviewed}))
+            .filter(test)
+            .map(row => `${row.assetId} ${row.ruleId}`)))]
+
+          const filters = [
+            ['ruleId=SV-106185r1_rule', row => row.ruleId === 'SV-106185r1_rule'],
+            [`benchmarkId=${reference.testCollection.benchmark}`, row => row.benchmarkId === reference.testCollection.benchmark],
+            ['severity=high', row => row.severity === 'high'],
+            [`labelId=${reference.testCollection.lvl1Label}`, row => row.labels.some(label => label.labelId === reference.testCollection.lvl1Label)],
+            [`labelName=${reference.testCollection.lvl1LabelName}`, row => row.labels.some(label => label.name === reference.testCollection.lvl1LabelName)]
+          ]
+          for (const [query, test] of filters) {
+            const res = await utils.executeRequest(`${url}?${query}`, 'GET', iteration.token)
+            expect(res.status, query).to.eql(200)
+            const expected = keys(all.body, test)
+            if (iteration.name === 'stigmanadmin') expect(expected, query).to.not.be.empty
+            expect(keys(res.body), query).to.have.members(expected)
+          }
         })
         it('should return 403 for deleted collection', async function () {
           const res = await utils.executeRequest(`${config.baseUrl}/collections/${reference.deletedCollection.collectionId}/unreviewed/rules`, 'GET', iteration.token)
