@@ -1,5 +1,4 @@
 import { ref } from 'vue'
-import { fileExtension, formatExtensionList } from '../../../../shared/lib.js'
 
 // Recursively collects File objects from a dropped file/directory entry
 async function collectFilesFromEntry(entry, out) {
@@ -18,106 +17,46 @@ async function collectFilesFromEntry(entry, out) {
   }
 }
 
+async function droppedFiles(dataTransfer) {
+  // Entries must be captured synchronously, before the first await
+  const entries = [...dataTransfer?.items ?? []].map(item => item.webkitGetAsEntry?.()).filter(Boolean)
+  if (!entries.length) {
+    return [...dataTransfer?.files ?? []]
+  }
+  const files = []
+  // An unreadable entry is skipped
+  await Promise.all(entries.map(entry => collectFilesFromEntry(entry, files).catch(() => {})))
+  return files
+}
+
 /**
- * A drop zone that accepts files and folders (dropped folders are scanned
- * recursively for matching files) plus a plain <input type="file"> fallback,
- * filtered to `acceptedExtensions` (lowercase, no dot — e.g. ['xml', 'zip']).
+ * Drag handlers for an element that takes dropped files and folders (scanned recursively).
+ * `onFiles` gets every file dropped and decides which to accept; nothing is taken while
+ * `enabled()` is false.
  */
-export function useFileDropZone(acceptedExtensions) {
-  const accepted = new Set(acceptedExtensions.map(ext => ext.toLowerCase()))
-  const acceptAttr = acceptedExtensions.map(ext => `.${ext}`).join(',')
-
-  const selectedFiles = ref([])
+export function useFileDropZone({ onFiles, enabled = () => true }) {
   const dragActive = ref(false)
-  const rejectedNote = ref('')
 
-  function addFiles(fileList) {
-    let rejected = 0
-    for (const file of fileList) {
-      if (!accepted.has(fileExtension(file.name))) {
-        rejected++
-        continue
-      }
-      const duplicate = selectedFiles.value.some(f => f.name === file.name && f.size === file.size)
-      if (!duplicate) {
-        selectedFiles.value.push(file)
-      }
-    }
-    rejectedNote.value = rejected
-      ? `${rejected} unsupported file${rejected === 1 ? '' : 's'} ignored — only ${formatExtensionList(acceptedExtensions)} are accepted`
-      : ''
-  }
-
-  function onFileInput(event) {
-    if (event.target.files?.length) {
-      addFiles(event.target.files)
-    }
-    event.target.value = ''
-  }
-
+  // Always prevent the default, or a stray drop would navigate the page
   function onDragOver(event) {
     event.preventDefault()
-    dragActive.value = true
+    dragActive.value = enabled()
   }
 
-  function onDragLeave() {
-    dragActive.value = false
+  function onDragLeave(event) {
+    // dragleave also fires when moving between children
+    if (!event.currentTarget.contains(event.relatedTarget)) {
+      dragActive.value = false
+    }
   }
 
   async function onDrop(event) {
     event.preventDefault()
     dragActive.value = false
-
-    // Entries must be captured synchronously, before the first await
-    const items = event.dataTransfer?.items
-    const entries = items ? [...items].map(item => item.webkitGetAsEntry?.()).filter(Boolean) : []
-
-    if (entries.length) {
-      const files = []
-      await Promise.all(
-        entries.map(async (entry) => {
-          try {
-            await collectFilesFromEntry(entry, files)
-          }
-          catch {
-            // unreadable entry — skip it
-          }
-        }),
-      )
-      addFiles(files)
-    }
-    else if (event.dataTransfer?.files?.length) {
-      addFiles(event.dataTransfer.files)
+    if (enabled()) {
+      onFiles(await droppedFiles(event.dataTransfer))
     }
   }
 
-  function removeFile(index) {
-    selectedFiles.value.splice(index, 1)
-  }
-
-  function clearFiles() {
-    selectedFiles.value = []
-    rejectedNote.value = ''
-  }
-
-  function reset() {
-    selectedFiles.value = []
-    rejectedNote.value = ''
-    dragActive.value = false
-  }
-
-  return {
-    acceptAttr,
-    selectedFiles,
-    dragActive,
-    rejectedNote,
-    addFiles,
-    onFileInput,
-    onDragOver,
-    onDragLeave,
-    onDrop,
-    removeFile,
-    clearFiles,
-    reset,
-  }
+  return { dragActive, onDragOver, onDragLeave, onDrop }
 }

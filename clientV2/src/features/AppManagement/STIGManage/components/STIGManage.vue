@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import { useAsyncState } from '../../../../shared/composables/useAsyncState.js'
 import { fetchStigsAdmin } from '../api/stigsAdminApi.js'
 import { useStigRemoval } from '../composables/useStigRemoval.js'
+import { useStigImportStore } from '../stores/stigImportStore.js'
 import ImportStigModal from './ImportStigModal.vue'
 import RemoveStigModal from './RemoveStigModal.vue'
 import StigList from './StigList.vue'
@@ -28,7 +29,14 @@ watch(stigs, (list) => {
   selectedStigs.value = list.filter(s => currentIds.has(s.benchmarkId))
 }, { immediate: true })
 
-const importModalVisible = ref(false)
+const { state: importState, open: openImport } = useStigImportStore()
+
+// However the import ended, and whether or not its dialog was open
+watch(() => importState.phase, (phase) => {
+  if (phase === 'done') {
+    loadStigs()
+  }
+})
 
 const {
   pendingRemove,
@@ -54,17 +62,14 @@ function openLibrary() {
       v-model:selection="selectedStigs"
       :stigs="stigs"
       :loading="isLoading"
-      @import="importModalVisible = true"
+      @import="openImport"
       @remove-stig="requestRemoveStigs"
       @remove-revision="requestRemoveRevision"
       @open-library="openLibrary"
       @refresh="loadStigs"
     />
 
-    <ImportStigModal
-      v-model:visible="importModalVisible"
-      @imported="loadStigs"
-    />
+    <ImportStigModal />
 
     <RemoveStigModal
       v-model:visible="removeModalVisible"

@@ -4,71 +4,56 @@ import { useRoute, useRouter } from 'vue-router'
 import NotificationCard from '../../../../components/global/NotificationCard.vue'
 import { useStigImportStore } from '../stores/stigImportStore.js'
 
-const props = defineProps({
-  state: { type: Object, required: true },
-})
-
-defineEmits(['dismiss'])
-
-const store = useStigImportStore()
-const counts = store.counts
+const { state, isActive, counts, close, showResults, pause, resume } = useStigImportStore()
 const router = useRouter()
 const route = useRoute()
 
-const progressPct = computed(() => {
-  if (!counts.value.total) {
-    return 0
-  }
-  return Math.round((counts.value.processed / counts.value.total) * 100)
-})
+const title = computed(() => ({
+  running: 'Importing STIGs…',
+  paused: 'STIG Import Paused',
+  done: 'STIG Import Complete',
+})[state.phase])
 
-const headerTitle = computed(() => {
-  if (props.state.isDone) {
-    return 'STIG Import Complete'
-  }
-  return props.state.paused ? 'STIG Import Paused' : 'Importing STIGs…'
-})
+const currentFile = computed(() => state.rows.find(row => row.status === 'running')?.filename)
 
 function viewResults() {
-  store.requestReopen()
-  if (route.name !== 'admin-stigs') {
-    router.push({ name: 'admin-stigs' })
-  }
+  showResults()
+  router.push({ name: 'admin-stigs' })
 }
 
 function goStigManagement() {
-  store.dismiss()
+  close()
   router.push({ name: 'admin-stigs' })
 }
 </script>
 
 <template>
-  <NotificationCard @dismiss="$emit('dismiss')">
+  <NotificationCard @dismiss="close">
     <template #header>
-      <span v-if="!state.isDone && state.paused" class="pi pi-pause header-icon" />
-      <span v-else-if="!state.isDone" class="pi pi-spin pi-spinner header-icon" />
+      <span v-if="state.phase === 'paused'" class="pi pi-pause header-icon" />
+      <span v-else-if="isActive" class="pi pi-spin pi-spinner header-icon" />
       <span v-else-if="counts.failed" class="pi pi-exclamation-circle header-icon header-icon--warn" />
       <span v-else class="pi pi-check-circle header-icon header-icon--done" />
-      <span class="header-title">{{ headerTitle }}</span>
+      <span class="header-title">{{ title }}</span>
     </template>
-    <template v-if="!state.isDone" #close>
+    <template v-if="isActive" #close>
       <!-- hide close button while in progress -->
     </template>
 
-    <template v-if="!state.isDone">
+    <template v-if="isActive">
       <div class="progress-track">
-        <div class="progress-fill" :style="{ width: `${progressPct}%` }" />
+        <div class="progress-fill" :style="{ width: `${counts.percent}%` }" />
       </div>
       <div class="progress-meta">
         <span class="meta-count">{{ counts.processed }} / {{ counts.total }} files</span>
-        <span class="meta-text">{{ state.paused ? 'Paused' : state.currentLabel }}</span>
+        <span class="meta-text">{{ state.phase === 'paused' ? 'Paused' : currentFile }}</span>
       </div>
       <div class="action-row">
-        <button v-if="!state.paused" class="action-btn" @click="store.pause()">
+        <button v-if="state.phase === 'running'" class="action-btn" @click="pause">
           <span class="pi pi-pause" />
           Pause
         </button>
-        <button v-else class="action-btn" @click="store.resume()">
+        <button v-else class="action-btn" @click="resume">
           <span class="pi pi-play" />
           Resume
         </button>
