@@ -13,6 +13,7 @@
 - Copyright 2024 David Whalen, david.whalen@usmc.mil
 - Copyright 2025 Christian Rodriguez, christian.a.rodriguez@mantech.com
 - Copyright 2026 Sunny Raghvendra Singh, sunny@firstlightdog.com
+- Copyright 2026 Mohith Kumar, 83702382+Mohith-Kumar28@users.noreply.github.com
 - _Add the copyright date, your name, and email address here. (PLEASE KEEP THIS LINE)_
 
 ## Note for U.S. Federal Employees
