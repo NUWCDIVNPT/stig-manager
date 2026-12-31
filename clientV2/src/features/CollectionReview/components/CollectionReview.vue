@@ -37,7 +37,7 @@ const { triggerError } = useGlobalError()
 const collectionId = computed(() => route.params.collectionId)
 const benchmarkId = computed(() => route.params.benchmarkId)
 // Prefix of the grids' remembered-search keys: one per STIG in a collection
-const searchKey = computed(() => (collectionId.value && benchmarkId.value ? `collection-review:${collectionId.value}:${benchmarkId.value}` : null))
+const searchKey = computed(() => `collection-review:${collectionId.value}:${benchmarkId.value}`)
 const revisionStr = computed(() => route.params.revisionStr)
 
 // Label filter from the route query (set from the breadcrumb); the API takes the names as is.
@@ -94,7 +94,7 @@ const { state: assets, isLoading: isAssetsLoading, error: assetsError, execute: 
   { immediate: false, initialState: [] },
 )
 
-const assetCount = computed(() => assets.value?.length ?? 0)
+const assetCount = computed(() => assets.value.length)
 
 // While reloading, or after a failed reload, `assets` still holds the previous STIG's list.
 const canExportArchive = computed(() => !isAssetsLoading.value && !assetsError.value && assetCount.value > 0)
@@ -110,19 +110,16 @@ const checklistEmptyMessage = computed(() =>
 // Kept in ?ruleId like Asset Review, so Back, reload and links return to the same rule
 const selectedRuleId = useQuerySelection('ruleId')
 
+// With no rule, both loads below answer with nothing, which also drops a reply still on its way for the last one
 const {
-  state: loadedRule,
+  state: ruleContent,
   isLoading: isRuleLoading,
   error: ruleContentError,
   execute: loadRuleContent,
 } = useAsyncState(
-  ruleId => fetchRule(benchmarkId.value, revisionStr.value, ruleId),
+  () => selectedRuleId.value ? fetchRule(benchmarkId.value, revisionStr.value, selectedRuleId.value) : null,
   { immediate: false, initialState: null, onError: null },
 )
-
-// A rule fetch can resolve after the selection was emptied (a label filter that
-// matches no Assets clears the grid), so the panel shows content only for a selected rule.
-const ruleContent = computed(() => selectedRuleId.value ? loadedRule.value : null)
 
 const {
   state: reviewsData,
@@ -130,56 +127,31 @@ const {
   error: reviewsError,
   execute: loadReviews,
 } = useAsyncState(
-  ruleId => fetchReviewsByRule(collectionId.value, ruleId, labelFilterParams.value),
+  () => selectedRuleId.value ? fetchReviewsByRule(collectionId.value, selectedRuleId.value, labelFilterParams.value) : [],
   { immediate: false, initialState: [], onError: null },
 )
 
 const mergedReviewsData = computed(() => {
-  // Without the reviews every row would look unreviewed, and saving one replaces
-  // the real review.
-  if (reviewsError.value) {
+  // Without a rule or its reviews every row would look unreviewed, and saving one
+  // replaces the real review.
+  if (reviewsError.value || !selectedRuleId.value) {
     return []
   }
-  const allAssets = assets.value || []
-  const reviews = reviewsData.value || []
-  const ruleId = selectedRuleId.value
-  const reviewLookup = new Map(reviews.map(r => [r.assetId, r]))
-  return allAssets.map((asset) => {
-    const base = {
-      assetId: asset.assetId,
-      assetName: asset.name,
-      assetLabels: asset.assetLabels ?? [],
-      access: asset.access,
-      ruleId,
-    }
-    const review = reviewLookup.get(asset.assetId)
-    return review ? { ...base, ...review } : base
-  })
+  const reviewByAsset = new Map(reviewsData.value.map(r => [r.assetId, r]))
+  return assets.value.map(asset => ({
+    assetId: asset.assetId,
+    assetName: asset.name,
+    assetLabels: asset.assetLabels ?? [],
+    access: asset.access,
+    ruleId: selectedRuleId.value,
+    ...reviewByAsset.get(asset.assetId),
+  }))
 })
 
 watch(collectionId, () => {
-  if (collectionId.value) {
-    // Clear first so the Recent view is not labeled with the previous collection while this one loads
-    collection.value = null
-    loadCollection()
-  }
-}, { immediate: true })
-
-const stigKey = computed(() => `${collectionId.value}/${benchmarkId.value}/${revisionStr.value}`)
-
-// Reviews are per collection and rule, fetched label-scoped (rule clicks stay
-// small), so a label-only change reloads the selected rule's reviews too. A STIG
-// or revision change leaves that to the gridData watcher below, which replaces
-// the selection (and would make a reviews request for the old rule wasted).
-watch([stigKey, selectedLabelNames], ([key], [prevKey] = []) => {
-  if (!(collectionId.value && benchmarkId.value && revisionStr.value)) {
-    return
-  }
-  loadChecklist()
-  loadAssets()
-  if (key === prevKey && selectedRuleId.value) {
-    loadReviews(selectedRuleId.value)
-  }
+  // Clear first so the Recent view is not labeled with the previous collection while this one loads
+  collection.value = null
+  loadCollection()
 }, { immediate: true })
 
 useTrackRecentView(() => collection.value?.name && {
@@ -190,53 +162,31 @@ useTrackRecentView(() => collection.value?.name && {
 })
 
 // The tour points at the grids, so it waits for the checklist.
-offerTourWhen('collectionReview', () => Boolean(gridData.value?.length))
+offerTourWhen('collectionReview', () => gridData.value.length > 0)
 
-// Which page and rule the panel was last loaded for
-let ruleLoadedFor = null
+// ── Loading ──────────────────────────────────────────────────────────────────
+// A new page loads everything, a new rule only its own parts
+const pageKey = computed(() => [collectionId.value, benchmarkId.value, revisionStr.value].join('/'))
+
+watch([pageKey, labelFilterParams], () => {
+  loadChecklist()
+  loadAssets()
+}, { immediate: true })
+
+watch([pageKey, selectedRuleId], () => loadRuleContent(), { immediate: true })
+
+watch([pageKey, selectedRuleId, labelFilterParams], () => loadReviews(), { immediate: true })
 
 // Keep the selected rule while the grid's search and filters show it (any rule, if they hide all),
 // else select the top row as sorted
 const checklistGrid = ref(null)
-watch(gridData, (data) => {
-  if (!data?.length) {
-    selectedRuleId.value = null
-    return
-  }
+watch(gridData, (rules) => {
   const shown = checklistGrid.value?.shownRows() ?? []
-  const candidates = shown.length ? shown : data
-  const stillValid = selectedRuleId.value && candidates.some(r => r.ruleId === selectedRuleId.value)
-  if (!stillValid) {
-    selectedRuleId.value = candidates[0].ruleId
-  }
-  else if (ruleLoadedFor !== `${stigKey.value}|${selectedRuleId.value}`) {
-    // The rule didn't "change" (restored from the URL, or the same ruleId on another collection/STIG/revision),
-    // so the watcher below won't load it for this page
-    loadSelectedRule(selectedRuleId.value)
+  const candidates = shown.length ? shown : rules
+  if (!candidates.some(r => r.ruleId === selectedRuleId.value)) {
+    selectedRuleId.value = candidates[0]?.ruleId ?? null
   }
 }, { flush: 'post' }) // after the grid renders the new rows, so its sorted order is current
-
-function loadSelectedRule(ruleId) {
-  ruleLoadedFor = `${stigKey.value}|${ruleId}`
-  if (benchmarkId.value && revisionStr.value) {
-    loadRuleContent(ruleId)
-  }
-  if (collectionId.value) {
-    loadReviews(ruleId)
-  }
-}
-
-// load data when we have a selected rule and collection/benchmarkid/revisionstr
-watch(selectedRuleId, (ruleId) => {
-  // mergedReviewsData stamps the selected rule on these rows, so the previous
-  // rule's reviews must not survive into the new one, loaded or not.
-  reviewsData.value = []
-  if (!ruleId) {
-    loadedRule.value = null
-    return
-  }
-  loadSelectedRule(ruleId)
-})
 
 const ruleTable = ref(null)
 
@@ -271,55 +221,61 @@ function onExportArchive({ format, mode }) {
 }
 
 const showRuleLoading = computed(() => isRuleLoading.value && !ruleContent.value)
-const showReviewsLoading = computed(() => isReviewsLoading.value)
+// Also loading until the checklist picks a rule
+const showReviewsLoading = computed(() => isReviewsLoading.value || (isChecklistLoading.value && !selectedRuleId.value))
 
 const selectedAssetIds = ref(new Set())
 
 const selectedRows = computed({
   get: () => {
     const ids = selectedAssetIds.value
-    if (!ids.size) {
-      return []
-    }
     return mergedReviewsData.value.filter(r => ids.has(r.assetId))
   },
   set: (rows) => {
-    selectedAssetIds.value = new Set((rows || []).map(r => r.assetId))
+    selectedAssetIds.value = new Set(rows.map(r => r.assetId))
   },
 })
 
 const { actionStates } = useReviewActionAvailability(selectedRows, fieldSettings)
 
-// clearing selected rows when we change ruleid
-watch(selectedRuleId, () => {
+const rejectModalVisible = ref(false)
+const batchEditModalVisible = ref(false)
+
+// The rows and the selection belong to one rule
+watch([collectionId, selectedRuleId], () => {
+  reviewsData.value = []
   selectedAssetIds.value = new Set()
 })
 
-function upsertReview(assetId, updated) {
-  if (!reviewsData.value) {
+// Browser Back can change the selected rows under an open dialog, which must not act on others
+watch(() => selectedRows.value.map(r => r.assetId).join(), () => {
+  rejectModalVisible.value = false
+  batchEditModalVisible.value = false
+})
+
+// A save can finish after another rule is picked. That rule's rows must not take it.
+function onReviewSaved(saved) {
+  if (saved.ruleId !== selectedRuleId.value) {
     return
   }
-  const idx = reviewsData.value.findIndex(r => r.assetId === assetId)
-  if (idx === -1) {
-    reviewsData.value = [...reviewsData.value, { ...updated, assetId }]
+  // A load still on its way may have read this review before the save
+  if (isReviewsLoading.value) {
+    loadReviews()
+    return
   }
-  else {
-    const merged = { ...reviewsData.value[idx], ...updated, assetId }
-    reviewsData.value = [
-      ...reviewsData.value.slice(0, idx),
-      merged,
-      ...reviewsData.value.slice(idx + 1),
-    ]
-  }
+  const isSame = review => review.assetId === saved.assetId
+  const before = reviewsData.value.find(isSame)
+  reviewsData.value = [...reviewsData.value.filter(review => !isSame(review)), { ...before, ...saved }]
 }
 
-function onReviewSaved(review) {
-  upsertReview(review.assetId, review)
-}
-
-// Applies one review change to the selected rule on each row's Asset, then reloads the reviews
+// Applies one review change to the selected rule on each selected Asset, then reloads the reviews
 const { isLoading: isBulkSaving, execute: saveBatch } = useAsyncState(
-  async (review, rows) => {
+  async (review) => {
+    const rows = selectedRows.value
+    // A dialog that closed because its rows went away can still be clicked while it fades out
+    if (!rows.length) {
+      return
+    }
     const response = await postReviewBatch(collectionId.value, {
       source: { review },
       assets: { assetIds: rows.map(r => r.assetId) },
@@ -336,23 +292,10 @@ const { isLoading: isBulkSaving, execute: saveBatch } = useAsyncState(
       const summary = `${notSaved} of ${rows.length} review(s) could not be saved`
       triggerError([summary, [...reasons].join(', ')].filter(Boolean).join(': '))
     }
-    if (selectedRuleId.value) {
-      await loadReviews(selectedRuleId.value)
-    }
+    await loadReviews()
   },
   { immediate: false },
 )
-
-const rejectModalVisible = ref(false)
-const batchEditModalVisible = ref(false)
-const pendingRejectRows = ref([])
-
-function runBulkAction(actionType, rows, rejectText) {
-  if (!rows?.length) { return }
-  const status = statusPayloadForAction(actionType, rejectText)
-  if (status === null) { return }
-  saveBatch({ status }, rows)
-}
 
 // Each of these ends in a reviews reload, and a failed one empties the grid
 // under the open editor.
@@ -360,35 +303,19 @@ function onBulkAction(actionType) {
   if (ruleTable.value?.blockIfUnsaved()) {
     return
   }
-  const rows = selectedRows.value
-  if (!rows?.length) { return }
   if (actionType === 'batchEdit') {
     batchEditModalVisible.value = true
-    return
   }
-  if (actionType === 'reject') {
-    pendingRejectRows.value = [...rows]
+  else if (actionType === 'reject') {
     rejectModalVisible.value = true
-    return
   }
-  runBulkAction(actionType, rows)
+  else {
+    saveBatch({ status: statusPayloadForAction(actionType) })
+  }
 }
 
 function onRejectConfirm(text) {
-  const rows = pendingRejectRows.value
-  pendingRejectRows.value = []
-  if (!rows.length) { return }
-  runBulkAction('reject', rows, text)
-}
-
-function onRejectCancel() {
-  pendingRejectRows.value = []
-}
-
-function onBatchEditConfirm(payload) {
-  const rows = selectedRows.value
-  if (!rows?.length) { return }
-  saveBatch(payload, rows)
+  saveBatch({ status: statusPayloadForAction('reject', text) })
 }
 </script>
 
@@ -415,7 +342,7 @@ function onBatchEditConfirm(payload) {
               <CollectionChecklistGrid
                 ref="checklistGrid"
                 data-tour="collection-review-checklist"
-                :grid-data="gridData ?? []"
+                :grid-data="gridData"
                 :is-loading="isChecklistLoading"
                 :selected-rule-id="selectedRuleId"
                 :asset-count="assetCount"
@@ -423,7 +350,7 @@ function onBatchEditConfirm(payload) {
                 :empty-message="checklistEmptyMessage"
                 :export-filename="benchmarkId"
                 :stig-revisions="stigRevisions"
-                :state-key="searchKey && `${searchKey}:checklist`"
+                :state-key="`${searchKey}:checklist`"
                 @select-rule="onSelectRule"
                 @refresh="loadChecklist"
                 @export-archive="onExportArchive"
@@ -439,7 +366,7 @@ function onBatchEditConfirm(payload) {
                 :load-failed="!!reviewsError"
                 :selected-rule-id="selectedRuleId"
                 :collection-id="collectionId"
-                :state-key="searchKey && `${searchKey}:reviews`"
+                :state-key="`${searchKey}:reviews`"
                 :field-settings="fieldSettings"
                 :can-accept="canAccept"
                 :is-saving="isBulkSaving"
@@ -465,16 +392,15 @@ function onBatchEditConfirm(payload) {
 
     <RejectReasonModal
       v-model:visible="rejectModalVisible"
-      :count="pendingRejectRows.length"
+      :count="selectedRows.length"
       @confirm="onRejectConfirm"
-      @cancel="onRejectCancel"
     />
 
     <BatchEditModal
       v-model:visible="batchEditModalVisible"
       :rows="selectedRows"
       :field-settings="fieldSettings"
-      @confirm="onBatchEditConfirm"
+      @confirm="saveBatch"
     />
 
     <ArchiveProgressDialog :archive="archive" />

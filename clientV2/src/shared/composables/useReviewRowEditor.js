@@ -14,19 +14,18 @@ import { useAsyncState } from './useAsyncState.js'
  * @param {(row: object) => string|number} options.assetIdOf the asset whose review the row shows
  * @param {(row: object) => *} options.rowKey identifies a row across reloads
  * @param {(key: *) => object|undefined} options.findRow the grid's current copy of a row
- * @param {(review: object, ids: { assetId: string|number, ruleId: string }) => void} options.onSaved
- * @param {boolean} [options.waitForStatus] also block while a Submit, Accept or Unsubmit is in
- *   flight after the popover closes. Needed where a late reply could be merged into the wrong row.
+ * @param {(review: object) => void} options.onSaved gets the review under the asset and rule it was saved for,
+ *   as the API can name another rule. A status change can finish after the user has moved on, so check them.
  */
-export function useReviewRowEditor({ collectionId, assetIdOf, rowKey, findRow, onSaved, waitForStatus = false }) {
+export function useReviewRowEditor({ collectionId, assetIdOf, rowKey, findRow, onSaved }) {
   const popover = ref(null)
   const editingRow = ref(null)
   const currentReview = computed(() => (editingRow.value && findRow(rowKey(editingRow.value))) ?? null)
 
   const { isLoading: isSavingReview, error: saveError, execute: saveReview } = useAsyncState(
-    async ({ assetId, ruleId, result, detail, comment, status, resultEngine }) => {
-      const body = { result, detail: detail ?? '', comment: comment ?? '', resultEngine, status: status || 'saved' }
-      onSaved(await putReview(toValue(collectionId), assetId, ruleId, body), { assetId, ruleId })
+    async ({ assetId, ruleId, ...body }) => {
+      const review = await putReview(toValue(collectionId), assetId, ruleId, body)
+      onSaved({ ...review, assetId, ruleId })
     },
     // The popover stays open and shows a failed save inline
     { immediate: false, onError: null },
@@ -34,7 +33,8 @@ export function useReviewRowEditor({ collectionId, assetIdOf, rowKey, findRow, o
 
   const { isLoading: isSavingStatus, execute: saveStatus } = useAsyncState(
     async ({ assetId, ruleId, status }) => {
-      onSaved(await patchReview(toValue(collectionId), assetId, ruleId, { status }), { assetId, ruleId })
+      const review = await patchReview(toValue(collectionId), assetId, ruleId, { status })
+      onSaved({ ...review, assetId, ruleId })
     },
     { immediate: false },
   )
@@ -52,9 +52,8 @@ export function useReviewRowEditor({ collectionId, assetIdOf, rowKey, findRow, o
   }
 
   function onStatusAction({ ruleId, actionType }) {
-    const status = statusPayloadForAction(actionType)
-    if (editingRow.value && status !== null) {
-      saveStatus({ assetId: assetIdOf(editingRow.value), ruleId, status })
+    if (editingRow.value) {
+      saveStatus({ assetId: assetIdOf(editingRow.value), ruleId, status: statusPayloadForAction(actionType) })
     }
   }
 
@@ -62,12 +61,12 @@ export function useReviewRowEditor({ collectionId, assetIdOf, rowKey, findRow, o
     editingRow.value = null
   }
 
-  const isEditing = row => !!editingRow.value && !!row && rowKey(editingRow.value) === rowKey(row)
+  const isEditing = row => !!editingRow.value && rowKey(editingRow.value) === rowKey(row)
 
   // True when the open review must not be left yet: a save is in flight, or the form has
   // unsaved edits, which also raises the popover's warning.
   function blockIfUnsaved() {
-    if (isSaving.value && (waitForStatus || editingRow.value)) {
+    if (isSaving.value && editingRow.value) {
       return true
     }
     if (popover.value?.isDirty) {

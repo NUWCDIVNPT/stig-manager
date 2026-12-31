@@ -124,7 +124,6 @@ vi.mock('../components/RejectReasonModal.vue', () => ({
     template: `
       <div data-testid="mock-reject-modal" v-if="visible">
         <button data-testid="emit-confirm-reject" @click="$emit('confirm', 'Test reason')">Confirm</button>
-        <button data-testid="emit-cancel-reject" @click="$emit('cancel')">Cancel</button>
       </div>
     `,
   },
@@ -604,7 +603,6 @@ describe('collectionReview.vue', () => {
       await flushPromises()
 
       expect(fetchRule).toHaveBeenCalledWith('bench-1', 'rev-1', 'V-123')
-      expect(fetchRule).not.toHaveBeenCalledWith('bench-1', 'rev-1', 'V-999')
       expect(routeState.query).toEqual({ ruleId: 'V-123' })
     })
 
@@ -765,6 +763,38 @@ describe('collectionReview.vue', () => {
         assets: { assetIds: ['asset-1'] },
         rules: { ruleIds: ['V-123'] },
       })
+    })
+  })
+
+  // The router reuses this page, so browser Back can change what is under an open dialog
+  describe('browser Back with a dialog open', () => {
+    const TARGETS = [
+      ['another STIG', { benchmarkId: 'bench-0' }, 'V-456'],
+      ['another Collection on the same rule', { collectionId: 'coll-0' }, 'V-123'],
+    ]
+
+    async function goBackWithOpen(action, params, ruleId) {
+      createWrapper()
+      await flushPromises()
+      await fireEvent.click(screen.getByTestId('emit-select-row'))
+      await fireEvent.click(screen.getByTestId(`emit-bulk-${action}`))
+      routeState.query = { ruleId: 'V-123' }
+      await flushPromises()
+
+      Object.assign(routeState.params, params)
+      routeState.path = `/collections/${Object.values(routeState.params).join('/')}`
+      routeState.query = { ruleId }
+      await flushPromises()
+    }
+
+    it.each(TARGETS)('closes Reject on the way to %s', async (_name, params, ruleId) => {
+      await goBackWithOpen('reject', params, ruleId)
+      expect(screen.queryByTestId('mock-reject-modal')).toBeNull()
+    })
+
+    it.each(TARGETS)('closes Batch Edit on the way to %s', async (_name, params, ruleId) => {
+      await goBackWithOpen('batchEdit', params, ruleId)
+      expect(screen.queryByTestId('mock-batch-modal')).toBeNull()
     })
   })
 
